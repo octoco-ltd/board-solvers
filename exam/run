@@ -366,14 +366,15 @@ PICTURE = ["a picture by formula"]
 SLIT = ["a picture beside a slit"]
 USE = ["all copper in a picture", "options that make no sense", "names of any bytes", "a memory that can't be written"]
 PICTURES = ["picture of fan-controller, circuit", "picture of co2-light, txt", "picture of bitaxe, circuit", "picture of jetson-nano, circuit"]
+ALTERNATING_PICTURE = ["picture of alternating current, by formula"]  # src/ac.cpp
 
 
 def picture_of(path):
-    """What a page that dc made holds, read back from the page itself: the answer, and how to ask it for the net, the volts and the A/mm2 at a place."""
+    """What a page holds, read back from the page itself: the answer, and how to ask it for the net, the volts and the A/mm2 at a place. A page of ac has no volts (None), and A/mm."""
     answer = json.loads(re.search(r'<script type="application/json" id="answer">(.*?)</script>', path.read_text(), re.S)[1])
     maps, points = answer["maps"], {}
     words = lambda s: array.array("H", base64.b64decode(s))
-    states = {layer["name"]: [(q, words(q["volts"]), words(q["amps"])) for q in layer["states"]] for layer in maps["layers"]}
+    states = {layer["name"]: [(q, words(q.get("volts", "")), words(q["amps"])) for q in layer["states"]] for layer in maps["layers"]}
     for layer in maps["layers"]:
         runs, k = words(layer["runs"]), 0
         for i in range(0, len(runs), 4):
@@ -386,7 +387,7 @@ def picture_of(path):
         if (layer, row, column) not in points: return None
         net, k = points[layer, row, column]
         q, volts, amps = states[layer][state]
-        return net, q["least"] + (q["most"] - q["least"]) * volts[k] / 65535, q["dense"] * (amps[k] / 65535) ** 2
+        return net, q["least"] + (q["most"] - q["least"]) * volts[k] / 65535 if "volts" in q else None, q["dense"] * (amps[k] / 65535) ** 2
     return answer, cell, at
 
 
@@ -397,7 +398,7 @@ def same_facts(answer, text):
     for line, fact in zip(lines, answer["facts"]):
         values = [v for v in fact.values() if isinstance(v, (int, float)) and not isinstance(v, bool)]
         words = {w for v in fact.values() if isinstance(v, str) for w in v.split()}
-        for word in line.split()[1:]:
+        for word in line.replace(" 90% within ", " within ").split()[1:]:  # in "back" lines of ac that is a name, not a figure
             if not re.fullmatch(r"-?[\d.]+(e[+-]\d+)?%?", word) or word in words: continue
             v = float(word.rstrip("%"))
             if v not in values and not any(abs(v - q) < 0.00501 for q in fact.get("at") or []): return f"{word} isn't in the file: {line}"
@@ -474,6 +475,87 @@ def picture_beside_slit(program, name):
                 count += 1; wrong += off > 5e-3
                 if not off <= worst: worst, where = off, f"{slit * 1000:.0f} um at {degrees} degrees"
     return within(worst, 5e-3) and count > 40000, worst, 5e-3, 0, f"{count:,} points, {wrong} of them wrong; worst: {where}"
+
+
+def strip_in_air(u):
+    """Ohms of a strip over a plane with air round it; u: its width, and a little more for its thickness, over its height (Hammerstad and Jensen 1980)."""
+    return 376.730313 / (2 * math.pi) * math.log((6 + (2 * math.pi - 6) * math.exp(-(30.666 / u) ** 0.7528)) / u + math.sqrt(1 + 4 / u / u))
+
+
+def picture_of_alternating(program, name):
+    """A track 1 mm wide and 40 mm long, 0.2 mm over a plane 40 mm wide: driven at one end, closed to the plane at the other. The plane has a hole, and a drill of 1 mm.
+    At 1 kHz the current in the track is even: 1 A/mm for 1 A. At 30 MHz it comes back under the track, and is 12 um deep in the copper: as if the track were so much thinner and higher, so h is
+    0.212 mm and t 0.023. A line current I at the height h over a perfect sheet gives I h / (pi (h^2 + x^2)) in it, x aside, so a strip of width w with an even current gives
+    I / (pi w) (atan((x + w/2) / h) - atan((x - w/2) / h)). Beside the track that holds to a few percent. Under it it doesn't: the current of the strip crowds to its edges, and that of the plane
+    is 14% less at x = 0. There the field is that between two plates, V / h, with V = Z I of the line, so the current is I Z / (eta0 h) with the ohms Z of Hammerstad and Jensen: 0.630 A/mm.
+    A point of the picture has the mean of its cell, so each cell is held against the mean of the formula over it, and may be 1 mm at most. That takes cells finer than the loop's volts ask for."""
+    board, loads, page, file = (program.parent / f"pictured.{x}" for x in ("shapes", "txt", "html", "json"))
+    board.write_text("stack 0.035 0.2 0.035\ntrack S layer 1 wide 1 0 0 40 0\narea G layer 2 -1 -20 41 -20 41 20 -1 20 -1 -20 30 6 30 10 34 10 34 6 30 6\nvia G 34 -8 drill 1 layers 1 2\n"
+                     + "".join(f"pad {pin} {net} layer {layer} {x} 0 size 1 1\n" for pin, net, layer, x in (("A.1", "S", 1, 0), ("A.2", "G", 2, 0), ("B.1", "S", 1, 40), ("B.2", "G", 2, 40))))
+    start = time.monotonic()
+    ms = lambda: 1e3 * (time.monotonic() - start)
+    bad = lambda why: (False, None, None, ms(), why)
+    def drawn(question, *options):
+        loads.write_text(question)
+        p = run(program, board, loads, "--picture", page, "--answer", file, *options, minutes=5)
+        answer, cell, at = picture_of(page)
+        maps = answer["maps"]
+        middle = lambda row, column: (maps["left"] + (column + 0.5) * maps["step"], maps["top"] + (row + 0.5) * maps["step"])
+        along = lambda layer, x, state: [(middle(row, cell(x, 0)[1])[1], q[2]) for row in range(maps["tall"]) if (q := at(layer, row, cell(x, 0)[1], state))]  # across the track: (y, A/mm)
+        return p, answer, at, middle, along
+
+    # As people ask it. Two states, the second with 2 A and 1 mohm at the far end, which makes them two questions
+    p, answer, at, middle, along = drawn("pin one two\nhertz 1e3 3e7\nA.1 A.2 amps 1 2\nB.1 B.2 ohms 0 0.001\n")
+    told, maps, step = json.loads(file.read_text()), answer["maps"], answer["maps"]["step"]
+    if other := same_facts(told, p.stdout): return bad(other)
+    if {k: v for k, v in answer.items() if k != "maps"} != told: return bad("the page has another answer than the file")
+    if (told.get("board"), told.get("question"), [q["layer"] for q in told.get("layers", [])]) != (board.name, loads.name, ["1", "2"]): return bad("the file doesn't say what it is of")
+    if told["states"] != ["one", "two"] or maps.get("hertz") != [1e3, 3e7]: return bad(f"states {told['states']} at {maps.get('hertz')} Hz")
+    if any("volts" in q for layer in maps["layers"] for q in layer["states"]): return bad("volts in a picture of alternating current")
+    even = []
+    for s, amps in enumerate((1, 2)):
+        track = along("1", 20, 2 * s)
+        if not track or any(abs(y) > 0.5 + step for y, _ in track) or abs(len(track) * step - 1) > 1.5 * step: return bad(f"the track is {len(track) * step:.2f} mm wide in the picture")
+        even += [abs(k / amps - 1) for x in (19, 20, 21) for y, k in along("1", x, 2 * s) if abs(y) < 0.25]
+    for f in (0, 1):
+        one, two = along("2", 20, f), along("2", 20, 2 + f)
+        if [y for y, _ in one] != [y for y, _ in two] or not one or any(abs(b - 2 * a) > 0.02 * b + 1e-4 for (_, a), (_, b) in zip(one, two)): return bad(f"2 A don't show twice what 1 A does at {maps['hertz'][f]:g} Hz")
+    inside, outside = {"hole": 0, "drill": 0}, 0
+    for row in range(maps["tall"]):
+        for column in range(maps["wide"]):
+            x, y = middle(row, column)
+            hole = min(x - 30, 34 - x, y - 6, 10 - y)  # how far inside
+            drill = 0.5 - math.hypot(x - 34, y + 8)
+            if hole > 0.001 or drill > 0.05:
+                inside["hole" if hole > 0.001 else "drill"] += 1
+                if at("2", row, column, 0) or at("1", row, column, 0): return bad(f"copper in the {'hole' if hole > 0.001 else 'drill'} at {x:.2f}, {y:.2f}")
+            elif -0.3 < hole < -0.001 or -0.3 < drill < -0.05:
+                outside += 1
+                if not at("2", row, column, 0): return bad(f"no copper beside a hole at {x:.2f}, {y:.2f}")
+            elif (x < -1.001 or x > 41.001 or abs(y) > 20.001) and at("2", row, column, 0): return bad(f"copper off the plane at {x:.2f}, {y:.2f}")
+    if not (inside["hole"] > 100 and inside["drill"] > 10 and outside > 100): return bad(f"too few points to look at: {inside}, {outside}")
+
+    # Where the current comes back
+    *_, along = drawn("pin one\nhertz 1e3 3e7\nA.1 A.2 amps 1\nB.1 B.2 ohms 0\n", "--cell", "0.25", "--certain", "0.5")
+    w, h, t = 1, 0.212, 0.023
+    under = strip_in_air(w / h + t / h / math.pi * math.log(1 + 4 * math.e / (t / h / math.tanh(math.sqrt(6.517 * w / h)) ** 2))) / (376.730313 * h)
+    formula = lambda y: (math.atan((y + w / 2) / h) - math.atan((y - w / 2) / h)) / (math.pi * w)
+    cells = []  # across the plane at half way: what a cell shows, and the points of it
+    for y, k in along("2", 20, 1):
+        if cells and cells[-1][0] == k: cells[-1][1].append(y)
+        else: cells.append((k, [y]))
+    middle_off, beside_off, longest = [], [], 0
+    for k, ys in cells:
+        nought, beside = ys[0] < step and ys[-1] > -step, any(1.5 <= abs(y) <= 3.5 for y in ys)
+        if not (nought or beside): continue
+        longest = max(longest, len(ys) * step)
+        if nought: middle_off.append(abs(k / under - 1))
+        else: beside_off.append((abs(k / (sum(map(formula, ys)) / len(ys)) - 1), ys[len(ys) // 2]))
+    if not middle_off or len(beside_off) < 4 or longest > 1 + 2 * step: return bad(f"the plane under the track is in cells of up to {longest:.2f} mm in the picture, {len(beside_off)} of them beside it")
+    off, where = max(beside_off)
+    off, worst = max(off, *middle_off), max(even)
+    return (within(worst, 0.02) and len(even) > 20 and within(off, 0.1), off, 0.1, ms(),
+            f"1 kHz in the track {100 * worst:.2f}% off (2% allowed); 30 MHz under it {100 * max(middle_off):.1f}%, beside it {100 * max(beside_off)[0]:.1f}% at {where:+.1f} mm; {step:g} mm a point")
 
 
 def used(program, name):
@@ -1046,7 +1128,7 @@ def asked(program, name):
             m = 10 * h + w
             return farads(f"stack {t} {h} {t}\ntrack S layer 1 wide {w} {at(0, 0)} {at(long, 0)}\narea G layer 2 {at(-m, -m)} {at(long + m, -m)} {at(long + m, m)} {at(-m, m)}\n", er, "S", "G")["S", "G"][0]
         def per_metre(w, h, t, er):
-            free = lambda u: 376.730313 / (2 * math.pi) * math.log((6 + (2 * math.pi - 6) * math.exp(-(30.666 / u) ** 0.7528)) / u + math.sqrt(1 + 4 / u / u))
+            free = strip_in_air
             thicker = t / h / math.pi * math.log(1 + 4 * math.e / (t / h / math.tanh(math.sqrt(6.517 * w / h)) ** 2))
             one, u = w / h + thicker, w / h + thicker * 0.5 * (1 + 1 / math.cosh(math.sqrt(er - 1)))
             a = 1 + math.log((u ** 4 + (u / 52) ** 2) / (u ** 4 + 0.432)) / 49 + math.log(1 + (u / 18.1) ** 3) / 18.7
@@ -1102,8 +1184,13 @@ def asked(program, name):
            "pin on\nhertz 0\nU1.1 U1.2 amps 1\n": "hertz from 1", "pin on\nhertz 1e6 to 1e3\nU1.1 U1.2 amps 1\n": "the higher one", "pin on\nhertz\nU1.1 U1.2 amps 1\n": "hertz 1e5 to 1e8", "pin on\nhertz 1e6\nU1.1 U9.2 amps 1\n": "no pin U9.2",
            "pin on\nhertz 1e6\nU1.1 U1.2 amps 1\nC1.1 C1.2 farads 0\n": "farads needs a number above 0", "pin on\nhertz 1e6\nU1.1 U1.2 amps 1\nC1.1 C1.2 farads 1e-9 volts 3\n": "not volts", "pin on\nhertz 1e6\nC1.1 C1.2 ohms 1\n": "nothing is driven"}
     wrong = [f"{text!r}: {(p.stderr or p.stdout).strip()[-80:]}" for text, says in odd.items() if (p := answer(text, ok=None)).returncode != 1 or says not in p.stderr or any(not line.startswith("note") for line in p.stdout.splitlines())]
-    wrong += [" ".join(o) for o in (("--certain", "0"), ("--cell", "x"), ("--nonsense",), ("--answer",)) if answer("pin on\nhertz 1e6\nU1.1 U1.2 amps 1\nC1.1 C1.2 ohms 0\n", *o, ok=None).returncode != 2]
-    return not wrong, None, None, 0, f"refused with the reason: {len(odd)} questions and 4 options" if not wrong else wrong[0]
+    wrong += [" ".join(o) for o in (("--certain", "0"), ("--cell", "x"), ("--nonsense",), ("--answer",), ("--picture",)) if answer("pin on\nhertz 1e6\nU1.1 U1.2 amps 1\nC1.1 C1.2 ohms 0\n", *o, ok=None).returncode != 2]
+    page = program.parent / "asked.html"  # capacitance and coils for so many henries have no picture
+    page.unlink(missing_ok=True)
+    for given in (("--farads", "A", "B"), (loads, "--want", "1e-6")):
+        p = run(program, board, *given, "--picture", page, ok=None)
+        if p.returncode != 2 or "--picture" not in p.stderr or p.stdout or page.exists(): wrong.append(f"--picture with {given}: {p.returncode} {p.stderr.strip()[-80:]}")
+    return not wrong, None, None, 0, f"refused with the reason: {len(odd)} questions and 7 options" if not wrong else wrong[0]
 
 
 def layout(_, name, root=ROOT):
@@ -1188,7 +1275,7 @@ def broken(only):
                 shutil.copy(HERE / file, copy / "exam")
         program = copy / pathlib.Path(source).stem
         subprocess.run([str(ROOT / "tools/ftlc"), "-O3", "-o", str(program), str(copy / source)], check=True, cwd=ROOT)
-        judge = {"exam/every_net.cpp": lambda n: complex_board(program, n) if n in COMPLEX else bars(program, n), "src/dc.cpp": lambda n: noticed(fooled, program, n) if n in FOOLED else noticed(changes, program, n) if n in CHANGES else noticed(promises, program, n) if n in PROMISES else noticed(followed, program, n) if n in FOLLOWED else noticed(used, program, n) if n in USE else noticed(picture_by_formula, program, n) if n in PICTURE else noticed(picture_beside_slit, program, n) if n in SLIT else noticed(picture_of_board, program, n) if n in PICTURES else board_text(program, *BOARDS[n])}.get(source)
+        judge = {"exam/every_net.cpp": lambda n: complex_board(program, n) if n in COMPLEX else bars(program, n), "src/dc.cpp": lambda n: noticed(fooled, program, n) if n in FOOLED else noticed(changes, program, n) if n in CHANGES else noticed(promises, program, n) if n in PROMISES else noticed(followed, program, n) if n in FOLLOWED else noticed(used, program, n) if n in USE else noticed(picture_by_formula, program, n) if n in PICTURE else noticed(picture_beside_slit, program, n) if n in SLIT else noticed(picture_of_board, program, n) if n in PICTURES else board_text(program, *BOARDS[n]), "src/ac.cpp": lambda n: noticed(picture_of_alternating, program, n)}.get(source)
         try:
             results = [(n, judge(n)) for n in notice] if judge else [(n, r) for _, n, r in ({"exam/copper.cpp": copper, **dict.fromkeys(["exam/coupling.cpp", "exam/edge.cpp", "exam/slant.cpp", "exam/alternating.cpp"], limited), "exam/equations.cpp": equations, "exam/currents.cpp": currents, "exam/why.cpp": why, "exam/circuit.cpp": lambda p: currents(p, CIRCUITS)}[source](program, *(notice if source in ("exam/copper.cpp", "exam/alternating.cpp") else ()))) if n in notice]
         except RuntimeError as e:  # it stopped
@@ -1276,6 +1363,7 @@ def broken(only):
             ("shows volts against another place than the answer", (("z.push_back(c.level_of(t, s));", "z.push_back(c.volts[s][c.corner_of(t)]);"),), "src/dc.cpp", ["picture of bitaxe, circuit", *PICTURE]),
             ("shows cold copper", (("- zero[s]) * warm[s]);\n                    to.of[2 * s + 1][i] = float(c.material.copper * std::abs(b - a) / whole);", "- zero[s]));\n                    to.of[2 * s + 1][i] = float(c.material.copper * std::abs(b - a) / whole);"),), "src/dc.cpp", PICTURE),
             ("shows copper in a drilled hole", (("board.vias[i].to; l++) drill(l,", "-1; l++) drill(l,"),), "src/dc.cpp", PICTURE),
+            ("shows the first frequency for every frequency", (("const Alternating::Answer& a = at[f];", "const Alternating::Answer& a = at[0];"),), "src/ac.cpp", ALTERNATING_PICTURE),
             ("forgets the metal on the pads", (("    if (!l.even) b.solder = 0.05;\n", ""),), "src/dc.cpp", ["board, parts on both pads", "board, a part over the track"]),
             ("lets metal conduct along a pad for nothing", (("double tie(double sheet) const { return pad >= 0 ? siemens", "double tie(double sheet) const { return pad >= 0 ? 4 * siemens"), ("material.solder / board.solder * area", "4 * material.solder / board.solder * area")), "exam/copper.cpp", ["parts on their pads"]),
             ("forgets that current enters at the edge of a pad", (("along[s][stretch] -= part * enters.amps[size_t(e->amps) + s];", ";"),), "exam/currents.cpp", ["short tracks between parts"]),
@@ -1359,7 +1447,7 @@ def main():
         return (name not in ASIDE or want.release) and (not want.only or any(o in name for o in want.only))
 
     grids = {f"ibm{line.split()[0]}": line.split() for line in (HERE / "ibm.sha256").read_text().splitlines()}
-    expected = [x for x in [*LAYOUT, *EQUATIONS, *SMALL, *COPPER, *CURRENTS, *BOARDS, *AREAS, *OURS, *CHANGES, *WHY, *CIRCUITS, *FOLLOWED, *PROMISES, *PICTURE, *SLIT, *PICTURES, *USE, *FOOLED, *KNOWN, *COUPLING, *EDGE, *SLANTED, *ALTERNATING, *GANDER, *ASKED, *grids, *COMPLEX, *BARS] if wanted(x)]
+    expected = [x for x in [*LAYOUT, *EQUATIONS, *SMALL, *COPPER, *CURRENTS, *BOARDS, *AREAS, *OURS, *CHANGES, *WHY, *CIRCUITS, *FOLLOWED, *PROMISES, *PICTURE, *SLIT, *PICTURES, *ALTERNATING_PICTURE, *USE, *FOOLED, *KNOWN, *COUPLING, *EDGE, *SLANTED, *ALTERNATING, *GANDER, *ASKED, *grids, *COMPLEX, *BARS] if wanted(x)]
     if not expected:
         sys.exit("no case has that name" + (", or it is kept aside: --release" if any(o in x for o in want.only for x in ASIDE) else ""))
     rows, absent = [], []
@@ -1370,6 +1458,7 @@ def main():
         (ALTERNATING, 1, "exam/alternating.cpp", lambda program, name: next(limited(program, name))[2]),
         (GANDER, 4, "exam/alternating.cpp", return_current),
         (ASKED, 1, "src/ac.cpp", asked),
+        (ALTERNATING_PICTURE, 1, "src/ac.cpp", picture_of_alternating),
         (SMALL, 1, "src/net.cpp", lambda program, name: network(program, *SMALL[name])),
         (BOARDS, 1, "src/dc.cpp", lambda program, name: board_text(program, *BOARDS[name])),
         (grids, 3, "src/net.cpp", lambda program, name: grid(program, int(grids[name][0]), grids[name][1:])),

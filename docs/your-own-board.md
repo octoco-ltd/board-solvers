@@ -85,6 +85,9 @@ Three more questions to the same file:
 - `--network board.sub`: the copper between all pins of the question as a subcircuit of resistors, coils and capacitors, for ngspice, LTspice or any other program that reads SPICE. It holds from direct current up to the highest frequency in the question.
 - `build/ac board.kicad_pcb --farads /SCK GND`: the capacitance between nets. That one needs no question file.
 
+And `--picture page.html` shows in a browser where the current flows on every layer, in each state at each frequency, with the answer under it. It is as fine as the cells that gave the answer: away from the
+pins and narrow places a point can have the mean of a few millimetres.
+
 ## 6. A coil without a board
 
 Instead of a KiCad file both solvers take a file with shapes by their measures: coils, areas, tracks, vias and pads ([shapes.hpp](../src/parts/shapes.hpp) has every line). Two charging coils, 5 mm apart:

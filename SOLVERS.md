@@ -165,7 +165,7 @@ anything mechanical.
 | Everything feels everything | Each cell feels every other by one over the distance, without adding up all pairs. The same sum gives magnetic coupling **and** capacitance | 2, 4 | `src/parts/coupling.hpp`, knows no physics: squares of any size on flat sheets, within 0.06%; 370,000 of them in about 0.2 s |
 | Steps in time | | 3, 4, 5 | To be made |
 | Answer | Every line that a solver says, as text and as JSON, written once | all | `src/parts/facts.hpp`, knows no physics |
-| Picture | Values at points on every layer, and the page round them | all | `src/dc/picture.hpp` and `src/parts/page.hpp`, for direct current |
+| Picture | Values at points on every layer, and the page round them | all | `src/parts/drawing.hpp` and `src/parts/page.hpp`, knows no physics; `src/dc/picture.hpp` and `src/ac/picture.hpp` fill it in |
 | The exam | Known answers, time, and whether a broken solver is noticed | all | `exam/run` |
 
 **How the code is laid out**

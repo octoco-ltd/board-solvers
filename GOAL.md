@@ -22,7 +22,7 @@ public skills that uses it. How accurate and how fast it is: [docs/results.md](d
 - [x] Loops of tracks, vias, planes and parts: ohms and henries over frequency, volts between places, what one loop induces in another, copper that nobody drives
 - [x] Cells of the right size by itself, how far off each answer can be, a question file
 - [x] Coils from their measures, ferrite behind a coil, wireless charging; coils that somebody measured
-- [ ] Which capacitor helps most, capacitance between nets, the board as a network of R, L and C, which turns and widths give the coil I want, a picture
+- [x] Which capacitor helps most, capacitance between nets, the board as a network of R, L and C, which turns and widths give the coil I want, a picture
 - [ ] Two reviews, and a skill that uses it
 
 ## The idea

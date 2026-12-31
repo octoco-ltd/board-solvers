@@ -1,5 +1,5 @@
 // ac.cpp: alternating current in the copper of a KiCad board: what a loop takes to drive, and where its current flows.
-//   ac board.kicad_pcb question.txt [--change] [--network board.sub] [--certain 1] [--cell 0.5] [--answer a.json] [--threads 6]
+//   ac board.kicad_pcb question.txt [--change] [--network board.sub] [--certain 1] [--cell 0.5] [--answer a.json] [--picture page.html] [--threads 6]
 //   ac board.kicad_pcb --farads /SCK GND [--laminate 4.3] [--certain 1]      the capacitance between these nets (or the nets of these pins), and to all other copper round them
 //   ac coil.txt question.txt --want 1e-5       which turns and width give a coil so many henries: the file has a question mark for them, coil L1 round turns ? outer 40 wide ? gap 0.2
 //
@@ -10,7 +10,8 @@
 //   The parts of the question aren't in it: they are for the circuit to add. The capacitance between the nets is, with --laminate or what the board says of its laminate, else er 4.3.
 // --certain: how far off the volts of what is driven may be, in percent. Cells get smaller where that needs it. From 0.3 to 20.
 // --cell: mm, the size to start with where nothing asks for smaller ones. Without it 0.5, and up to 2 on a large board.
-// --answer: a file for everything below as JSON: {"states": [...], "facts": [{"fact": "seen", "from": "U1.3", "to": "U1.4", "hertz": 1e6, "ohms": 0.0123, ...}, ...]}
+// --answer: a file for everything below as JSON: {"board": ..., "question": ..., "states": [...], "layers": [...], "facts": [{"fact": "seen", "from": "U1.3", "to": "U1.4", "hertz": 1e6, "ohms": 0.0123, ...}, ...]}
+// --picture: a page that shows where the current flows, in each state at each frequency, with the answer under it. It opens in any browser. Not with --farads or --want.
 //
 // Instead of a KiCad board it takes a file with shapes by their measures, such as a coil by its turns, width and gap: see the top of parts/shapes.hpp.
 // question.txt is the same file as for direct current (question.hpp), with a line for the frequencies:
@@ -47,8 +48,10 @@
 // It exits 1, with the reason, when it can't give an answer.
 #include "ac/charges.hpp"
 #include "ac/network.hpp"
+#include "ac/picture.hpp"
 #include "ac/wanted.hpp"
 #include "parts/facts.hpp"
+#include "parts/page.hpp"
 #include "parts/shapes.hpp"
 #include <chrono>
 
@@ -91,22 +94,31 @@ static std::vector<double> aside(const Board& b, const Alternating& s, const Alt
     return at;
 }
 
-static void write_answer(const std::string& answer_to, const Loads& l, const Facts& facts) {
-    if (answer_to.empty()) return;
-    std::string all = "{\"states\":[", more;
+static void write(const std::string& to, const std::string& all) {
+    std::ofstream f(to, std::ios::binary);
+    if (!f.write(all.data(), std::streamsize(all.size())).flush()) throw std::runtime_error("can't write " + to);
+}
+// The answer as JSON but for its last brace, as dc has it. `files`: the board, and the question where there is one. Without `b` there are no layers to tell of
+static std::string as_json(const std::vector<std::string>& files, const Board* b, const Loads& l, const Facts& facts) {
+    const auto name = [](const std::string& path) { return in_quotes(path.substr(path.find_last_of('/') + 1)); };
+    std::string all = "{\"board\":" + name(files[0]) + (files.size() > 1 ? ",\"question\":" + name(files[1]) : "") + ",\"states\":[";
     for (size_t s = 0; s < l.states.size(); s++) all += (s ? "," : "") + in_quotes(l.states[s]);
-    all += "],\"facts\":[";
+    all += "]";
+    if (b) {
+        all += ",\"layers\":[";
+        for (size_t i = 0; i < b->layers.size(); i++) all += std::string(i ? "," : "") + "{\"layer\":" + in_quotes(b->layers[i]) + ",\"mm\":" + printed("%.4g", b->thick[i]) + "}";
+        all += "]";
+    }
+    all += ",\"facts\":[";
     for (size_t i = 0; i < facts.all.size(); i++) all += (i ? ",\n" : "\n") + facts.all[i];
-    all += "\n]}\n";
-    std::ofstream f(answer_to, std::ios::binary);
-    if (!f.write(all.data(), std::streamsize(all.size())).flush()) throw std::runtime_error("can't write " + answer_to);
+    return all + "\n]";
 }
 
 int main(int argc, char** argv) try {
     double certain = 0.01, cell = 0;
     int threads = cores();
     std::vector<std::string> files;
-    std::string answer_to, network_to;
+    std::string answer_to, network_to, picture_to;
     double want = 0, er = 0;
     std::vector<std::string> charged;
     bool wrong = false, change = false;
@@ -117,6 +129,7 @@ int main(int argc, char** argv) try {
         else if (w == "--cell" && i + 1 < argc) cell = number(argv[++i], 0.05, 5);
         else if (w == "--threads" && i + 1 < argc) threads = int(number(argv[++i], 1, 256));
         else if (w == "--answer" && i + 1 < argc) answer_to = argv[++i];
+        else if (w == "--picture" && i + 1 < argc) picture_to = argv[++i];
         else if (w == "--change") change = true;
         else if (w == "--network" && i + 1 < argc) network_to = argv[++i];
         else if (w == "--farads") while (i + 1 < argc && std::string(argv[i + 1]).substr(0, 2) != "--") charged.push_back(argv[++i]);
@@ -125,7 +138,8 @@ int main(int argc, char** argv) try {
         else if (w.starts_with("--")) wrong = true;
         else files.push_back(w);
     }
-    if (wrong || files.size() != (charged.empty() ? 2 : 1)) { fputs("ac board.kicad_pcb question.txt [--change] [--network board.sub] [--certain 1] [--cell 0.5] [--answer a.json] [--threads 6]\n", stderr); return 2; }
+    if (wrong || files.size() != (charged.empty() ? 2 : 1)) { fputs("ac board.kicad_pcb question.txt [--change] [--network board.sub] [--certain 1] [--cell 0.5] [--answer a.json] [--picture page.html] [--threads 6]\n", stderr); return 2; }
+    if (!picture_to.empty() && (!charged.empty() || want > 0)) { fputs("ac: --picture shows where the current of a question flows: there is none with --farads or --want\n", stderr); return 2; }
     const auto t0 = Clock::now();
     if (!charged.empty()) {
         const Board b = read_board(read(files[0]));
@@ -148,7 +162,7 @@ int main(int argc, char** argv) try {
         const size_t many = all.names.size();
         for (size_t i = 0; i < many; i++) for (size_t j = i + 1; j < many; j++) if (all.turn[i] || all.turn[j])
             facts.add("farads").s(" ", "from", all.names[i]).s(" to ", "to", all.names[j]).n("  farads ", "farads", std::max(0.0, all.farads[i * many + j]), "%.4g").off("off farads", all.off * (!all.turn[i] ? all.farads[j * many + j] : !all.turn[j] ? all.farads[i * many + i] : std::min(all.farads[i * many + i], all.farads[j * many + j]))).say();
-        write_answer(answer_to, {}, facts);
+        if (!answer_to.empty()) write(answer_to, as_json(files, &b, {}, facts) + "}\n");
         fprintf(stderr, "all %.1f ms | %zu cells\n", ms(t0, Clock::now()), all.cells);
         return 0;
     }
@@ -158,7 +172,7 @@ int main(int argc, char** argv) try {
         Facts facts;
         for (const Choice& c : Wanted(read(files[0]), l, team).all(want, certain))
             facts.add("choice").n(" turns ", "turns", c.turns, "%.6g").n("  wide ", "wide", c.wide, "%.6g").n("  henries ", "henries", c.henries, "%.4g").off("off henries", c.off).n("  ohms ", "ohms", c.ohms, "%.4g").n("  hertz ", "hertz", c.hertz, "%.4g").n("  q ", "q", 2 * pi * c.hertz * c.henries / c.ohms, "%.3g").s("  ", "line", c.line).say();
-        write_answer(answer_to, l, facts);
+        if (!answer_to.empty()) write(answer_to, as_json(files, nullptr, l, facts) + "}\n");
         fprintf(stderr, "all %.1f ms\n", ms(t0, Clock::now()));
         return 0;
     }
@@ -191,10 +205,22 @@ int main(int argc, char** argv) try {
     }
     std::set<int> planes;  // nets with an area
     for (const Copper& c : b.copper) if (large(c.shape)) planes.insert(c.net);
+    // The picture: of the copper of all questions, and in it each state at each frequency. No more points than make a page as large as one of dc
+    std::vector<int> drawn;  // the nets in it
+    for (const Posed& q : questions) for (const Driven& d : q.asked.nets) if (d.net >= 0 && std::find(drawn.begin(), drawn.end(), d.net) == drawn.end()) drawn.push_back(d.net);
+    std::optional<Drawing> picture;
+    if (!picture_to.empty()) picture.emplace(b, drawn, l.states.size() * l.hertz.size(), false, 3e6);
     for (const Posed& q : questions) {
         const Sure got = alternating(b, q.asked, team, certain, cell);
         cells += got.solver->cells.size();
         const size_t states = q.states.size();
+        if (picture) {
+            std::vector<int> shown;
+            for (const Driven& d : q.asked.nets) shown.push_back(int(std::find(drawn.begin(), drawn.end(), d.net) - drawn.begin()));
+            std::vector<size_t> first;
+            for (size_t s : q.states) first.push_back(s * l.hertz.size());
+            draw(*picture, b, *got.solver, q.asked.nets, shown, got.at, first);
+        }
         for (size_t s = 0; s < states; s++) for (size_t f = 0; f < l.hertz.size(); f++) {
             const Alternating::Answer& a = got.at[f];
             const std::string& state = l.states[q.states[s]];
@@ -311,7 +337,17 @@ int main(int argc, char** argv) try {
             fact.say();
         }
     }
-    write_answer(answer_to, l, facts);
+    if (!answer_to.empty() || picture) {
+        const std::string text = as_json(files, &b, l, facts);
+        if (!answer_to.empty()) write(answer_to, text + "}\n");
+        if (picture) {
+            std::vector<std::string> names;
+            for (int n : drawn) names.push_back(b.nets[size_t(n)]);
+            std::string hertz;
+            for (double f : l.hertz) hertz += (hertz.empty() ? ",\"hertz\":[" : ",") + printed("%.4g", f);  // as the facts say them
+            write(picture_to, page_with(text + ",\"maps\":" + picture->json(names, hertz + "]") + "}"));
+        }
+    }
     fprintf(stderr, "all %.1f ms | %zu cells\n", ms(t0, Clock::now()), cells);
 } catch (const std::exception& e) {
     fprintf(stderr, "can't: %s\n", e.what());

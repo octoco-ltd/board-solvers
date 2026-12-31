@@ -292,10 +292,7 @@ int main(int argc, char** argv) try {
             for (const Net& n : nets) { drawn.push_back({n.net, n.pins, n.amps}); names.push_back(b.nets[n.net]); }
             std::vector<double> warm;
             for (double t : l.celsius) warm.push_back(warmth(t));
-            std::string page = kPage;
-            const std::string here = "\"put the answer here\"";
-            page.replace(page.find(here), here.size(), text + ",\"maps\":" + Picture(b, drawn, warm, cell, certain, threads).json(names) + "}");
-            write(picture_to, page);
+            write(picture_to, page_with(text + ",\"maps\":" + Picture(b, drawn, warm, cell, certain, threads).json(names) + "}"));
         }
     }
     fflush(stdout);  // else the next line can land in the middle of an answer
