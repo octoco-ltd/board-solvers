@@ -45,8 +45,9 @@
 //     takes 40%  volts 0.0316  net GND  area on B.Cu, 30% of it near 12.5 40.5
 //     change leaves 0.0632  off by at most 0.0003  20% less, volts 4.937: net GND  twice the copper, B.Cu
 // A track is all the lines and arcs of one width that follow one another from the one end to the other without a branch: all of them get wider.
-// A second via has copper to the first one, as wide as its size, on every layer where that has any. It lies 0.25 mm or more from every hole, and where a track, pad or via of another
-// net is in the way everywhere, it says "but another net has copper there". Whether a wider track has room isn't looked at.
+// A second via has copper to the first one, on every layer where that has any: straight, and as wide as the via's size, or, where that doesn't fit, as it then says
+// ("joined by 0.2 mm of copper"). It lies 0.25 mm or more from every hole, and neither it nor that copper reaches a hole or a track, pad or via of another net:
+// where no place beside the first one is like that, none is proposed. Whether a wider track has room isn't looked at.
 // less: in size. A change can turn the volts round: then what it leaves has the other sign.
 // It runs from pad to pad. amps 3 to 5.9: another track joins or leaves on its way, or a piece of it leads nowhere.
 // A leg is a pin that goes through the board. An area is all copper of a layer but the free stretches of tracks (see currents.hpp).
@@ -195,9 +196,12 @@ int main(int argc, char** argv) try {
         };
         const auto change = [&](const Change& q) {
             if (q.how == Change::twice_the_copper) return "twice the copper, " + b.layers[q.cause.what.layer];
-            char how[120] = "twice as wide, ";
-            if (q.how == Change::second_via) snprintf(how, sizeof how, "a second via at %.6g %.6g  size %g  drill %g, ", q.at.x, q.at.y, 2 * q.ring, 2 * b.vias[q.cause.what.index].r);
-            return how + text(q.cause) + (q.how == Change::second_via && q.room == Change::crossed ? ", but another net has copper there" : "");
+            char how[160] = "twice as wide, ", narrow[40] = "";
+            if (q.how == Change::second_via) {
+                if (q.wide < 2 * q.ring) snprintf(narrow, sizeof narrow, "  joined by %g mm of copper", q.wide);
+                snprintf(how, sizeof how, "a second via at %.6g %.6g  size %g  drill %g%s, ", q.at.x, q.at.y, 2 * q.ring, 2 * b.vias[q.cause.what.index].r, narrow);
+            }
+            return how + text(q.cause);
         };
         const auto place = [&](const Change& q) { return q.how == Change::second_via ? at(q.at) : q.how == Change::twice_the_copper ? std::string("null") : at(q.cause.spot); };
         const int count = int(std::min<size_t>(most, 24));

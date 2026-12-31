@@ -13,9 +13,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
@@ -403,6 +405,8 @@ inline Board read_kicad(std::string bytes) {
         for (int l2 : layers_of(zones)) if (l2 == l) return;
         maybe.push_back({from, b.copper.size(), n, l, at, r});
     };
+    std::set<std::tuple<int, int, int, double, double, double, double>> spots;  // of the vias: net, layers, place, drill, size
+    int doubled = 0;
     for (int c = f[0].child; c >= 0; c = f[c].next) {
         const std::string_view kind = f[c].text;
         if (kind == "segment" || kind == "arc") {
@@ -422,6 +426,7 @@ inline Board read_kicad(std::string bytes) {
             const Vec at = f.point(f.find(c, "at"));
             const int n = net_of(c);
             const double drill = f.number(f.find(c, "drill")) / 2;
+            if (!spots.insert({n, *lo, *hi, at.x, at.y, drill, f.number(f.find(c, "size"))}).second) { doubled++; continue; }  // one hole, so one wall
             for (int l = *lo; l <= *hi; l++) {
                 const double r = f.number(f.find(on_layer(c, l), "size")) / 2;
                 if (!(drill > 0 && drill < r)) refuse("the via at " + std::string(f.word(f.find(c, "at"))) + " " + std::string(f.word(f.find(c, "at"), 1)) + " is drilled " + std::string(f.word(f.find(c, "drill"))) + " mm wide in copper of " + std::to_string(2 * r) + " mm");
@@ -495,12 +500,13 @@ inline Board read_kicad(std::string bytes) {
                         out.push_back({{place(half * -1), place(half)}, std::min(w, h) / 2});
                     } else if (form == "rect") rectangle(w / 2, h / 2, 0);
                     else if (form == "roundrect") {
-                        const double r = std::min(w, h) * f.number(f.find(i, "roundrect_rratio"), 0, 0.25);
+                        // half of the narrower side is all a corner can be rounded or cut off: KiCad takes more for that, and so do we
+                        const double r = std::min(w, h) * std::min(f.number(f.find(i, "roundrect_rratio"), 0, 0.25), 0.5);
                         const int cut = f.find(i, "chamfer"), ratio = f.find(i, "chamfer_ratio");
                         if (cut >= 0 && ratio >= 0 && f.number(ratio) > 0) {
                             std::array<bool, 4> corner{};
                             for (int q = f[cut].child; q >= 0; q = f[q].next) corner[f[q].text == "top_left" ? 0 : f[q].text == "top_right" ? 1 : f[q].text == "bottom_right" ? 2 : 3] = true;
-                            std::vector<Vec> q = cut_corners({}, w / 2, h / 2, r, std::min(w, h) * f.number(ratio), corner);
+                            std::vector<Vec> q = cut_corners({}, w / 2, h / 2, r, std::min(w, h) * std::min(f.number(ratio), 0.5), corner);
                             for (Vec& v : q) v = place(v);
                             out.push_back(polygon(q));
                         } else rectangle(w / 2, h / 2, r);
@@ -669,6 +675,7 @@ inline Board read_kicad(std::string bytes) {
         snprintf(t, sizeof t, "the via at %.6g %.6g lies in", v.at.x, v.at.y);
         b.remarks.push_back(std::string(t) + " a hole without copper on its wall: it joins nothing");
     }
+    if (doubled) b.remarks.push_back(many(doubled, " via lies on another just like it: it counts", " vias lie on others just like them: they count") + " once");
     if (left_out) b.remarks.push_back(std::to_string(left_out) + " texts or other things drawn on copper layers are left out: they are on no net");
     if (unfilled && !filled) refuse("the copper zones aren't filled: press B in KiCad's board editor and save");
     if (unfilled) b.remarks.push_back(std::to_string(unfilled) + " of " + std::to_string(unfilled + filled) + " copper zones hold no copper: if that is wrong, press B in KiCad's board editor and save");

@@ -114,6 +114,23 @@ def tied(list, touching=False):
 SMD = '(pad "{}" smd rect (at 0 0 30) (size {} {}) (layers "F.Cu" "F.Mask") (net 1 "N"))'
 HOLE = '(pad "" np_thru_hole circle (at 0 0) (size 1 1) (drill 1) (layers "*.Cu" "*.Mask"))'
 TRACK = -(32 / 3) / 0.5 / (5.8e4 * 0.035)
+def square_pad(pad):  # a track 0.5 mm wide from this pad at A to one of 1 x 1 mm at B
+    return ('(kicad_pcb (version 20241229) (generator "exam") (general (thickness 1.6)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 0 "") (net 1 "N")'
+            f' (footprint "p" (layer "F.Cu") (at 10 10) (property "Reference" "A") (pad "1" smd {pad} (layers "F.Cu") (net 1 "N")))'
+            ' (footprint "p" (layer "F.Cu") (at 16 10) (property "Reference" "B") (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "N")))'
+            ' (segment (start 10 10) (end 16 10) (width 0.5) (layer "F.Cu") (net 1)))')
+
+
+OUTLINES = ('custom (at 0 0) (size 1 1) (options (clearance outline) (anchor rect))'  # the usual way to draw a pad of one's own: an anchor, and a polygon over it
+            ' (primitives (gr_poly (pts (xy -1 -0.8) (xy 1 -0.8) (xy 1 0.8) (xy -1 0.8)) (width 0) (fill yes)))')
+def down_a_via(vias):  # a track on top to a via, or several at one spot, and on underneath
+    via = '(via (at 13 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))'
+    pad = lambda name, x, layer: f'(footprint "p" (layer "{layer}") (at {x} 10) (property "Reference" "{name}") (pad "1" smd rect (at 0 0) (size 1 0.5) (layers "{layer}") (net 1 "N")))'
+    return ('(kicad_pcb (version 20241229) (generator "exam") (general (thickness 1.6)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 0 "") (net 1 "N")'
+            f' {pad("A", 10, "F.Cu")} {pad("B", 16, "B.Cu")} (segment (start 10 10) (end 13 10) (width 0.5) (layer "F.Cu") (net 1))'
+            f' (segment (start 13 10) (end 16 10) (width 0.5) (layer "B.Cu") (net 1)) {via * vias})')
+
+
 # With metal on its pads the current leaves a pad within some tenths of a millimetre: MELT = the root of what the copper conducts over what the solder does.
 MELT = math.sqrt(5.8e4 * 0.035 / (7.6e3 / 0.05))
 METAL = lambda track: -track / 0.5 / (5.8e4 * 0.035)
@@ -130,6 +147,10 @@ THIN = (f'(kicad_pcb (version 20241229) (generator "exam") (general (thickness 1
         + ' (segment (start 100 101) (end 100 200) (width 0.3) (layer "F.Cu") (net 1)) (segment (start 100 100) (end 99 100.5) (width 0.06) (layer "F.Cu") (net 1)) (segment (start 99 100.5) (end 99 101) (width 0.3) (layer "F.Cu") (net 1)) (segment (start 99 101) (end 100 101) (width 0.3) (layer "F.Cu") (net 1)))')
 THIN_VOLTS = -(18 + 2 / 3) / 0.06 / (5.8e4 * 0.035)
 BOARDS = {  # a board and its loads as text: volts at B.1, or None where it has to refuse; and what it has to say about it
+    "board, a pad of two outlines": (square_pad(OUTLINES), "pin on\nA.1 1\nB.1 -1\n", square_pad("rect (at 0 0) (size 2 1.6)")),  # the same pad: the same answer
+    "board, corners rounder than round": (square_pad("roundrect (at 0 0) (size 2 1.6) (roundrect_rratio 2)"), "pin on\nA.1 1\nB.1 -1\n", square_pad("roundrect (at 0 0) (size 2 1.6) (roundrect_rratio 0.5)")),  # as KiCad takes it
+    "board, corners cut off further than half": (square_pad("roundrect (at 0 0) (size 2 1.6) (roundrect_rratio 0) (chamfer_ratio 2) (chamfer top_left)"), "pin on\nA.1 1\nB.1 -1\n", square_pad("roundrect (at 0 0) (size 2 1.6) (roundrect_rratio 0) (chamfer_ratio 0.5) (chamfer top_left)")),
+    "board, a via twice on one spot": (down_a_via(2), "pin on\nA.1 1\nB.1 -1\n", down_a_via(1), "note  1 via lies on another just like it"),  # one hole: one wall
     "board with one track": (small_board(), "pin on\npads even\nA.1 1\nB.1 -1\n", -(32 / 3) / 0.5 / (5.8e4 * 0.035)),
     "board, mask open over the track": (small_board(layer='(layers "F.Cu" "F.Mask")'), "pin on\npads even\nA.1 1\nB.1 -1\n", -(32 / 3) / 0.5 / (5.8e4 * 0.035)),
     "board, zone in a footprint": (small_board(filled=True), "pin on\npads even\nA.1 1\nB.1 -1\n", -(32 / 3) / 0.5 / (5.8e4 * 0.035)),
@@ -536,6 +557,16 @@ def board_text(program, text, loads, volts, says=""):
     paths = program.parent / "case.kicad_pcb", program.parent / "case.loads"
     for path, content in zip(paths, (text, loads)):
         path.write_text(content)
+    if str(volts).startswith("(kicad_pcb"):  # that board is the same copper drawn another way: word for word the same answer
+        got = run(program, *paths, "--most", "all", "--why", "B.1").stdout.splitlines()
+        if says:  # a line that only this one has
+            if not any(says in x for x in got):
+                return False, None, None, 0, f"it doesn't say: {says}"
+            got = [x for x in got if says not in x]
+        paths[0].write_text(volts)
+        want = run(program, *paths, "--most", "all", "--why", "B.1").stdout.splitlines()
+        other = [x for x in got if x not in want] + [x for x in want if x not in got]
+        return not other, None, None, 0, f"{len(other)} lines differ, such as: {other[0]}" if other else f"{len(want)} lines, all the same as drawn plainly"
     p = run(program, *paths, ok=None)
     if p.returncode or volts is None:
         return volts is None and p.returncode == 1 and p.stderr.startswith("can't") and not p.stdout, None, None, 0, p.stderr.strip() or (f"stopped with {p.returncode}" if p.returncode else "it gave an answer")
@@ -750,12 +781,12 @@ def promises(program, name):
             for i in path(tracks, (float(m[1]), float(m[2])), (float(m[3]), float(m[4])), float(m[6]), m[5], float(m[7])):
                 assert new.count(tracks[i][0]) == 1
                 new = new.replace(tracks[i][0], re.sub(r"\(width [\d.]+\)", f"(width {2 * tracks[i][4]:g})", tracks[i][0]))
-        elif m := re.search(rf"a second via at {number} {number}  size {number}  drill {number}, via {number} {number}  (\S+) to (\S+)", line):
+        elif m := re.search(rf"a second via at {number} {number}  size {number}  drill {number}(?:  joined by [\d.]+ mm of copper)?, via {number} {number}  (\S+) to (\S+)", line):
             x, y, size, drill, x0, y0 = map(float, m.groups()[:6])
             layers = [w for w in re.findall(r'\(\d+ "([^"]+\.Cu)"', text)]  # on every layer: on our boards the net has copper round its vias on all of those it uses
             used = [l for l in layers if l in (m[7], m[8])]
             new = text.rstrip()[:-1] + f'(via (at {x} {y}) (size {size}) (drill {drill}) (layers "{m[7]}" "{m[8]}") {called(net)})' + "".join(
-                f'(segment (start {x0} {y0}) (end {x} {y}) (width {size}) (layer "{l}") {called(net)})' for l in used) + ")"
+                f'(segment (start {x0} {y0}) (end {x} {y}) (width {wide[1] if (wide := re.search(r"joined by ([0-9.]+) mm", line)) else size}) (layer "{l}") {called(net)})' for l in used) + ")"
         else:
             layer = re.search(r"twice the copper, (\S+)", line)[1]
             new, n = re.subn(rf'(\(layer "{re.escape(layer)}"\s+\(type "copper"\)\s+\(thickness )([\d.]+)', lambda m: m[1] + str(2 * float(m[2])), text)
@@ -943,7 +974,7 @@ def broken(only):
             ("counts what flows inside a pad", (("            if (!beside && to.by_pad[spot] && pads.at(layer, at).first == Thing::pad) return;\n", ""),), "exam/currents.cpp", ["the area round a pad"]),
             ("counts a cell under the edge of a pad wholly or not at all", (("if (under == 0 || under == 4) continue;", "continue;"),), "exam/every_net.cpp", ["bars of bitaxe"]),
             ("makes one line of a track wider, not all", (("b.copper[i].net == net && route[i] == t.index", "i == t.index"),), "src/dc.cpp", ["what to change on the fern"]),
-            ("forgets the copper to a second via", (("if (places.copper(l, v.at)) b.copper.push_back({net, l, {{v.at, c.at}, c.ring}});", ";"),), "exam/why.cpp", ["a second via"]),
+            ("forgets the copper to a second via", (("if (places.copper(l, v.at)) b.copper.push_back({net, l, {{v.at, c.at}, c.wide / 2}});", ";"),), "exam/why.cpp", ["a second via"]),
             ("takes the edge of a pad for a track", (("if (s.at.size() == 2) edges.insert(line(l, s));", ";"),), "src/dc.cpp", ["what to change on the fan-controller"]),
             ("cuts an arc where a track ends on it", (("!fresh) join(at->second, i);", "false) join(at->second, i);"),), "src/dc.cpp", ["what to change on the co2-light"]),
             ("stops at the first change that helps", (("1.25 * open[from].first < volts - std::abs(all.best[size_t(count) - 1].volts)", "true"),), "exam/why.cpp", ["nothing helps more"]),
@@ -966,6 +997,10 @@ def broken(only):
             ("leaves a corner halfway while a cell on it isn't counted", (("if (to - from == enters.cells[size_t(corner)]) continue;", "if (to - from <= enters.cells[size_t(corner)]) continue;"),), "exam/currents.cpp", ["short tracks between parts"]),
             ("doesn't see what the solder misses", (("tile[s] += solder[e.piece] *", "tile[s] += 0 * solder[e.piece] *"),), "src/dc.cpp", ["from source to load on openesc"]),
             ("lets current leak away under a large pad", (("        c.all = whole;\n", ""),), "exam/copper.cpp", ["pads as large as a hand"]),
+            ("takes two outlines of one pad for a hole", (("const Which which{q.kind, q.of, q.outline};", "const Which which{q.kind, q.of, 0};"),), "src/dc.cpp", ["board, a pad of two outlines"]),
+            ("rounds corners further than they go", (("f.number(f.find(i, \"roundrect_rratio\"), 0, 0.25), 0.5)", "f.number(f.find(i, \"roundrect_rratio\"), 0, 0.25), 9.)"),), "src/dc.cpp", ["board, corners rounder than round"]),
+            ("cuts corners off further than they go", (("std::min(f.number(ratio), 0.5), corner)", "std::min(f.number(ratio), 9.), corner)"),), "src/dc.cpp", ["board, corners cut off further than half"]),
+            ("counts two walls where two vias lie on one spot", (("{ doubled++; continue; }", "{ doubled++; }"),), "src/dc.cpp", ["board, a via twice on one spot"]),
             ("reads a pad of less than no size", (("if (w < 0 || h < 0) refuse(", "if (false) refuse("),), "src/dc.cpp", ["board, a pad of less than no size"]),
             ("forgets what comes twice", (("w[-1].value += r->value;", "w[-1].value = r->value;"),), "exam/equations.cpp", ["equations in pieces"]),
             ("solves one large net after the other", (("&& !(own && b->lasting && b != own) &&", "&& !(b->lasting && b != own) &&"),), "exam/equations.cpp", ["jobs inside jobs"]),
@@ -988,7 +1023,8 @@ def broken(only):
             ("joins copper of a large and a small cell past a slit", (("if (sure || std::isnan(at)) at = y;", ";"),), "exam/copper.cpp", ["cut or whole"]),
             ("takes a voltage past zero for a small one", (("return std::abs(x.volts) < std::abs(y.volts); };", "return x.volts < y.volts; };"), ("std::abs(c.volts) < (1 - kHelps) * std::abs(volts)", "c.volts < volts")), "exam/why.cpp", ["volts that pass zero"]),
             ("leaves the layers where they are when copper gets thicker", (("b.gap[l] += b.thick[t.layer] / 2;", ";"),), "exam/why.cpp", ["twice the copper"]),
-            ("drills a second via into another hole", (("if (!free(holes, at, v.r + between)) continue;", ""),), "exam/why.cpp", ["room for a second via"]),
+            ("drills a second via into another hole", (("!free(holes, at, v.r + between) || ", ""),), "exam/why.cpp", ["room for a second via"]),
+            ("lays the copper to a second via across other nets", (("|| !joins(at, half)) continue;", ") continue;"),), "exam/why.cpp", ["room for a second via"]),
             ("joins copper across a slanting slit", (("if (goes_on && comes_from) return true;", "if (goes_on && comes_from) return false;"),), "exam/copper.cpp", ["slits of a micrometre"]),
             ("takes two quiet pins for settled", (("kStill = 0.1;", "kStill = 0;"),), "exam/circuit.cpp", ["meters beside a large current"]),
             ("takes every leg for the same metal", (("material.copper * b.legs * across", "1.5e4 * across"),), "exam/copper.cpp", ["legs of any metal"]),

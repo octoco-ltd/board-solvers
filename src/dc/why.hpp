@@ -171,8 +171,8 @@ struct Change {
     Cause cause;
     double volts = 0, off = 0;  // what is left of it, and how far off that can be
     Vec at{};                   // of a second via: where, and how wide its copper is
-    double ring = 0;
-    enum Room { yes, crossed, no } room = yes;  // for that via. crossed: only where a track, pad or via of another net lies. no: another hole is in the way everywhere
+    double ring = 0, wide = 0;   // its ring, and how wide the copper is from the first via to it
+    bool room = true;  // for that via. false: a hole, or a track, pad or via of another net, is in the way everywhere
 };
 inline constexpr double kHelps = 1e-3;  // what takes away less isn't worth a word
 struct Changes { Why why; double off = 0; int tried = 0; std::vector<Change> best; };  // off: of the voltage as it is
@@ -191,6 +191,8 @@ inline double outside(const Shape& s, Vec p) {
 }
 
 // A second via like the first one goes beside it: as near as other holes allow, where no track, pad or via of another net lies, and there where the net has most copper already.
+// From the first to the second runs a straight piece of copper that has to miss the holes, and to keep 0.15 mm from other nets as well: as wide as the via's ring, or,
+// where no place allows that, 0.2 mm wide. Where the first via itself is nearer to another net than that, the copper may come as near as it is.
 // 0.25 mm between two holes everybody can drill. The filled areas of other nets make room when they are filled again.
 inline void beside(const Board& b, int net, const Places& places, Change& c) {
     const Via v = b.vias[c.cause.what.index];
@@ -198,29 +200,35 @@ inline void beside(const Board& b, int net, const Places& places, Change& c) {
     c.ring = 0;
     for (const Copper& q : b.copper) if (q.net == net && q.shape.at.size() == 2 && length(q.shape.at[0] - v.at) < 1e-6 && length(q.shape.at[1] - v.at) < 1e-6) c.ring = std::max(c.ring, q.shape.r);
     if (!(c.ring > v.r)) c.ring = v.r + 0.15;
-    // what is near enough to be in the way
-    std::vector<Shape> holes, theirs;
+    // what is near enough to be in the way. theirs: round the new via. beside_it: where the copper to it goes, on the layers where the first via has some
+    std::vector<Shape> holes, theirs, beside_it;
     const double far = reach + c.ring + clear;
+    std::vector<char> laid(b.layers.size(), 0);
+    for (int l = v.from; l <= v.to; l++) laid[size_t(l)] = places.copper(l, v.at);
+    const auto other = [&](const Shape& s, bool under) { if (outside(s, v.at) < far) { theirs.push_back(s); if (under) beside_it.push_back(s); } };
     for (const Via& q : b.vias) if (q.from <= v.to && q.to >= v.from && length(q.at - v.at) < far + q.r) holes.push_back({{q.at, q.at}, q.r});
     for (const Pad& q : b.pads) {
         if (q.plated && outside(q.hole, v.at) < far) holes.push_back(q.hole);
-        if (q.net != net && std::any_of(q.layers.begin(), q.layers.end(), [&](int l) { return l >= v.from && l <= v.to; })) for (const Shape& s : q.shapes) if (outside(s, v.at) < far) theirs.push_back(s);
+        if (q.net != net && std::any_of(q.layers.begin(), q.layers.end(), [&](int l) { return l >= v.from && l <= v.to; }))
+            for (const Shape& s : q.shapes) other(s, std::any_of(q.layers.begin(), q.layers.end(), [&](int l) { return laid[size_t(l)]; }));
     }
     for (const Shape& q : b.bare_holes) if (outside(q, v.at) < far) holes.push_back(q);
-    for (const Copper& q : b.copper) if (q.net != net && q.layer >= v.from && q.layer <= v.to && q.shape.at.size() == 2 && outside(q.shape, v.at) < far) theirs.push_back(q.shape);
+    for (const Copper& q : b.copper) if (q.net != net && q.layer >= v.from && q.layer <= v.to && q.shape.at.size() == 2) other(q.shape, laid[size_t(q.layer)]);
     const auto free = [&](const std::vector<Shape>& of, Vec at, double room) { return std::all_of(of.begin(), of.end(), [&](const Shape& s) { return outside(s, at) >= room - 1e-9; }); };
-    c.room = Change::no;
-    for (double away = first; away <= reach && c.room != Change::yes; away += first / 4) {
+    const auto joins = [&](Vec at, double half) {  // does a piece of copper of twice that width get there?
+        const auto misses = [&](const Shape& s, double near) { return !kicad::overlap({{v.at, at}, near}, s); };
+        return std::all_of(holes.begin(), holes.end(), [&](const Shape& s) { return (length(s.at[0] - v.at) < 1e-6 && length(s.at[1] - v.at) < 1e-6) || misses(s, half); }) &&
+               std::all_of(beside_it.begin(), beside_it.end(), [&](const Shape& s) { return misses(s, std::min(half + clear, std::max(outside(s, v.at), half))); });
+    };
+    c.room = false;
+    for (double half : {c.ring, std::min(c.ring, 0.1)}) for (double away = first; away <= reach && !c.room; away += first / 4) {
         int most = -1;
-        for (int k = 0; k < 16; k++) {
-            const Vec at = v.at + Vec{std::cos(k * pi / 8), std::sin(k * pi / 8)} * away;
-            if (!free(holes, at, v.r + between)) continue;
-            const Change::Room room = free(theirs, at, c.ring + clear) ? Change::yes : Change::crossed;
-            if (room == Change::crossed && c.room != Change::no) continue;  // one that is as good, but nearer, or one without another net in the way
+        for (int k = 0; k < 64; k++) {
+            const Vec at = v.at + Vec{std::cos(k * pi / 32), std::sin(k * pi / 32)} * away;
+            if (!free(holes, at, v.r + between) || !free(theirs, at, c.ring + clear) || !joins(at, half)) continue;
             int has = 0;
             for (int l = v.from; l <= v.to; l++) for (int i = 0; i < 8; i++) has += places.copper(l, at + Vec{std::cos(i * pi / 4), std::sin(i * pi / 4)} * c.ring);
-            if (room == Change::yes && c.room != Change::yes) most = -1;
-            if (has > most) { most = has; c.at = at; c.room = room; }
+            if (has > most) { most = has; c.at = at; c.wide = 2 * half; c.room = true; }
         }
     }
 }
@@ -240,7 +248,7 @@ inline Board changed(Board b, const Change& c) {
     if (c.how == Change::second_via) {  // with copper from the one to the other on every layer where the first has any
         const Via v = b.vias[t.index];
         const Places places(b, net);
-        for (int l = v.from; l <= v.to; l++) if (places.copper(l, v.at)) b.copper.push_back({net, l, {{v.at, c.at}, c.ring}});
+        for (int l = v.from; l <= v.to; l++) if (places.copper(l, v.at)) b.copper.push_back({net, l, {{v.at, c.at}, c.wide / 2}});
         b.vias.push_back({net, v.from, v.to, c.at, v.r});
     }
     return b;
@@ -293,7 +301,7 @@ inline Changes changes(const Board& b, const std::vector<Share>& shares, int cou
         team.each(int(to - from), [&](int i) {
             Change c = open[from + size_t(i)].second;
             if (c.how == Change::second_via) beside(b, c.cause.net, *places[c.cause.net], c);
-            if (c.room == Change::no) { round[size_t(i)] = c; return; }
+            if (!c.room) { round[size_t(i)] = c; return; }
             const Board other = changed(b, c);
             for (size_t k = 0; k < shares.size(); k++) {
                 const auto [v, off] = c.how == Change::twice_the_copper || shares[k].net == c.cause.net ? takes(other, shares[k], threads) : now[k];
@@ -302,7 +310,7 @@ inline Changes changes(const Board& b, const std::vector<Share>& shares, int cou
             round[size_t(i)] = c;
         });
         all.tried += int(to - from);
-        for (const Change& c : round) if (c.room != Change::no && std::abs(c.volts) < (1 - kHelps) * std::abs(volts)) all.best.push_back(c);
+        for (const Change& c : round) if (c.room && std::abs(c.volts) < (1 - kHelps) * std::abs(volts)) all.best.push_back(c);
         std::sort(all.best.begin(), all.best.end(), better);
         from = to;
     }

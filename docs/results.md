@@ -13,8 +13,10 @@ Every number here comes from `exam/run`, so you can check it, except where it sa
 | The copper on each layer of eleven boards, against KiCad's own polygons | within 0.12% of its area | 0.2% |
 | What each proposed change promises, against that change made in the board file and solved again | within 0.4% of what the copper takes | 0.5% |
 
-**Is what it says about itself true?** Counted by a reviewer, not by the exam, and on the version before this one: on twelve real boards a reviewer worked out 2,943 nets with a program of their own. None was further off than our answer said; the worst was 0.4%
-off. Of 2,463 made-up shapes 11 were further off than it said. The version since then repairs most of those, and the count is being done again. What is left: [limits.md](limits.md).
+**Is what it says about itself true?** Counted by a reviewer, not by the exam, and before the last small repairs. A reviewer who didn't write the solver worked out 4,312 nets of twelve
+real boards, two states each, with a program of their own: none was further off than the answer said, the worst was 0.374% off. Of 3,027 made-up shapes 7 (0.23%) were further off than
+it said, by at most 0.1 of a point; the worst was 0.543% off, none over 1%. 139 more touch in exactly one point or are thinner than 0.02 mm and are counted apart. Of 266 proposed
+changes, made in the board files and solved again, all kept what they promised (worst 0.07%). What is left: [limits.md](limits.md).
 
 | Speed | Time |
 |---|---|

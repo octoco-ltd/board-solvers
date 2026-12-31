@@ -239,7 +239,7 @@ static void room() {
     const auto start = std::chrono::steady_clock::now();
     std::mt19937 dice(8);
     const auto any = [&](double a, double b) { return std::uniform_real_distribution<double>(a, b)(dice); };
-    int named = 0, holes = 0, crossed = 0, silent = 0;
+    int named = 0, holes = 0, crossed = 0, silent = 0, cut = 0;
     double least = 1e30;
     for (int k = 0; k < 60; k++) {
         Case c(2);
@@ -277,12 +277,18 @@ static void room() {
             for (const Hole& h : drilled) near = std::min(near, apart(h, q.at) - 0.1);
             for (const Hole& h : theirs) side = std::min(side, apart(h, q.at) - q.ring);
             least = std::min(least, near);
+            // the copper from the one to the other: no hole and no track of the other net may lie on it
+            bool over = false;
+            for (const Hole& h : drilled) if (length(h.a - m) > 1e-9 || length(h.b - m) > 1e-9) over |= kicad::overlap({{m, q.at}, q.wide / 2}, {{h.a, h.b}, h.r});
+            for (const Hole& h : theirs) over |= kicad::overlap({{m, q.at}, q.wide / 2}, {{h.a, h.b}, h.r});
+            over |= !(q.wide >= 0.2 - 1e-9);  // and it is no thread
+            cut += over;
             holes += near < 0.2 - 1e-9;
             crossed += side < 0.1 - 1e-9;
         }
         silent += !has;
     }
-    printf("room for a second via | 0 | %.2e | 0 | %.1f | %d of 60 named; nearer than 0.2 mm to a hole: %d, the nearest %.3f; on another net's track: %d\n", holes || crossed || silent > 6 ? 1. : 0., ms(start), named, holes, least, crossed);
+    printf("room for a second via | 0 | %.2e | 0 | %.1f | %d of 60 named; nearer than 0.2 mm to a hole: %d, the nearest %.3f; on another net's track: %d; copper to it over a hole or another net: %d\n", holes || crossed || cut || silent > 6 ? 1. : 0., ms(start), named, holes, least, crossed, cut);
 }
 
 int main() { row(); second(); everything(); through_zero(); thicker(); room(); }

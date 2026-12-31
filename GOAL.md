@@ -8,13 +8,13 @@ can ask what their own board will do, and see it.
 
 ## Where we are
 
-**Solver 1 of 5, direct current: it does everything on its list and is fast enough.** Left before it counts as finished: one last count by a reviewer, and one of our
+**Solver 1 of 5, direct current: it does everything on its list and is fast enough.** Left before it counts as finished: one of our
 public skills that uses it. How accurate and how fast it is: [docs/results.md](docs/results.md). What it can't do: [docs/limits.md](docs/limits.md).
 
 - [x] Reading boards, cells, equations, currents in every track and via, how sure each answer is, a memory of what didn't change
 - [x] From the supply through all copper and parts to the load and back; what to change first; warm copper; a picture; JSON
 - [x] Three reviews by somebody who tried to break it. Every fault they found is a case in the exam now
-- [ ] A fourth and last review: made-up shapes, real boards, currents and circuits once more, after repairing the first faults it found
+- [x] A fourth and last review: made-up shapes, real boards, currents and circuits once more. By the rule below it passes
 - [ ] A public skill that uses it
 
 **Solver 2, alternating current: begun.** It gives the return current under a track and a wire over a sheet within 2%. Its code will be added to this repository once it can say how

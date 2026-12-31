@@ -30,9 +30,10 @@ public:
             if (s.at.size() == 2) add(l, {s.at[0], s.at[1], s.r, i, length(s.at[1] - s.at[0]) > 1e-6 ? Thing::track : Thing::via});
             else for (size_t k = 0; k < s.at.size(); k++) add(l, {s.at[k], s.at[(k + 1) % s.at.size()], 0, i, Thing::area});
         }
-        for (int i = 0; i < int(b.pads.size()); i++) if (b.pads[i].net == net) for (int l : b.pads[i].layers) for (const Shape& s : b.pads[i].shapes) {
-            if (s.at.size() == 2) add(l, {s.at[0], s.at[1], s.r, i, Thing::pad});
-            else for (size_t k = 0; k < s.at.size(); k++) add(l, {s.at[k], s.at[(k + 1) % s.at.size()], 0, i, Thing::pad});
+        for (int i = 0; i < int(b.pads.size()); i++) if (b.pads[i].net == net) for (int l : b.pads[i].layers) for (int o = 0; o < int(b.pads[i].shapes.size()); o++) {
+            const Shape& s = b.pads[i].shapes[o];
+            if (s.at.size() == 2) add(l, {s.at[0], s.at[1], s.r, i, Thing::pad, o});
+            else for (size_t k = 0; k < s.at.size(); k++) add(l, {s.at[k], s.at[(k + 1) % s.at.size()], 0, i, Thing::pad, o});
         }
         for (Layer& l : layers) if (!l.sides.empty()) l.lay_out();
     }
@@ -48,7 +49,7 @@ public:
             else if (const int k = q.kind == Thing::via; away < best[k]) { best[k] = away; near[k] = q.of; }
             return false;
         });
-        for (const auto& [kind, of] : inside) { int& last = kind == Thing::pad ? on_pad : in_area; last = std::max(last, of); }  // of two that lie on each other the later one
+        for (const auto& [kind, of, outline] : inside) { int& last = kind == Thing::pad ? on_pad : in_area; last = std::max(last, of); }  // of two that lie on each other the later one
         if (on_pad >= 0) return {Thing::pad, on_pad};
         if (in_area >= 0) return {Thing::area, in_area};
         if (best[1] <= 1) return {Thing::via, near[1]};
@@ -64,15 +65,15 @@ public:
     }
 
 private:
-    struct Side { Vec a, b; double r; int of; Thing::Kind kind; };
-    using Which = std::pair<int, int>;  // a kind of thing, and which
+    struct Side { Vec a, b; double r; int of; Thing::Kind kind; int outline = 0; };
+    using Which = std::tuple<int, int, int>;  // a kind of thing, which one, and which of its outlines: those of a pad can lie on each other
     static double distance(const Side& q, Vec p) {
         const Vec d = q.b - q.a, v = p - q.a;
         const double whole = d.x * d.x + d.y * d.y, t = whole > 0 ? std::clamp((v.x * d.x + v.y * d.y) / whole, 0.0, 1.0) : 0;
         return length(v - d * t);
     }
     static void turn(std::vector<Which>& in, const Side& q) {  // across the edge of a thing: in if it was out, out if it was in
-        const Which which{q.kind, q.of};
+        const Which which{q.kind, q.of, q.outline};
         const auto f = std::find(in.begin(), in.end(), which);
         if (f == in.end()) in.push_back(which); else { *f = in.back(); in.pop_back(); }
     }
