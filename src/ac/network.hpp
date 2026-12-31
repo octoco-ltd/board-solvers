@@ -46,10 +46,11 @@ public:
     std::vector<std::vector<C>> ohm;           // for each frequency: volts in star i for 1 A in star j
     int stars = 0, pieces = 0;
 
+    Alternating::Between between{0, 0};        // how far off ohm can be at frequencies that weren't solved but put together from others, and the ohms alone
     double unsure = 0;                         // how far off ohm can be, as a part of the volts for currents through all pins at once
 
     // All parts of the question are left out: they are the circuit's. `certain`: how far off the volts may be, `leave`: how small a part of them the equations may leave over
-    Network(const Board& b, const Posed& q, Team& team, double certain = 0.01, double base = 0, double leave = 1e-3) : hertz(q.asked.hertz) {
+    Network(const Board& b, const Posed& q, Team& team, double certain = 0.01, double base = 0, double leave = 5e-3) : hertz(q.asked.hertz) {
         if (hertz.size() < 2 || hertz.back() / hertz.front() < 3) throw std::runtime_error("a network needs a range of frequencies: hertz 1e5 to 1e8");
         const double from = *std::min_element(hertz.begin(), hertz.end()), to = *std::max_element(hertz.begin(), hertz.end());
         hertz.clear();
@@ -88,11 +89,28 @@ public:
         std::vector<std::vector<double>> each;
         for (size_t i = 0; i < pins.size(); i++) if (star[i] >= 0) { each.emplace_back(pins.size(), 0.0); each.back()[i] = 1; for (size_t m = 0; m < pins.size(); m++) if (star[m] < 0 && piece[m] == piece[i]) each.back()[m] = -1; }
         s.solver->drive(each);
-        for (double f : hertz) {
-            ohm.push_back(s.solver->at(f, leave).ohm);
-            std::vector<C>& z = ohm.back();  // what i does to j and j to i is the same
+        // Solved at both ends. The others are put together from those that are there already, first the one that is furthest from them all
+        s.solver->keep_faces();
+        Alternating::Family family;
+        ohm.resize(hertz.size());
+        std::vector<char> done(hertz.size(), 0);
+        for (size_t f : {hertz.size() - 1, size_t(0)}) {
+            Alternating::Answer a = s.solver->at(hertz[f], leave, {}, nullptr, false, true);
+            family.learn(a);
+            ohm[f] = std::move(a.ohm); done[f] = 1;
+        }
+        while (std::find(done.begin(), done.end(), 0) != done.end()) {
+            size_t next = 0; double most = -1;
+            for (size_t f = 0; f < hertz.size(); f++) if (!done[f]) { double gap = 1e9; for (size_t g = 0; g < hertz.size(); g++) if (done[g]) gap = std::min(gap, std::abs(std::log(hertz[f] / hertz[g]))); if (gap > most) { most = gap; next = f; } }
+            Alternating::Between off{0, 0};
+            ohm[next] = s.solver->between(family, hertz[next], {kVolts, kOhms}, off);
+            done[next] = 1;
+            between = {std::max(between.volts, off.volts), std::max(between.ohms, off.ohms)};
+        }
+        for (std::vector<C>& z : ohm) {  // what i does to j and j to i is the same
             for (int i = 0; i < stars; i++) for (int j = 0; j < i; j++) { C &u = z[size_t(i) * stars + j], &v = z[size_t(j) * stars + i]; u = v = (u + v) / 2.; }
         }
+        unsure += between.volts;
         fit();
     }
 
@@ -233,6 +251,7 @@ public:
     }
 
 private:
+    static constexpr double kVolts = 5e-3, kOhms = 0.05;  // how far off a frequency that is put together from others may be, and its ohms alone
     static Vec middle_of(const Board& b, const Terminal& t) { Vec sum{0, 0}; double n = 0; for (int i : t.pads) for (const Shape& s : b.pads[size_t(i)].shapes) for (Vec v : s.at) { sum = sum + v; n++; } return n > 0 ? sum * (1 / n) : sum; }
     C term(size_t k, C s) const { return k == 0 ? C(1) : k == 1 ? s : s / (s + rates[k - 2]); }
 };

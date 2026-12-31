@@ -136,6 +136,35 @@ static void parts(Team& team) {
     line(name, cells, worst, 1e-3, now() - t0, text("%d numbers, worst: %s", count, where.c_str()));
 }
 
+// Frequencies between two that were solved, put together from those: against solving each of them. 1 A into each pin of a plane and out at its first one, and the same in a plane below it.
+static void in_between(Team& team) {
+    const std::string name = "frequencies between two that were solved";
+    if (!asked(name)) return;
+    const double t0 = now();
+    Bench q(2, {0.2}, 20);
+    q.copper(1, 0, q.box(0, 0, 20, 14)); q.copper(2, 1, q.box(-2, -2, 22, 9)); q.copper(2, 1, q.box(-2, 9, 9.5, 16));
+    for (Vec p : {Vec{3, 3}, Vec{16, 4}, Vec{9, 12}}) { q.pin(1, 0, q.box(p.x, p.y, p.x + 0.6, p.y + 0.6), 0); q.pin(2, 1, q.box(p.x - 1, p.y - 0.2, p.x - 0.6, p.y + 0.6), 0); }
+    const size_t states = 4;
+    for (size_t n = 0; n < 2; n++) { q.nets[n].amps.assign(states, std::vector<double>(3, 0.0)); for (size_t k = 1; k < 3; k++) { q.nets[n].amps[2 * n + k - 1][0] = -1; q.nets[n].amps[2 * n + k - 1][k] = 1; } }
+    Alternating a(q.b, q.nets, 0.5, [](int, int, Vec) { return 1.; }, team);
+    a.keep_faces();
+    Alternating::Family family;
+    for (double f : {1e8, 1e5}) { auto z = a.at(f, 5e-3, {}, nullptr, false, true); family.learn(z); }
+    double worst = 0; std::string where; int outside = 0, count = 0;
+    for (double f : {3e6, 6e5, 2e7, 2e5, 5e7}) {
+        Alternating::Between says{0, 0};
+        const std::vector<C> got = a.between(family, f, {5e-3, 0.05}, says), want = a.at(f, 1e-5).ohm;
+        for (size_t i = 0; i < states; i++) for (size_t j = 0; j < states; j++) {
+            const C g = got[i * states + j], z = want[i * states + j], own = want[i * states + i], other = want[j * states + j];
+            const double all = std::abs(g - z) / std::sqrt(std::abs(own * other)), ohms = std::abs(g.real() - z.real()) / std::sqrt(own.real() * other.real());
+            count++;
+            if (all > says.volts + 1e-4 || ohms > says.ohms + 1e-3) outside++;
+            if (!(std::max(all, ohms / 10) <= worst)) { worst = std::max(all, ohms / 10); where = text("%g Hz, %zu and %zu: %.2g, it says %.2g; the ohms alone %.2g, it says %.2g", f, i, j, all, says.volts, ohms, says.ohms); }
+        }
+    }
+    line(name, a.cells.size(), outside ? 1 : worst, 5e-3, now() - t0, text("%d numbers, %d outside what it says; worst: %s", count, outside, where.c_str()));
+}
+
 // The leg of a part and the wall of a via as the frequency rises: a round wire is known exactly, and a tube so thin that it could be rolled out flat is a sheet with the field on one side
 static void round_things() {
     const std::string name = "a leg and a via as the frequency rises";
@@ -593,6 +622,7 @@ int main(int argc, char** argv) {
     over_a_plane(team);
     over_a_sheet(team);
     parts(team);
+    in_between(team);
     rings(team);
     with_ferrite(team);
     side_by_side(team);

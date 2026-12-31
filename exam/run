@@ -58,11 +58,11 @@ CURRENTS = {  # how far off the current may be, and how unsure of it the solver 
     "a neck in an area": (5e-3, 0.1), "the area round a pad": (1e-2, 0.1)}
 CHANGES = ["one change at a time"]
 LAYOUT = ["parts know no solver"]
-COUPLING = ["the mean of 1/r between two rectangles", "squares of one size", "squares of every size, mixed", "a board that is fine in one place", "sheets with a thickness", "few squares, near and far", "a large board, all at once"]
+COUPLING = ["the mean of 1/r between two rectangles", "squares of one size", "squares of every size, mixed", "a board that is fine in one place", "sheets with a thickness", "the two faces of the same copper", "the vias of a large board", "few squares, near and far", "a large board, all at once"]
 KNOWN = ["the known answers for alternating current"]
 EDGE = ["what happens at an edge", "what happens at an edge in a cell"]
 SLANTED = ["what happens at a slanted edge"]
-ALTERNATING = ["a track over a plane", "a wire over a large sheet", "parts between nets", "what one ring induces in another", "a ring over a copper sheet", "a rectangle of track", "two vias between planes", "made-up loops", "a leg and a via as the frequency rises", "two tracks side by side", "what it says between two edges", "current that spreads between planes", "volts between two places of one track", "coils from their measures", "coils that somebody measured"]
+ALTERNATING = ["a track over a plane", "a wire over a large sheet", "parts between nets", "what one ring induces in another", "a ring over a copper sheet", "a rectangle of track", "two vias between planes", "made-up loops", "a leg and a via as the frequency rises", "two tracks side by side", "what it says between two edges", "current that spreads between planes", "volts between two places of one track", "coils from their measures", "coils that somebody measured", "frequencies between two that were solved"]
 GANDER = ["the return current on gander"]
 ASKED = ["a loop of track with a capacitor in it", "alternating current, states and supplies", "alternating current, what makes no sense", "two coils that charge without a wire", "shapes that make no sense", "which capacitor or via helps most", "the copper as a network", "a coil for so many henries", "capacitance between nets"]  # src/ac.cpp, as people use it
 WHY = {"what a row of tracks takes": 5e-3, "a second via": 5e-3, "nothing helps more": 5e-3, "volts that pass zero": 0.05, "twice the copper": 5e-3, "room for a second via": 0.5}  # what takes the voltage by formula; the best change against every change there is
@@ -1209,29 +1209,38 @@ def broken(only):
             ("takes a thick sheet for a flat one", (("double ta = thick.empty() ? 0 : thick[a] / 2", "double ta = 0"),), "exam/coupling.cpp", ["sheets with a thickness"]),
             ("takes a square for a point nearby", (("r2 > 64 * large * large ?", "r2 > 0.01 * large * large ?"),), "exam/coupling.cpp", COUPLING[1:4]),
             ("mixes up two sheets", (("between.push_back(int(k));", "between.push_back(int(k ? 1 : 0));"),), "exam/coupling.cpp", COUPLING[1:4]),
-            ("puts large squares half a step aside", ((", more = a == b ? 0 : 0.5;", ", more = 0;"),), "exam/coupling.cpp", COUPLING[2:4]),
+            ("puts large squares half a step aside", ((", more = a == b ? 0 : 0.5, large", ", more = 0, large"),), "exam/coupling.cpp", COUPLING[2:4]),
+            ("counts a piece of a square as all of it", (("p.sheet, p.owner, p.share / 4", "p.sheet, p.owner, p.share"),), "exam/coupling.cpp", ["a board that is fine in one place"]),
+            ("takes both faces of the copper for one", (("sum[2 * k] += u * g[0] + v * g[1];", "sum[2 * k] += u * g[0] + v * g[0];"),), "exam/coupling.cpp", ["the two faces of the same copper"]),
+            ("takes a via for as long as any other from afar", (("four[4 * i] = in[i].real() * long_(int(i));", "four[4 * i] = in[i].real();"),), "exam/coupling.cpp", ["the vias of a large board"]),
             ("takes the edge of a smaller cell", (("kCell0 = -2,", "kCell0 = -1.75,"),), "exam/edge.cpp", EDGE),
             ("takes a full cell for one that is partly full", (("    if (full > 0.999999) return of(0);\n", "    return of(0);\n"),), "exam/edge.cpp", EDGE[1:]),
             ("takes a slanted edge for a level one", (("    if (!(lean > 0)) return 0;\n", "    return 0;\n"),), "exam/slant.cpp", SLANTED),
             ("sees no edge on the border of two cells", (("        find_edges(t);\n", ""),), "exam/alternating.cpp", ALTERNATING[:1]),
             ("lets a sliver have a current of its own", (("        join_slivers();\n", "        joined.assign(cells.size(), 0);\n"),), "exam/alternating.cpp", ALTERNATING[:1]),
-            ("forgets that copper is thick", (("lay_sheets(skins > kTwoFaces);", "lay_sheets(false);"),), "exam/alternating.cpp", ALTERNATING[:1]),
+            ("forgets that copper is thick", (("lay_sheets(skins > kTwoFaces || both_faces);", "lay_sheets(false);"),), "exam/alternating.cpp", ALTERNATING[:1]),
             ("forgets what an edge adds", (("inline std::complex<double> at_edge(double cell, double depths, double full = 1) {\n", "inline std::complex<double> at_edge(double cell, double depths, double full = 1) {\n    return 0;\n"),), "exam/alternating.cpp", ALTERNATING[:1]),
             ("takes half of the field", (("const C k(0, w * mu / (4 * pi));", "const C k(0, w * mu / (8 * pi));"),), "exam/alternating.cpp", ALTERNATING[:2] + ALTERNATING[3:5]),
             ("gives every part half of its ohms", (("ohms_of[i] = impedance[i - first_link];", "ohms_of[i] = 0.5 * impedance[i - first_link];"),), "exam/alternating.cpp", ALTERNATING[2:3]),
             ("lets copper that nobody drives lie still", (("    void add(const Driven& d, int k, double h, const Size& size, int most, Together& t) {\n", "    void add(const Driven& d, int k, double h, const Size& size, int most, Together& t) {\n        if (d.pins.empty()) return;\n"),), "exam/alternating.cpp", ALTERNATING[4:5]),
-            ("forgets that a via is a coil", (("henry[size_t(i) * n + j] = mu / (4 * pi) *", "henry[size_t(i) * n + j] = 0 *"),), "exam/alternating.cpp", ALTERNATING[6:7]),
+            ("forgets that a via is a coil", (("out[pipes[i]] += C(0, w) * along[i];", "out[pipes[i]] += C(0, 0) * along[i];"),), "exam/alternating.cpp", ALTERNATING[6:7]),
             ("claims a tenth of its doubt", (("{(of(&Sure::Off::ohms) + 0.025) * std::abs(z.real()), (of(&Sure::Off::reactance) + 0.01) *", "{0.1 * (of(&Sure::Off::ohms) + 0.025) * std::abs(z.real()), 0.1 * (of(&Sure::Off::reactance) + 0.01) *"),), "exam/alternating.cpp", ALTERNATING[7:8]),
             ("trusts the first cells it makes", (("if ((worst <= certain && !before.empty() && moved <= certain) ||", "if (true ||"), ("return change[p][k].*which + unsure[p][k].*which;", "return 0.0;")), "exam/alternating.cpp", ALTERNATING[7:8]),
             ("winds the second layer of a coil back",  (("                        else if (size[0] == size.back()) v = {v.y, v.x};\n", ""), ("if (round) { const double t = 2 * (v.x * e.x + v.y * e.y) / l2; v = e * t - v; }\n                        else v = {-v.x, v.y};", "(void)l2;")), "exam/alternating.cpp", ["coils from their measures"]),
             ("lets current fill a leg at any frequency", (("return z / 2. / tail;", "return 1;"),), "exam/alternating.cpp", ALTERNATING[8:9]),
-            ("stops before it is done", (("while (std::abs(left[k]) > certain * std::max(whole, first)) {", "while (std::abs(left[k]) > 300 * certain * std::max(whole, first)) {"),), "exam/alternating.cpp", ALTERNATING[1:2]),
+            ("stops before it is done", (("while (std::abs(left[k]) > certain * whole) {", "while (std::abs(left[k]) > 300 * certain * whole) {"),), "exam/alternating.cpp", ALTERNATING[1:2]),
             ("lets the bend of a current feel only itself", (("r[i * values + 2] += ((c > 1 ? f[0] : -f[0]) + (c & 1 ? f[1] : -f[1])) / 4.;", ";"),), "exam/alternating.cpp", ["current that spreads between planes"]),
             ("forgets what changes within a cell", (("            const double part = cells[i].full * cells[i].side * cells[i].side / 12;\n            for (int c : corner_of[i])", "            const double part = 0;\n            for (int c : corner_of[i])"),), "exam/alternating.cpp", ["current that spreads between planes"]),
             ("doesn't look across a gap", (("if (const auto& [other, away] = across_gap(i); other >= 0)", "if (const auto& [other, away] = across_gap(i); other >= 0 && false)"),), "exam/alternating.cpp", ["what it says between two edges"]),
             ("thinks that a part changes nothing else", (("return first * x / (1. + x * second / first);", "return first * x;"),), "src/ac.cpp", ["which capacitor or via helps most"]),
             ("hands on a network with half of its coils", (("say(\"L%d m%d 0 %.8g\\n\", n, n, x);\n", "say(\"L%d m%d 0 %.8g\\n\", n, n, x / 2);\n"),), "src/ac.cpp", ["the copper as a network"]),
             ("trusts the formula for coils", (("for (int round = 0; round < 3; round++) {  // the solver at 3%", "for (int round = 0; round < 0; round++) {  // the solver at 3%"),), "src/ac.cpp", ["a coil for so many henries"]),
+            ("takes what lies between two frequencies on trust", (("if ((off.volts < enough.volts && off.ohms < enough.ohms) || round == 40) {", "if (true) {"),), "exam/alternating.cpp", ["frequencies between two that were solved"]),
+            ("claims a tenth of what is left between two frequencies", (("const double wrong = 2 * own / std::abs(drives);", "const double wrong = 0.2 * own / std::abs(drives);"),), "exam/alternating.cpp", ["frequencies between two that were solved"]),
+            ("lets each cell judge the direction of its edge alone", (("            if (!(length(way) > 0.95 * all)) { way = c.out; all = own; }\n", "            way = c.out; all = own;\n"),), "exam/alternating.cpp", ["two tracks side by side"]),
+            ("forgets the laminate round a net", (("const bool plain = board.layers.size() < 2 || !(er > 1);", "const bool plain = true;"),), "src/ac.cpp", ["capacitance between nets"]),
+            ("forgets what gathers at an edge", (("* c.slant * (c.edge[0] + c.edge[2]) * c.full *", "* 0 * c.slant * (c.edge[0] + c.edge[2]) * c.full *"),), "src/ac.cpp", ["capacitance between nets"]),
+            ("hands on a network with half of its capacitance", (("c / double(mine.size())}); }", "c / 2 / double(mine.size())}); }"),), "src/ac.cpp", ["the copper as a network"]),
             ("has 1% too much copper", (("double copper = 5.8e4;", "double copper = 5.858e4;"),), "exam/copper.cpp", formulas),
             ("is surer than it can be", ((" * left / whole + 5e-4;", " * left / whole / 10 + 5e-4;"), ("&& settled)", ")")), "exam/every_net.cpp", ["bars of bitaxe", "bars of openesc"]),
             ("joins copper too early", (("if (which == 0) find_early(); else find_seams();", "if (which) find_seams();"),), "exam/copper.cpp", HIDDEN[2:3]),

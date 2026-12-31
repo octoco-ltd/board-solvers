@@ -49,6 +49,7 @@ public:
     };
     using Values = std::vector<C>;  // of each cell its `values`, then of each branch
     struct Search { Values start; std::vector<Values> way; std::vector<std::vector<C>> h; std::vector<C> left, turn; std::vector<double> lean; double whole; };  // the ways tried so far, and what is left over
+    struct Felt { std::vector<double> cells; std::vector<C> posts; };  // what the currents of one state do to all cells and vias from a distance, which no frequency changes
     struct Answer {
         std::vector<C> ohm;                   // states x states: the volts that one state's pins see for the currents of another
         std::vector<std::vector<C>> amps;     // of each state: A/mm in each cell (along x, along y, the bend, and with two faces what the upper has more, x and y), then A in each branch
@@ -59,6 +60,7 @@ public:
         std::vector<C> parts;                 // the ohms of each part that it was worked out with
         double hertz = 0, ms_begin = 0, ms_rounds = 0;
         std::shared_ptr<std::vector<Search>> search;  // of each state: what it takes to go on from here
+        std::vector<Felt> felt;               // of each state, if at() was told to remember: for between()
     };
     static constexpr double kSmallest = 0.35;  // of the thickness of the copper: no cell is smaller
     struct Group { std::vector<int> member; Vec along; double full; C volts; };  // cells along an edge that share their current: the inner cell first. volts/mm along the edge for each A/mm in all of them
@@ -110,7 +112,7 @@ public:
     size_t unknown_values() const { return count.size(); }
     // `certain`: how small a part of the volts may be left over. ohm[s][s] is then off by about the square of that, currents and volts in one place by as much. `ohms`: of each part, at this frequency.
     // `from`: an answer for the same cells, parts and frequency to go on from, if that one was told to `keep` what this takes. It can do that once
-    Answer at(double hertz, double certain = 1e-3, const std::vector<C>& ohms = {}, const Answer* from = nullptr, bool keep = false) {
+    Answer at(double hertz, double certain = 1e-3, const std::vector<C>& ohms = {}, const Answer* from = nullptr, bool keep = false, bool remember = false) {
         if (!(hertz > 0)) throw std::runtime_error("alternating current needs a frequency above 0");
         if (ohms.size() != branches.size() - first_link) throw std::logic_error("not one impedance for each part");
         const double t0 = now();
@@ -124,7 +126,8 @@ public:
             Search way = from && from->search ? std::move((*from->search)[s]) : Search{project(Values(count.size()), &source[s]), {}, {}, {}, {}, {}, 0};
             a.amps.push_back(improve(way, certain, a.rounds));
             if (keep) { if (!a.search) a.search = std::make_shared<std::vector<Search>>(); a.search->push_back(std::move(way)); }
-            volts.push_back(field_of(a.amps.back()));
+            if (remember) a.felt.emplace_back();
+            volts.push_back(field_of(a.amps.back(), remember ? &a.felt.back() : nullptr));
             const std::vector<C> of = potential(volts.back());
             a.volts.push_back({});
             for (const Share& pin : at_pin) { C v = 0; for (const auto& [i, w] : pin) for (const auto& [u, q] : made[i]) v += w * q * of[u]; a.volts.back().push_back(v); }
@@ -145,6 +148,102 @@ public:
         }
         a.ms_rounds = now() - t1;
         return a;
+    }
+
+    // Both faces of the copper apart at every frequency from now on, so that answers at different ones can be put together
+    void keep_faces() { both_faces = true; }
+    // Answers at a few frequencies hold those at all others between them: the currents there are a mixture, the one that leaves no volts round any loop made of them.
+    struct Family {
+        struct One { Values amps; Felt felt; };
+        std::vector<One> first, loops;        // the currents of each state at one frequency; and others that only go round: what those of other frequencies differ from it, and what was left over
+        std::vector<C> parts;
+        void learn(Answer& a) {               // an answer that was told to remember
+            parts = a.parts;
+            const bool is_first = first.empty();
+            for (size_t s = 0; s < a.amps.size(); s++) {
+                if (is_first) { first.push_back({a.amps[s], a.felt.at(s)}); continue; }
+                One o{a.amps[s], a.felt.at(s)};
+                for (size_t i = 0; i < o.amps.size(); i++) o.amps[i] -= first[s].amps[i];
+                for (size_t i = 0; i < o.felt.cells.size(); i++) o.felt.cells[i] -= first[s].felt.cells[i];
+                for (size_t i = 0; i < o.felt.posts.size(); i++) o.felt.posts[i] -= first[s].felt.posts[i];
+                loops.push_back(std::move(o));
+            }
+        }
+    };
+    // ohm at another frequency. `enough`: how far off all of it may be, and `ohms`, how far those alone. `off`: how far they can be: the volts that are left round other loops, times the current that
+    // those would drive, and as much again. As long as that is too much, what is left becomes one more loop for each state. That costs one sum over all cells, a new answer dozens of them.
+    struct Between { double volts, ohms; };
+    std::vector<C> between(Family& all, double hertz, Between enough, Between& off) {
+        begin(hertz, all.parts);
+        std::vector<Values> volts;            // of the states, then of the loops
+        std::vector<std::vector<C>> each;     // each[i][j], j up to i: volts of i times amps of j
+        std::vector<C> ohm(states * states);
+        const size_t known = all.loops.size();
+        const auto amps = [&](size_t i) -> Values& { return i < states ? all.first[i].amps : all.loops[i - states].amps; };
+        const auto at = [&](size_t i, size_t j) { return j <= i ? each[i][j] : each[j][i]; };
+        for (int round = 0;; round++) {
+            const size_t had = volts.size(), many = states + all.loops.size(), loops = all.loops.size(), wide = loops + states;
+            for (size_t i = had; i < many; i++) volts.push_back(field_of(amps(i), i < states ? &all.first[i].felt : &all.loops[i - states].felt));
+            each.resize(many);
+            team.run(int(many - had), [&](int k) { const size_t i = had + size_t(k); each[i].resize(i + 1); for (size_t j = 0; j <= i; j++) { C sum = 0; const Values &u = volts[i], &v = amps(j); for (size_t c = 0; c < count.size(); c++) sum += u[c] * v[c] * area[c]; each[i][j] = sum; } });
+            std::vector<C> m(loops * wide);
+            for (size_t i = 0; i < loops; i++) { for (size_t j = 0; j < loops; j++) m[i * wide + j] = at(states + i, states + j); for (size_t s = 0; s < states; s++) m[i * wide + loops + s] = -at(states + i, s); }
+            std::vector<double> size(loops);
+            for (size_t i = 0; i < loops; i++) size[i] = std::abs(m[i * wide + i]);
+            std::vector<char> done(loops, 0);
+            for (size_t turn = 0; turn < loops; turn++) {  // the largest that is left first; what is nothing but a mixture of the others is left out
+                size_t p = loops; double most = 1e-9;
+                for (size_t i = 0; i < loops; i++) if (!done[i] && size[i] > 0 && std::abs(m[i * wide + i]) / size[i] > most) { most = std::abs(m[i * wide + i]) / size[i]; p = i; }
+                if (p == loops) break;
+                done[p] = 1;
+                const C one = 1. / m[p * wide + p];
+                for (size_t j = 0; j < wide; j++) m[p * wide + j] *= one;
+                for (size_t i = 0; i < loops; i++) if (i != p) { const C q = m[i * wide + p]; if (q != 0.) for (size_t j = 0; j < wide; j++) m[i * wide + j] -= q * m[p * wide + j]; }
+            }
+            for (size_t s = 0; s < states; s++) for (size_t t = 0; t < states; t++) {
+                C sum = at(s, t);
+                for (size_t i = 0; i < loops; i++) if (done[i]) sum += m[i * wide + loops + t] * at(states + i, s);
+                ohm[s * states + t] = sum;
+            }
+            off = {0, 0};
+            std::vector<Family::One> rest;
+            for (size_t t = 0; t < states; t++) {
+                Values e = volts[t];
+                for (size_t i = 0; i < loops; i++) if (done[i]) more(e, m[i * wide + loops + t], volts[states + i]);
+                e = project(std::move(e));
+                const double own = dot(e, e).real();
+                if (!(own > 0)) continue;
+                for (C& c : e) c /= std::sqrt(own);
+                Family::One o{std::move(e), {}};
+                const Values f = field_of(o.amps, &o.felt);
+                C drives = 0;
+                for (size_t k = 0; k < count.size(); k++) drives += std::conj(o.amps[k]) * f[k] * area[k];
+                const double wrong = 2 * own / std::abs(drives);
+                const C z = ohm[t * states + t];
+                off = {std::max(off.volts, wrong / std::abs(z)), std::max(off.ohms, wrong / std::abs(z.real()))};
+                rest.push_back(std::move(o));
+            }
+            if ((off.volts < enough.volts && off.ohms < enough.ohms) || round == 40) {
+                if (loops == known) return ohm;
+                // Of the loops that were made here only their mixture for each state is kept: there would soon be too many
+                std::vector<Family::One> mixed(states);
+                team.run(int(states), [&](int t) {
+                    Family::One& o = mixed[size_t(t)];
+                    o = {Values(count.size()), {std::vector<double>(all.first[0].felt.cells.size()), std::vector<C>(all.first[0].felt.posts.size())}};
+                    for (size_t i = 0; i < loops; i++) if (done[i]) {
+                        const C c = m[i * wide + loops + size_t(t)];
+                        const Family::One& from = all.loops[i];
+                        for (size_t k = 0; k < o.amps.size(); k++) o.amps[k] += c * from.amps[k];
+                        for (size_t k = 0; k + 1 < o.felt.cells.size(); k += 2) { const C v = c * C(from.felt.cells[k], from.felt.cells[k + 1]); o.felt.cells[k] += v.real(); o.felt.cells[k + 1] += v.imag(); }
+                        for (size_t k = 0; k < o.felt.posts.size(); k++) o.felt.posts[k] += c * from.felt.posts[k];
+                    }
+                });
+                all.loops.resize(known);
+                for (Family::One& o : mixed) all.loops.push_back(std::move(o));
+                return ohm;
+            }
+            for (Family::One& o : rest) all.loops.push_back(std::move(o));
+        }
     }
 
     // How much each cell adds to what may be wrong with ohm[state][state]: the current in it is taken as even, and it isn't. How much it changes from cell to cell shows what is left out,
@@ -564,7 +663,7 @@ private:
         impedance = ohms;
         double skins = 0;  // of the thickest copper
         for (double t : board.thick) skins = std::max(skins, t * std::sqrt(w * mu * material.copper / 2));
-        lay_sheets(skins > kTwoFaces);
+        lay_sheets(skins > kTwoFaces || both_faces);
         const size_t n = cells.size();
         const C jw(0, w);
         own.assign(n, {});
@@ -686,7 +785,8 @@ private:
     }
 
     // Volts along each cell and branch for these currents
-    Values field_of(const Values& v) {
+    // `felt`: gets what the others do from a distance, or gives it if it holds that already
+    Values field_of(const Values& v, Felt* felt = nullptr) {
         const size_t n = cells.size();
         const bool two = values == 5;
         Values r(v.size());
@@ -708,8 +808,9 @@ private:
                 }
             }
         });
-        std::fill(volts4.begin(), volts4.end(), 0.);
-        field->add(amps4.data(), volts4.data());
+        const bool known = felt && !felt->cells.empty();
+        if (known) volts4 = felt->cells;
+        else { std::fill(volts4.begin(), volts4.end(), 0.); field->add(amps4.data(), volts4.data()); if (felt) felt->cells = volts4; }
         const C k(0, w * mu / (4 * pi));
         team.split(int64_t(n), 4096, [&](int64_t from, int64_t to) {
             for (int64_t i = from; i < to; i++) {
@@ -747,8 +848,8 @@ private:
         C* const out = &r[n * values];
         for (size_t i = 0; i < branches.size(); i++) out[i] = in[i] * ohms_of[i];
         std::vector<C> up, along(pipes.size());
-        for (int i : pipes) up.push_back(in[i]);
-        posts->add(up, along);
+        if (known) along = felt->posts;
+        else { for (int i : pipes) up.push_back(in[i]); posts->add(up, along); if (felt) felt->posts = along; }
         for (size_t i = 0; i < pipes.size(); i++) out[pipes[i]] += C(0, w) * along[i];
         return r;
     }
@@ -932,6 +1033,7 @@ private:
     const double largest;
     size_t states;
     int values = 0;
+    bool both_faces = false;
     double w = 0;
     std::vector<double> height;
     std::vector<Share> made;                              // each corner as a mixture of unknowns
