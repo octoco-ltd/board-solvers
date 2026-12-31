@@ -3,7 +3,7 @@
 //
 // A grid of equal resistors with its edge held at 0 V, fed with a current that follows a sine in every direction, has
 // that same sine as its voltages, divided by a known number. So the exact answer is known at any size.
-#include "../src/sparse.hpp"
+#include "../src/parts/sparse.hpp"
 #include <array>
 #include <chrono>
 #include <cstdio>
@@ -212,6 +212,33 @@ int main(int argc, char** argv) {
             unknowns += n;
         }
         printf("loose pieces with a map | %d | %.1e | 0 0 0 |\n", unknowns, worst);
+    }
+    {   // equations that come in pieces, some places more than once and some held at zero: against adding them up one by one
+        const int n = 300, pieces = 37;
+        uint64_t seed = 11;
+        const auto dice = [&](int most) { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return int(seed % uint64_t(most)); };
+        std::vector<Terms> given(pieces);
+        std::vector<double> sum(size_t(n) * n, 0.0);
+        for (int k = 0; k < 40000; k++) {
+            const int i = dice(n + 5) - 5, j = dice(n + 5) - 5;
+            const double v = dice(2001) - 1000;  // whole numbers: adding them up in any order is exact
+            given[dice(pieces - 1)].add(i, j, v);  // the last piece stays empty
+            if (i >= 0 && j >= 0) sum[size_t(std::max(i, j)) * n + std::min(i, j)] += v;
+        }
+        double worst = 0;
+        for (int with : {1, 3, 8}) {
+            Team team(with);
+            std::vector<Terms> again = given;
+            const Symmetric a = matrix_of(again, n, team);
+            std::vector<double> left = sum;
+            if (a.n != n || a.start.size() != size_t(n) + 1) worst = INFINITY;
+            else for (int c = 0; c < n; c++) for (int64_t q = a.start[c]; q < a.start[c + 1]; q++) {
+                if (a.row[q] < c || (q > a.start[c] && a.row[q] <= a.row[q - 1])) worst = INFINITY;  // the lower triangle, every place once
+                left[size_t(a.row[q]) * n + c] -= a.value[q];
+            }
+            for (double v : left) worst = std::max(worst, std::abs(v));
+        }
+        printf("equations in pieces | %d | %.1e | 0 0 0 |\n", n, worst);
     }
     {   // nothing holds these three points: there is no answer, and it has to say so
         Entries e(3);

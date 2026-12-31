@@ -2,7 +2,7 @@
 
 C++ programs that work out what a circuit board does: currents, heat, circuits, fields.
 
-**Only want to use a solver?** Build it with the command in [README.md](README.md), write a question file (top of `src/question.hpp`), and read what each line of the
+**Only want to use a solver?** Build it with the command in [README.md](README.md), write a question file (top of `src/parts/question.hpp`), and read what each line of the
 answer means at the top of `src/dc.cpp`. Pass on how far off an answer can be, and check [docs/limits.md](docs/limits.md).
 
 **Want to change one?** Then [CONTRIBUTING.md](CONTRIBUTING.md) counts for you too, and:

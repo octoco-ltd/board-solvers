@@ -10,7 +10,8 @@
 #include <functional>
 #include <memory>
 #include "copper.hpp"
-#include "things.hpp"
+#include "../parts/things.hpp"
+#include <numeric>
 #include <set>
 
 struct Load {

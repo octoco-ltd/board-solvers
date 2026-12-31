@@ -5,7 +5,7 @@
 //                                               One line: "nets | outside their bar | worst error | cells | their names"
 // One line: "nets | cells | ms to read | ms to solve | worst gap between power and heat | two cell sizes differ: half of the nets under,
 // 95% under, worst | nets with pins that no copper joins | pins with a leg that no copper joins"
-#include "../src/currents.hpp"
+#include "../src/dc/currents.hpp"
 #include <chrono>
 #include <fstream>
 #include <map>

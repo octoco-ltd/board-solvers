@@ -1,6 +1,6 @@
 // why.cpp: does it name what takes the voltage, and is there really nothing that helps more? Against squares, and against trying everything.
 //   why            all cases, one line each: name | cells | error | what it says | ms | remark
-#include "../src/why.hpp"
+#include "../src/dc/why.hpp"
 #include <chrono>
 #include <random>
 

@@ -12,9 +12,10 @@
 // put right what is left: what was solved can be added up.
 #pragma once
 #include "currents.hpp"
-#include "question.hpp"
+#include "../parts/question.hpp"
 #include <functional>
 #include <map>
+#include <numeric>
 
 // The nets side by side, the longest first. What one of them can share out goes before the next net.
 struct Work {

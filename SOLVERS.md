@@ -146,21 +146,21 @@ anything mechanical.
 
 | Part | What it does | For | State |
 |---|---|---|---|
-| Where copper comes from | A KiCad file, or a shape from its measures (a coil, a strip), becomes the same copper, pads, vias and layers | all | `src/board.hpp`. Lacks: shapes from their measures, the laminate's electric values, values of parts |
-| Cells | Cuts any copper into cells that are small only where they must be, holes and layers joined | 1, 2, 4, and capacitance | Works, but **inside** `src/copper.hpp`, mixed with direct current |
-| Which thing it is | Is there copper at a point, to which track, via, pad or area does it belong, and which tracks are one route | 1, 2, 4 | `src/things.hpp`, knows no physics |
-| Equations | Millions of unknowns, and how certain the answer is | all but the full field | `src/sparse.hpp`, for real numbers. 2 does with those: its real and its imaginary part go through the same factors together. 3 may need complex ones |
-| Threads | One crew for the whole program: long jobs side by side, and who is free helps the longest one first | all | `Team`, inside `src/sparse.hpp` |
-| Until it is sure | Solves, sees where it is unsure, cuts finer there, says how far off it can be | 1, 2, 4 | Works, but inside `src/copper.hpp` |
-| Memory | Only what changed is worked out again | all | `src/remember.hpp`, knows no physics |
-| What to change first | Which track, via or part the answer hangs on | 1, 2, 4, 5 | `src/why.hpp`, for direct current |
-| The question | One file: which pins, currents, parts, frequencies, temperatures | all | `src/question.hpp`: currents, supplies, ohms, diodes and loads, how warm the copper is, plating, legs, the metal on pads |
-| Circuit | What sits between the nets decides the currents, together with the copper | 1, 2, 4, 5 | `src/circuit.hpp`, for direct current: each net is worked out once for 1 A into each of its pins, and the circuit adds those up |
+| Where copper comes from | A KiCad file, or a shape from its measures (a coil, a strip), becomes the same copper, pads, vias and layers | all | `src/parts/board.hpp`. Lacks: shapes from their measures, the laminate's electric values, values of parts |
+| Cells | Cuts any copper into cells that are small only where they must be, holes and layers joined | 1, 2, 4, and capacitance | `src/parts/cells.hpp`: it only knows how well copper and solder conduct |
+| Which thing it is | Is there copper at a point, to which track, via, pad or area does it belong, and which tracks are one route | 1, 2, 4 | `src/parts/things.hpp`, knows no physics |
+| Equations | Millions of unknowns, and how certain the answer is | all but the full field | `src/parts/sparse.hpp`, for real numbers. 2 does with those: its real and its imaginary part go through the same factors together. 3 may need complex ones |
+| Threads | One crew for the whole program: long jobs side by side, and who is free helps the longest one first | all | `Team` in `src/parts/threads.hpp` |
+| Until it is sure | Solves, sees where it is unsure, cuts finer there, says how far off it can be | 1, 2, 4 | Works, but inside `src/dc/copper.hpp` |
+| Memory | Only what changed is worked out again | all | `src/parts/remember.hpp`, knows no physics |
+| What to change first | Which track, via or part the answer hangs on | 1, 2, 4, 5 | `src/dc/why.hpp`, for direct current |
+| The question | One file: which pins, currents, parts, frequencies, temperatures | all | `src/parts/question.hpp`: currents, supplies, ohms, diodes and loads, how warm the copper is, plating, legs, the metal on pads |
+| Circuit | What sits between the nets decides the currents, together with the copper | 1, 2, 4, 5 | `src/dc/circuit.hpp`, for direct current: each net is worked out once for 1 A into each of its pins, and the circuit adds those up |
 | Materials | Copper, plating, laminate, over temperature and frequency | all | A few constants |
 | Everything feels everything | Each cell feels every other by one over the distance, without adding up all pairs. The same sum gives magnetic coupling **and** capacitance | 2, 3 | Being made for 2 |
 | Steps in time | | 3, 4, 5 | To be made |
-| Answer | Every line that a solver says, as text and as JSON, written once | all | `src/facts.hpp`, knows no physics |
-| Picture | Values at points on every layer, and the page round them | all | `src/picture.hpp` and `src/page.hpp`, for direct current |
+| Answer | Every line that a solver says, as text and as JSON, written once | all | `src/parts/facts.hpp`, knows no physics |
+| Picture | Values at points on every layer, and the page round them | all | `src/dc/picture.hpp` and `src/parts/page.hpp`, for direct current |
 | The exam | Known answers, time, and whether a broken solver is noticed | all | `exam/run` |
 
 **How the code is laid out**
@@ -172,7 +172,7 @@ src/parts/                     what they share: knows no physics
 ```
 
 It goes one way only: a program uses a solver, a solver uses parts, a part uses other parts. A solver uses another one only by asking it a question, as heat asks direct current what gets lost.
-The exam checks this from the `#include` lines, so it stays true. (All of this from the first step of 2 on. Until then every file lies in `src/`.)
+The exam checks this from the `#include` lines, so it stays true.
 
 **Rules for the shared parts**
 
@@ -186,7 +186,7 @@ The exam checks this from the `#include` lines, so it stays true. (All of this f
 7. A file can be read in one go. More than about a thousand lines is usually two parts in one.
 8. Two things that only look alike stay two. If sharing makes one of them slower or harder to follow, don't, and say why here.
 
-**The first step of 2** is to take `src/copper.hpp` apart into cells, "until it is sure" and direct current, and to move the files into these folders, once. Threads move out of `src/sparse.hpp`. Every answer of the exam stays the same. Only what 2 uses is taken apart now, the rest when somebody needs it.
+**What is still in one piece:** "until it is sure" sits in `src/dc/copper.hpp`, and "what to change first" in `src/dc/why.hpp`. They become parts when 2 needs them, with every answer of direct current the same as before.
 
 **How we know that it works.** The parts are good when somebody can build with them what we never thought of. So after solver 2, and once more after 5, an agent that has never seen this repository gets a question
 that is in none of the tables but has a known answer (say, a current sensor that is a coil printed on a board), and builds a solver for it from the parts. We write down whether it was right, how many

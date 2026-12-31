@@ -1,6 +1,6 @@
 // currents.cpp: is the current right in every track, via and area? Where the answer is known: Kirchhoff, symmetry, squares.
 //   currents            all cases, one line each: name | cells | error | what it says | ms | remark
-#include "../src/currents.hpp"
+#include "../src/dc/currents.hpp"
 #include <array>
 #include <chrono>
 #include <random>

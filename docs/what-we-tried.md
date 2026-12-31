@@ -127,7 +127,7 @@ What worked, what didn't, and why. Look here before you try something again: mos
 - **Seven rounds are too few when each finds one more bend.** A net of 3,000 cells spent them on a slit and stopped at 0.52%. Below 50,000 cells in all rounds it may now take twelve: they cost milliseconds.
 - **Didn't help:** wider registers (FTLC already builds for those; Clang gains a tenth), keeping freed memory for the next array (FTLC does that itself, and its arrays don't ask our own `operator new`), and letting
   each unknown fetch its neighbours instead of sorting a list of all.
-- **A memory instead of a program that keeps running** ([src/remember.hpp](../src/remember.hpp)): the fingerprint of all that a net's answer depends on, and of the program
+- **A memory instead of a program that keeps running** ([src/parts/remember.hpp](../src/parts/remember.hpp)): the fingerprint of all that a net's answer depends on, and of the program
   itself. Without the second, an agent that changes the solver would get the old solver's answers. Thirteen kinds of change in the exam:
   the text has to be the same as without the memory, to the last digit.
 - **Merging calm cells took 13% of the time in small nets**, because it filled the net's whole bounding box, mostly empty. It splits that now.
@@ -142,7 +142,7 @@ What worked, what didn't, and why. Look here before you try something again: mos
   `__builtin_fma` is turned into fused vector operations; a small square block kept in registers spilled two of them at every step.
 - **FTLC and dense arithmetic on this chip:** GCC's `vector_size` types reach 18.6 billion operations a second on one core,
   plain loops 11, `__builtin_fma` 6 to 11; there are no NEON intrinsics and no inline assembly. Apple's compiler gets 41 to 50 from the same
-  source. FTLC 0.5.6 got 3.3 from it and 0.5.7 gets 18.6, so measure again with every version (the `tile` in `src/sparse.hpp`).
+  source. FTLC 0.5.6 got 3.3 from it and 0.5.7 gets 18.6, so measure again with every version (the `tile` in `src/parts/sparse.hpp`).
 - **Turning a circuit into its own program** (every step written out, no loops). On a grid of resistors, against an ordinary
   program that has its steps worked out beforehand, both built with FTLC: 0.66 against 0.92 µs at 36 points, 2.3 against
   3.5 at 100, but 33 against 22 at 400 and 166 against 87 at 1,024. So it helps only in small pieces, such as the model

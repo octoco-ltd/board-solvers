@@ -17,7 +17,7 @@
 //     pads even                         the current enters evenly over each pad. Without this line each pad in this file has the metal of its part on it, held by
 //                                       0.05 mm of solder: that is at one voltage, so the current keeps to the near edge. Evenly is the most that can be lost
 #pragma once
-#include "copper.hpp"
+#include "cells.hpp"
 #include <fstream>
 #include <set>
 #include <sstream>

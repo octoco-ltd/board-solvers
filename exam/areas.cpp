@@ -1,6 +1,6 @@
 // areas.cpp: do we see the copper that KiCad sees? The area on each layer in mm2, each net by itself, holes not cut out.
 //   areas board.kicad_pcb        one line for each layer: "layer | mm2"
-#include "../src/copper.hpp"
+#include "../src/dc/copper.hpp"
 #include <cstdio>
 #include <fstream>
 #include <mutex>

@@ -24,7 +24,7 @@ VOLT = 1e-5  # IBM's files give 6 digits and are themselves up to 6.1e-6 V off (
 
 EQUATIONS = [
     "cube of resistors", "chain", "star", "grid 7 x 5", "grid 200 x 150", "grid 1000 x 1000", "grid 12 x 11 x 10",
-    "grid 40 x 40 x 40", "3,000 random sets", "24 sets with a map", "a map that is no map", "loose pieces with a map", "floating", "floating grids", "floating grids, uneven", "floating squares",
+    "grid 40 x 40 x 40", "3,000 random sets", "24 sets with a map", "a map that is no map", "loose pieces with a map", "equations in pieces", "floating", "floating grids", "floating grids, uneven", "floating squares",
     "held by less than nothing", "held grids", "a small loose piece", "300 random sets, both signs, 1 to 5 at once",
     "used in the wrong way", "a job that fails", "jobs inside jobs",
 ]
@@ -57,6 +57,7 @@ CURRENTS = {  # how far off the current may be, and how unsure of it the solver 
     "every track of a tree": (5e-3, 5e-3), "a track to and fro": (5e-3, 5e-3), "an oval pad is no track": (5e-3, 5e-3), "short tracks at a fork": (5e-3, 5e-3), "short tracks between parts": (5e-3, 5e-3), "vias in a circle": (5e-3, 5e-3), "vias anywhere in a plane": (5e-3, 1e-2), "two ways round": (5e-3, 5e-3),
     "a neck in an area": (5e-3, 0.1), "the area round a pad": (1e-2, 0.1)}
 CHANGES = ["one change at a time"]
+LAYOUT = ["parts know no solver"]
 WHY = {"what a row of tracks takes": 5e-3, "a second via": 5e-3, "nothing helps more": 5e-3, "volts that pass zero": 0.05, "twice the copper": 5e-3, "room for a second via": 0.5}  # what takes the voltage by formula; the best change against every change there is
 CIRCUITS = {"pins that share a current": (5e-3, 5e-3), "every law of the circuit": (5e-3, 1e-2), "diodes on one pin": (5e-3, 1e-2), "meters beside a large current": (5e-3, 1e-2), "what a sense pin sees": (5e-3, 1e-2)}  # as CURRENTS, against all current or the largest voltage in the copper
 FOLLOWED = {f"from source to load on {name}": name for name in ("fan-controller", "bitaxe", "jetson-nano", "openesc")}
@@ -829,6 +830,21 @@ def complex_board(program, name):
     return within(float(gap), 1e-6), float(gap), 1e-6, float(ms), remark + (f"; not joined, as in KiCad: {' '.join(found).strip()}" if any(found) else "")
 
 
+def layout(_, name, root=ROOT):
+    """A part may use other parts, a solver its own files and the parts, a program all of them (SOLVERS.md, how the code is laid out)."""
+    wrong, seen = [], 0
+    for file in sorted((root / "src").rglob("*.[hc]pp")):
+        where = file.relative_to(root / "src").parts
+        if len(where) != (1 if file.suffix == ".cpp" else 2):
+            wrong.append(f"{'/'.join(where)} lies in the wrong place")
+        for used in re.findall(r'^\s*#\s*include\s*"([^"]+)"', file.read_text(), re.M):
+            to = (file.parent / used).resolve().relative_to((root / "src").resolve()).parts
+            seen += 1
+            if len(where) > 1 and to[0] not in ("parts", where[0]):
+                wrong.append(f"{'/'.join(where)} uses {'/'.join(to)}")
+    return seen > 0 and not wrong, None, None, 0, "; ".join(wrong) or f"{seen} includes, all in one direction"
+
+
 def copper_areas(program, name):
     """The copper on each layer has to be what KiCad's own polygons give, within 0.2%."""
     board = name.removeprefix("copper of ")
@@ -849,7 +865,8 @@ def broken(only):
 
     def equation_solver(name, instead, loop):
         copy = BUILD / "broken" / name
-        for source, edits in (("src/sparse.hpp", ((line, instead), ("if (!(unsure <= trust)) {", "if (false) {"))),  # it may not judge itself
+        shutil.copytree(ROOT / "src/parts", copy / "src/parts", dirs_exist_ok=True)
+        for source, edits in (("src/parts/sparse.hpp", ((line, instead), ("if (!(unsure <= trust)) {", "if (false) {"))),  # it may not judge itself
                                 ("src/net.cpp", ((settled, loop),)), ("exam/equations.cpp", ())):
             text = (ROOT / source).read_text()
             for old, new in edits:
@@ -859,7 +876,7 @@ def broken(only):
             (copy / source).write_text(text)
         for source in ("src/net.cpp", "exam/equations.cpp"):
             subprocess.run([str(ROOT / "tools/ftlc"), "-O3", "-o", str(copy / pathlib.Path(source).stem), str(copy / source)], check=True, cwd=ROOT)
-        results = [(n, r) for _, n, r in equations(copy / "equations") if r[1] is not None]
+        results = [(n, r) for _, n, r in equations(copy / "equations") if r[1] is not None and n != "equations in pieces"]  # that one is about gathering them, and has a fault of its own
         results += [(n, network(copy / "net", *SMALL[n][:2])) for n in SMALL if SMALL[n][1]]
         _, *hashes = (HERE / "ibm.sha256").read_text().splitlines()[0].split()
         try:
@@ -870,13 +887,20 @@ def broken(only):
         return len(through), (f"{'NO ' if through else 'ok '} a solver that says {name}: {len(results) - len(through)} of {len(results)} cases notice {through or ''}")
 
     def with_fault(name, edits, source):
-        texts = {f: (ROOT / f).read_text() for f in [*(f"src/{p.name}" for p in (ROOT / "src").glob("*.hpp")), source]}
+        texts = {f: (ROOT / f).read_text() for f in [*(str(p.relative_to(ROOT)) for p in (ROOT / "src").glob("*/*.hpp")), source]}
         for old, new in edits:
             holds = [f for f in texts if old in texts[f]]
             if len(holds) != 1 or texts[holds[0]].count(old) != 1:
                 raise SystemExit(f"the planted fault '{name}' no longer fits the code, which has this {sum(t.count(old) for t in texts.values())} times: {old}")
             texts[holds[0]] = texts[holds[0]].replace(old, new)
         return texts
+
+    def misplaced(name, file, line):
+        copy = BUILD / "broken" / name
+        shutil.copytree(ROOT / "src", copy / "src", dirs_exist_ok=True)
+        (copy / file).write_text(line + "\n" + (ROOT / file).read_text())
+        right, *_, remark = layout(None, name, copy)
+        return right, f"{'NO ' if right else 'ok '} a part that {name}: {remark}"
 
     def copper_solver(name, edits, source, notice):
         copy = BUILD / "broken" / name
@@ -897,6 +921,7 @@ def broken(only):
     for name, instead, loop in (("not a number", "b[order[i] + int64_t(c) * n] = NAN;", settled), ("always 1", "b[order[i] + int64_t(c) * n] = 1;", settled),
                                 ("always 1, uncorrected", "b[order[i] + int64_t(c) * n] = 1;", "if (false) {")):
         jobs.append((equation_solver, name, instead, loop))
+    jobs.append((misplaced, "asks a solver", "src/parts/things.hpp", '#include "../dc/copper.hpp"'))
     formulas = [n for n in COPPER if n not in ("two loose pieces", "mixed sizes", "a contact of a micrometre", "more than fits in memory", "straight stretches", "cut or whole", "thin necks", "legs in slots", *HIDDEN)]  # those compare with none, or have broken ones of their own
     for name, edits, source, notice in (  # and which cases have to notice
             ("never claims anything", ((" * left / whole + 5e-4;", " * left / whole + 1;"), ("(most <= certain && settled)", "(settled)")), "exam/copper.cpp", formulas),
@@ -942,6 +967,7 @@ def broken(only):
             ("doesn't see what the solder misses", (("tile[s] += solder[e.piece] *", "tile[s] += 0 * solder[e.piece] *"),), "src/dc.cpp", ["from source to load on openesc"]),
             ("lets current leak away under a large pad", (("        c.all = whole;\n", ""),), "exam/copper.cpp", ["pads as large as a hand"]),
             ("reads a pad of less than no size", (("if (w < 0 || h < 0) refuse(", "if (false) refuse("),), "src/dc.cpp", ["board, a pad of less than no size"]),
+            ("forgets what comes twice", (("w[-1].value += r->value;", "w[-1].value = r->value;"),), "exam/equations.cpp", ["equations in pieces"]),
             ("solves one large net after the other", (("&& !(own && b->lasting && b != own) &&", "&& !(b->lasting && b != own) &&"),), "exam/equations.cpp", ["jobs inside jobs"]),
             ("joins a hole to copper that only comes near it", (("        if (near) return touches == no ? -1 : joined(next, mine) ? next : mine;", "        return next;"),), "exam/copper.cpp", ["holes that copper only comes near"]),
             ("lets the current into a level slot at its far end", (("if (line < 0 || std::abs(x - at.x) > hole.r) break;", "if (line < 0) break;"), ("near = std::abs(x - at.x) < size / 3;", "near = true;")), "exam/copper.cpp", ["legs in slots"]),
@@ -1017,12 +1043,13 @@ def main():
         return (name not in ASIDE or want.release) and (not want.only or any(o in name for o in want.only))
 
     grids = {f"ibm{line.split()[0]}": line.split() for line in (HERE / "ibm.sha256").read_text().splitlines()}
-    expected = [x for x in [*EQUATIONS, *SMALL, *COPPER, *CURRENTS, *BOARDS, *AREAS, *OURS, *CHANGES, *WHY, *CIRCUITS, *FOLLOWED, *PROMISES, *PICTURE, *SLIT, *PICTURES, *USE, *FOOLED, *grids, *COMPLEX, *BARS] if wanted(x)]
+    expected = [x for x in [*LAYOUT, *EQUATIONS, *SMALL, *COPPER, *CURRENTS, *BOARDS, *AREAS, *OURS, *CHANGES, *WHY, *CIRCUITS, *FOLLOWED, *PROMISES, *PICTURE, *SLIT, *PICTURES, *USE, *FOOLED, *grids, *COMPLEX, *BARS] if wanted(x)]
     if not expected:
         sys.exit("no case has that name" + (", or it is kept aside: --release" if any(o in x for o in want.only for x in ASIDE) else ""))
     rows, absent = [], []
     groups = [(EQUATIONS, "exam/equations.cpp", equations), (COPPER, "exam/copper.cpp", copper), (CURRENTS, "exam/currents.cpp", currents), (WHY, "exam/why.cpp", why), (CIRCUITS, "exam/circuit.cpp", lambda program: currents(program, CIRCUITS))]
     kinds = [  # which names, level, program, how to judge one
+        (LAYOUT, 1, None, layout),
         (SMALL, 1, "src/net.cpp", lambda program, name: network(program, *SMALL[name])),
         (BOARDS, 1, "src/dc.cpp", lambda program, name: board_text(program, *BOARDS[name])),
         (grids, 3, "src/net.cpp", lambda program, name: grid(program, int(grids[name][0]), grids[name][1:])),
@@ -1041,7 +1068,7 @@ def main():
     ]
 
     # Each program once, and all of them before the first case that is timed.
-    needed = sorted({source for names, source, _ in groups if any(x in expected for x in names)} | {source for names, _, source, _ in kinds if any(x in expected for x in names)})
+    needed = sorted({source for names, source, _ in groups if any(x in expected for x in names)} | {source for names, _, source, _ in kinds if source and any(x in expected for x in names)})
     with concurrent.futures.ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
         programs = dict(pool.map(build, needed))
 

@@ -7,7 +7,7 @@
 // no guess: the change is made and the net solved again, for everything whose part leaves room for a better one than the best so far.
 #pragma once
 #include "copper.hpp"
-#include "things.hpp"
+#include "../parts/things.hpp"
 #include <memory>
 
 struct Cause {

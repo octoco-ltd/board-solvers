@@ -4,8 +4,9 @@
 // board has there: the numbers are those of the answer, only rounded to 1 in 65,535 of the most.
 #pragma once
 #include "copper.hpp"
-#include "facts.hpp"
-#include "things.hpp"
+#include "../parts/facts.hpp"
+#include "../parts/things.hpp"
+#include <numeric>
 
 struct Drawn { int net; std::vector<Terminal> pins; std::vector<std::vector<double>> amps; };  // of each state
 

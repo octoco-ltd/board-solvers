@@ -51,13 +51,14 @@
 // It runs from pad to pad. amps 3 to 5.9: another track joins or leaves on its way, or a piece of it leads nowhere.
 // A leg is a pin that goes through the board. An area is all copper of a layer but the free stretches of tracks (see currents.hpp).
 // Volts are against the first pin of the net in the file (of the pins that copper joins to it: a note says so if some aren't). It exits 1, with the reason, when it can't give an answer.
-#include "circuit.hpp"
-#include "currents.hpp"
-#include "facts.hpp"
-#include "page.hpp"
-#include "picture.hpp"
-#include "why.hpp"
+#include "dc/circuit.hpp"
+#include "dc/currents.hpp"
+#include "parts/facts.hpp"
+#include "parts/page.hpp"
+#include "dc/picture.hpp"
+#include "dc/why.hpp"
 #include <chrono>
+#include <numeric>
 #include <optional>
 #include <set>
 

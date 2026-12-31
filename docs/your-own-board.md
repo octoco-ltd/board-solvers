@@ -53,5 +53,5 @@ When you change the board and ask again, add `--memory build/my-board.memory`: o
 
 It stops with `can't:` and the reason when there is no sound answer. The usual ones: the zones aren't filled, a pin has another name on the board, a track doesn't quite arrive.
 
-Warm copper, thicker plating and pads without parts are extra lines in the same file: the top of [question.hpp](../src/question.hpp) has them all, the top of
+Warm copper, thicker plating and pads without parts are extra lines in the same file: the top of [question.hpp](../src/parts/question.hpp) has them all, the top of
 [dc.cpp](../src/dc.cpp) every option.

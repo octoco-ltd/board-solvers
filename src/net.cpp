@@ -9,9 +9,10 @@
 //
 // Copper that hangs on something through a very large resistance loses that resistance in rounding. So the answer is put
 // back into the resistors one by one, and what doesn't add up is solved for and added, until nothing changes any more.
-#include "sparse.hpp"
+#include "parts/sparse.hpp"
 #include <chrono>
 #include <cstdio>
+#include <numeric>
 #include <string_view>
 
 [[noreturn]] static void refuse(const std::string& why) { fprintf(stderr, "can't: %s\n", why.c_str()); std::exit(1); }

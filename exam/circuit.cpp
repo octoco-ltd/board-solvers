@@ -1,7 +1,7 @@
 // circuit.cpp: the current from the supply through several nets and parts and back. The copper is straight strips with pads as wide as themselves:
 // what those do between their pins is known exactly. So every law of the circuit can be checked, without another program that solves it.
 //   circuit            all cases, one line each: name | cells | error | what it says | ms | remark
-#include "../src/circuit.hpp"
+#include "../src/dc/circuit.hpp"
 #include <chrono>
 #include <random>
 

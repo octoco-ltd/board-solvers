@@ -1,7 +1,7 @@
 // copper.cpp: is the resistance of a piece of copper right? Shapes whose resistance a formula gives.
 //   copper      one line for each: "name | cells | relative error | how far off it says it can be | ms | remark"
 // All of it in "squares": resistance times the sheet's conductance.
-#include "../src/copper.hpp"
+#include "../src/dc/copper.hpp"
 #include <chrono>
 #include <cstdio>
 #include <random>
