@@ -1,0 +1,23 @@
+# A ground loop in the everyday sense: a noisy load and a sensor share one ground.
+#
+# The supply comes in on the left. A load on the right draws its current through a track 1 mm wide along the upper
+# edge, and the current comes back to the supply through the ground. A sensor at the lower right sends a voltage to an
+# ADC at the lower left; each is grounded where it stands. Whatever voltage the load's current makes in the ground
+# between the two is added to what the ADC reads.
+
+board 60 30
+cell 0.25
+sheet L2 0.2355 15.2
+copper L2 0.5 0.5 59.5 29.5
+
+track 1 1 0 L2 4 5 54 5                  # the supply's current, through the load and back
+sense 0.2 0 L2 54 24 10 24                # the sensor's voltage to the ADC
+
+part 0.5 2 4 8
+part 54 2 58 8
+part 54 21 58 27
+part 4 21 10 27
+label 0.5 10.5 -1 Supply
+label 57.5 10.5 1 Noisy load
+label 57.5 18.5 1 Sensor
+label 4.5 18.5 -1 ADC

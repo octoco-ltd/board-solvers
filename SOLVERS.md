@@ -55,7 +55,7 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 
 | Use case | How we know it is right |
 |---|---|
-| Where the return current flows under a track, and its detour round a gap in the plane | A wire over a sheet, by formula; the answers an earlier solver of ours gave for our board Gander ([boards/](boards/README.md)) |
+| Where the return current flows under a track, and its detour round a gap in the plane | A wire over a sheet, by formula; the answers earlier solvers of ours gave for our board Gander ([boards/](boards/README.md)), and for eight made-up boards with a slot, a split ground, a shared ground and a second ground ([boards/return-paths](boards/return-paths/README.md)) |
 | Inductance of a loop: a converter's switching loop, a gate drive, a capacitor and its chip | A track over a plane, a rectangle of wire, a pair of vias, by formula |
 | Resistance that rises with frequency | A round wire (exact), a strip, two strips side by side (published) |
 | What a chip's supply pin sees over frequency, with its capacitors, their own losses and what they lose under voltage | Known networks; the spreading of current between two planes, by formula |
@@ -101,7 +101,7 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 
 | Use case | How we know it is right |
 |---|---|
-| Antenna on a board: match, bandwidth, efficiency, direction, with this ground and this case round it | Dipole and patch; openEMS; one measured antenna |
+| Antenna on a board: match, bandwidth, efficiency, direction, with this ground and this case round it | Dipole and patch; openEMS; one measured antenna; the answers an earlier solver of ours gave for 40 antennas on boards, on metal plates and on their own ([boards/antennas](boards/antennas/README.md)) |
 | Which parts match it | The matched antenna, solved again |
 | Vias, connectors and gaps in a plane, for fast signals | openEMS; measured boards |
 | Resonances of planes and of a metal case | A closed box: exact |

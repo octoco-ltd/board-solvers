@@ -1,0 +1,22 @@
+# A slot in the upper ground under the track, with the lower ground whole underneath. The lower ground could carry the
+# return past the slot, but vias join the two grounds only under the parts, far from it.
+#
+# The board of layer-change.txt with the track on the top layer all the way, and the slot of slot.txt in L2.
+
+board 60 30
+cell 0.25
+sheet L2 0.2355 15.2
+sheet L3 1.3157 15.2
+copper L2 0.5 0.5 59.5 29.5
+cut L2 29 0 31 18                         # the slot
+copper L3 0.5 0.5 59.5 29.5
+via 4 9                                   # the driver's ground
+via 56 9                                  # the receiver's
+
+track 1 0.35 0 L2 6 8 54 8
+
+part 2.5 5 6 11
+part 54 5 57.5 11
+label 2.5 13.5 -1 Driver
+label 57.5 13.5 1 Receiver
+label 28 16.5 1 Slot in L2

@@ -1,0 +1,8 @@
+# A wire half a wave long, with the radio in its middle
+band 2 3 2.44
+brick 0.6
+room 40
+wire 0 0 -28.45 0 0 0
+wire 0 0 0 0 0 29.05
+probe 0 0
+plane y 0

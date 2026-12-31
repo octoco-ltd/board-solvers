@@ -1,0 +1,7 @@
+# Johanson's 2450AT18A0100001E on its maker's evaluation board
+band 2 3 2.44
+board 1.6 4.5 0.02
+outline 0 0 46 20
+ground 0 0 46 13.5
+ground 6.5 13.5 46 20
+chip 2450 1.7 17.4 up 13.5
