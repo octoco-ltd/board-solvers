@@ -50,7 +50,7 @@ COPPER = [f"{shape}, cells of {cell}" for shape, cells in {
     "strip 0.5 wide at 17 degrees": (0.2,), "strip 0.15 wide at 0 degrees": (0.25,), "strip 0.15 wide at 30 degrees": (0.25,),
     "strip 0.15 wide at 71 degrees": (0.25,), "disc to ring": (0.2, 0.1), "right angle at 0 degrees": (0.2, 0.1),
     "right angle at 25 degrees": (0.2, 0.1), "step on one side": (0.2, 0.1), "step on both sides": (0.2, 0.1),
-    "two discs and a via": (0.2, 0.1), "a via past a layer": (0.2, 0.1), "a via on a wider one": (0.1,), "a via on a wider one, beside its middle": (0.1,), "a via inside another": (0.1,), "a via inside another, beside its middle": (0.1,), "hairpin": (0.1, 0.05)}.items() for cell in cells] + ["mixed sizes", "a contact of a micrometre", "more than fits in memory", "two loose pieces", "straight tracks", "meanders", "straight stretches", "one via", "parts on their pads", "long oval pads", "slits of a micrometre", "cut or whole", "thin necks", "small pads in large cells", "legs of any metal", *HIDDEN]
+    "two discs and a via": (0.2, 0.1), "a via past a layer": (0.2, 0.1), "a via on a wider one": (0.1,), "a via on a wider one, beside its middle": (0.1,), "a via inside another": (0.1,), "a via inside another, beside its middle": (0.1,), "hairpin": (0.1, 0.05)}.items() for cell in cells] + ["mixed sizes", "a contact of a micrometre", "more than fits in memory", "two loose pieces", "straight tracks", "meanders", "straight stretches", "one via", "parts on their pads", "pads as large as a hand", "long oval pads", "slits of a micrometre", "cut or whole", "thin necks", "small pads in large cells", "legs of any metal", *HIDDEN]
 OURS = {"fan-controller": "fan.kicad_pcb", "co2-light": "air-dial.kicad_pcb", "fern": "Fern.kicad_pcb"}  # with the loads in boards/loads
 CURRENTS = {  # how far off the current may be, and how unsure of it the solver may be: parts of all current in the net, for an area of its own
     "every track of a tree": (5e-3, 5e-3), "a track to and fro": (5e-3, 5e-3), "an oval pad is no track": (5e-3, 5e-3), "short tracks at a fork": (5e-3, 5e-3), "short tracks between parts": (5e-3, 5e-3), "vias in a circle": (5e-3, 5e-3), "vias anywhere in a plane": (5e-3, 1e-2), "two ways round": (5e-3, 5e-3),
@@ -65,6 +65,9 @@ PROMISES = {f"what to change on the {name}": (name, ".txt", "worst", None, None,
         ("fan-controller", "J3.1", "J3.2", None, ""), ("bitaxe", "U14.29", "U14.4+U14.12+U14.17+U14.25+U14.30", 5 - 10 * 0.0145, "copper celsius 70\n"), ("jetson-nano", "@module", "@ground", None, ""))}
 AREAS = {"copper of " + line.split("\t")[0]: [float(x) for x in line.split("\t")[1].split()] for line in (HERE / "areas.tsv").read_text().splitlines() if not line.startswith("#")}
 COMPLEX = {line.split("\t")[0]: line.split("\t") for line in (HERE / "boards.tsv").read_text().splitlines() if not line.startswith("#")}
+
+WORK = {  # the most cells, in thousands and over all rounds, that every net of a board together may take. The time hangs on the machine, this doesn't: 5% above what it took on 31 December 2026, and it may only go down
+    "jetson-agx-thor": 11280, "vme-wren": 14520, "jetson-nano": 3130, "thunderscope": 7440, "butterstick": 3640, "zynq-som": 3650, "ulx3s": 2890, "openesc": 1870, "bitaxe": 583}
 
 
 def small_board(version=20241229, end=11.0, zone="", layer='(layer "F.Cu")', filled=False, layers='(layers (0 "F.Cu" signal) (2 "B.Cu" signal))'):
@@ -175,6 +178,9 @@ BOARDS = {  # a board and its loads as text: volts at B.1, or None where it has 
     "board, a via in a bare hole": (small_board(zone='(via (at 110 110) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))(footprint "p" (layer "F.Cu") (at 110 110) (property "Reference" "H") (pad "" np_thru_hole circle (at 0 0) (size 2 2) (drill 2) (layers "*.Cu" "*.Mask")))'), "pin on\npads even\nA.1 1\nB.1 -1\n", TRACK, "note  the via at 110 110 lies in a hole without copper on its wall: it joins nothing"),
     "board, a track a million kilometres long": (small_board(zone='(segment (start 100 100) (end 1e9 100) (width 0.5) (layer "F.Cu") (net 1))'), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
     "board, a track of less than no width": (small_board(zone='(segment (start 100 100) (end 120 100) (width -0.5) (layer "F.Cu") (net 1))'), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, a pad of less than no size": (small_board(zone=part("C", 3, 0, SMD.format(1, -1, 1))), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, a hole of less than no size": (small_board(zone=part("C", 3, 0, '(pad "1" thru_hole circle (at 0 0) (size 1 1) (drill -0.4) (layers "*.Cu") (net 1 "N"))')), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, a drawing of less than no width": (small_board(zone='(gr_line (start 100 100) (end 120 100) (stroke (width -3) (type solid)) (layer "F.Cu") (net 1))'), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
     "board, warm copper twice": (small_board(), "pin on\npads even\ncopper celsius 85\ncopper celsius 20\nA.1 1\nB.1 -1\n", None),
     "board, begins with a mark of its alphabet": ("\ufeff" + small_board(), "\ufeffpin on\npads even\nA.1 1\nB.1 -1\n", TRACK),
     "circuit, a word it doesn't know": (small_board(), "pin on\n@plus @minus volts 1\n@plus A.1 ohm 0.5\nB.1 @minus ohms 0.5\n", None),
@@ -817,6 +823,8 @@ def complex_board(program, name):
     remark = f"{int(nets):,} nets, {int(cells):,} cells; says half < {half:.1%}, 95% < {most:.1%}, worst {worst:.1%}"
     if apart != "?" and found != want:
         return False, None, None, float(ms), f"not joined: {found}, KiCad says {want}"
+    if name in WORK and int(cells) > 1000 * WORK[name]:
+        return False, None, None, float(ms), f"right, but more work than it needs: {int(cells):,} cells, {WORK[name]},000 are enough"
     return within(float(gap), 1e-6), float(gap), 1e-6, float(ms), remark + (f"; not joined, as in KiCad: {' '.join(found).strip()}" if any(found) else "")
 
 
@@ -876,7 +884,7 @@ def broken(only):
             (copy / file).write_text(text)
         program = copy / pathlib.Path(source).stem
         subprocess.run([str(ROOT / "tools/ftlc"), "-O3", "-o", str(program), str(copy / source)], check=True, cwd=ROOT)
-        judge = {"exam/every_net.cpp": lambda n: bars(program, n), "src/dc.cpp": lambda n: noticed(fooled, program, n) if n in FOOLED else noticed(changes, program, n) if n in CHANGES else noticed(promises, program, n) if n in PROMISES else noticed(followed, program, n) if n in FOLLOWED else noticed(used, program, n) if n in USE else noticed(picture_by_formula, program, n) if n in PICTURE else noticed(picture_beside_slit, program, n) if n in SLIT else noticed(picture_of_board, program, n) if n in PICTURES else board_text(program, *BOARDS[n])}.get(source)
+        judge = {"exam/every_net.cpp": lambda n: complex_board(program, n) if n in COMPLEX else bars(program, n), "src/dc.cpp": lambda n: noticed(fooled, program, n) if n in FOOLED else noticed(changes, program, n) if n in CHANGES else noticed(promises, program, n) if n in PROMISES else noticed(followed, program, n) if n in FOLLOWED else noticed(used, program, n) if n in USE else noticed(picture_by_formula, program, n) if n in PICTURE else noticed(picture_beside_slit, program, n) if n in SLIT else noticed(picture_of_board, program, n) if n in PICTURES else board_text(program, *BOARDS[n])}.get(source)
         try:
             results = [(n, judge(n)) for n in notice] if judge else [(n, r) for _, n, r in ({"exam/currents.cpp": currents, "exam/why.cpp": why, "exam/circuit.cpp": lambda p: currents(p, CIRCUITS)}[source](program) if source != "exam/copper.cpp" else copper(program, *notice)) if n in notice]
         except RuntimeError as e:  # it stopped
@@ -931,12 +939,14 @@ def broken(only):
             ("forgets that current enters at the edge of a pad", (("along[s][stretch] -= part * enters.amps[size_t(e->amps) + s];", ";"),), "exam/currents.cpp", ["short tracks between parts"]),
             ("leaves a corner halfway while a cell on it isn't counted", (("if (to - from == enters.cells[size_t(corner)]) continue;", "if (to - from <= enters.cells[size_t(corner)]) continue;"),), "exam/currents.cpp", ["short tracks between parts"]),
             ("doesn't see what the solder misses", (("now[tile_of(e)] += solder[e.piece] *", "now[tile_of(e)] += 0 * solder[e.piece] *"),), "src/dc.cpp", ["from source to load on openesc"]),
+            ("lets current leak away under a large pad", (("        c.all = whole;\n", ""),), "exam/copper.cpp", ["pads as large as a hand"]),
+            ("reads a pad of less than no size", (("if (w < 0 || h < 0) refuse(", "if (false) refuse("),), "src/dc.cpp", ["board, a pad of less than no size"]),
             ("takes a long oval pad for a track", (("if (q.at.size() == 2) add(l, q.at[0], q.at[1], q.r, -1);", "{}"),), "exam/copper.cpp", ["long oval pads"]),
             ("leaves out the lid between stacked vias", (("if (id < 0 && (in = around(q, l))) {", "if (id < 0 && (in = around(q, l))) { id = -1; in = nullptr; continue;"),), "exam/copper.cpp", ["a via on a wider one, cells of 0.1", "a via on a wider one, beside its middle, cells of 0.1"]),
             ("lets a via conduct where it was drilled away", (("!(in && in == last_in)", "true"),), "exam/copper.cpp", ["a via inside another, cells of 0.1", "a via inside another, beside its middle, cells of 0.1"]),
             ("starts with every diode conducting", (("bool looking = !again && ", "bool looking = false && "),), "exam/circuit.cpp", ["diodes on one pin"]),
             ("looks only at the heat for the cells round a via", (("kLoaded = 0.01, ", "kLoaded = 2, "),), "exam/currents.cpp", ["vias anywhere in a plane"]),
-            ("leaves large cells where a slit hides in one", (("kHides = 0.4;", "kHides = 9;"),), "exam/copper.cpp", ["slits of a micrometre"]),
+            ("takes another round where a slit hides in a large cell", (("kHides = 0.4;", "kHides = 9;"),), "exam/every_net.cpp", ["ulx3s"]),
             ("cuts copper where an edge leans for a micrometre", ((" && across(u, left(*t), down, v.x)) return true;", ") return true;"), (" && across(back(v), back(right(*w)), -down, -u.x);", ";")), "exam/copper.cpp", ["cut or whole"]),
             ("cuts the copper round the end of a slit", ((" && x > (near.x + far.x + by * (double(near.lean) + far.lean)) / 2; };", "; };"),), "exam/copper.cpp", ["cut or whole"]),
             ("measures copper along 8 lines in a cell", (("kLines = 16;", "kLines = 8;"),), "src/dc.cpp", FOOLED),

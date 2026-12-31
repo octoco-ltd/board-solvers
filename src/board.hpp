@@ -338,6 +338,7 @@ inline Board read_kicad(std::string bytes) {
     const auto drawing = [&](int c, std::string_view kind, auto place, auto add) {
         const int width_at = f.find(c, "stroke") >= 0 ? f.find(f.find(c, "stroke"), "width") : f.find(c, "width");
         const double r = f.number(width_at, 0, 0) / 2;
+        if (r < 0) refuse("copper is drawn " + std::string(f.word(width_at)) + " mm wide");
         const std::string_view fill = f.word(f.find(c, "fill")), dash = f.word(f.find(f.find(c, "stroke"), "type"));
         if (kind == "gr_bbox" || kind == "gr_vector") return;  // notes for the editor
         if (r > 0 && !dash.empty() && dash != "solid" && dash != "default") refuse("copper drawn as a dashed line");
@@ -463,6 +464,7 @@ inline Board read_kicad(std::string bytes) {
                 if (drill >= 0 && f.word(drill) != "offset") {  // a pad without a hole can still have an offset
                     const bool slot = f.word(drill) == "oval";
                     const double w = f.number(drill, slot, 0), h = slot ? f.number(drill, 2, w) : w, r = std::min(w, h) / 2;
+                    if (r < 0) refuse("the hole of pad " + pad.name + " is less than nothing wide");
                     const Vec half = w > h ? Vec{(w - h) / 2, 0} : Vec{0, (h - w) / 2};
                     pad.hole = {{middle + turned(half * -1, own), middle + turned(half, own)}, r};
                     pad.plated = r > 0 && type != "np_thru_hole";
@@ -479,6 +481,7 @@ inline Board read_kicad(std::string bytes) {
                     const auto place = [&](Vec q) { return middle + turned(q + by, own); };
                     const int size = f.find(i, "size");
                     const double w = f.number(size), h = f.number(size, 1, w);
+                    if (w < 0 || h < 0) refuse("pad " + pad.name + " is " + std::string(f.word(size)) + " by " + std::string(f.word(size, 1)) + " mm");
                     const auto rectangle = [&](double x, double y, double r) {  // x, y: half the size
                         if (r > 0) {
                             const Vec q[4] = {place({-x + r, -y + r}), place({x - r, -y + r}), place({x - r, y - r}), place({-x + r, y - r})};

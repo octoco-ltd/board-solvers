@@ -5,16 +5,16 @@ change it again. Today that takes seconds to minutes, so it is done once, at the
 
 ## Where we are
 
-**Solver 1 of 5, direct current: it does everything on its list.** Left before it counts as finished: the last points of the fourth review, and one of our
+**Solver 1 of 5, direct current: it does everything on its list.** Left before it counts as finished: the rest of a fourth round of testing by a reviewer, and one of our
 public skills that uses it. How accurate and how fast it is: [docs/results.md](docs/results.md). What it can't do: [docs/limits.md](docs/limits.md).
 
 - [x] Reading boards, cells, equations, currents in every track and via, how sure each answer is, a memory of what didn't change
 - [x] From the supply through all copper and parts to the load and back; what to change first; warm copper; a picture; JSON
 - [x] Three reviews by somebody who tried to break it. Every fault they found is a case in the exam now
-- [ ] The fourth review: made-up shapes, real boards, currents and circuits once more, on the version with its first findings repaired
+- [ ] A fourth review: made-up shapes, real boards, currents and circuits once more, after repairing the first faults it found
 - [ ] A public skill that uses it
 
-**Solver 2, alternating current: begun.** It gives the return current under a track and a wire over a sheet within 2%. The code comes here once it can say how
+**Solver 2, alternating current: begun.** It gives the return current under a track and a wire over a sheet within 2%. Its code will be added to this repository once it can say how
 sure it is.
 
 ## The idea
@@ -57,11 +57,11 @@ Each one uses what the one before it built.
 
 ## When a solver is done
 
-Then we go on to the next one. Only speed may still lack: that goes into the scoreboard and is worked on alongside.
+Then we go on to the next one. Only speed may still lack: that goes into [docs/results.md](docs/results.md) and is worked on alongside.
 
 **For each of them:**
 
-1. It can model every use case in its table in [SOLVERS.md](SOLVERS.md), each with a case in the exam, and every case passes, levels 1 to 4.
+1. It can model every use case in its table in [SOLVERS.md](SOLVERS.md), each with a case in the exam, and every case passes, levels 1 to 4 of [the exam](#the-exam) below.
 2. Its answers can be trusted, by the rule below.
 3. It says what to change first, with the effect of each change.
 4. One of our [public skills](https://github.com/octoco-ltd/hardware-agent-skills) uses it.
@@ -70,7 +70,7 @@ Then we go on to the next one. Only speed may still lack: that goes into the sco
 | Solver | Known answers it has to give | Fast enough to go on | Wanted later |
 |---|---|---|---|
 | 1. Direct current | Those in the exam now, within 0.5% | Our boards within 1 s each, the complex ones within 10 s, 0.1 s after one track changed | 0.2 s, 1 s and 0.01 s |
-| 2. Alternating current | How the way back spreads under a wire; loop inductance of a track over a plane; resistance of a wire and a strip as the frequency rises; a supply with its capacitors: within 2%. Gander as our earlier solver has it. The same boards in another program | One frequency: our boards within 1 s, the complex ones within 10 s | 0.2 s and 1 s |
+| 2. Alternating current | How the way back spreads under a wire; loop inductance of a track over a plane; resistance of a wire and a strip as the frequency rises; a supply with its capacitors: within 2%. Our board Gander as an earlier solver of ours worked it out ([boards/](boards/README.md)). The same boards in another program | One frequency: our boards within 1 s, the complex ones within 10 s | 0.2 s and 1 s |
 | 3. Fields: fast tracks | A track between two planes (exact), over one plane, and pairs of them: within 1% | 0.1 s for a cross-section | 0.01 s |
 | 3. Fields: radio | Resonances of a closed metal box (exact) within 0.5%; a dipole and a patch antenna; the same boards in openEMS; **and at least one board that somebody measured** | A small antenna within 10 s | 1 s |
 | 4. Heat | A disc, a fin, rods in parallel and a pulse into a thick block: within 1% of the rise in temperature. Test boards from datasheets and published measurements of tracks: within 15% of the rise. **And at least one board that somebody measured** | Our boards within 1 s, the complex ones within 10 s, once they are warm; a warm-up within ten times that | 0.2 s and 1 s |
@@ -84,7 +84,7 @@ to break it with at least 1,000 new shapes, in small and in large nets, and with
 - on the real boards no answer is further off than it says,
 - of the made-up shapes at most 1 in 100 is, and none by more than 1%.
 
-What is left after that goes into the list of known limits below, and we go on. Every fault that was found becomes a case in the exam.
+What is left after that goes into [docs/limits.md](docs/limits.md), and we go on. Every fault that was found becomes a case in the exam.
 
 ## The exam
 
@@ -103,7 +103,7 @@ Keep a fifth of the cases aside, and look at those only before a release. Otherw
 | Known answers | For | State |
 |---|---|---|
 | [IBM power grids](https://web.ece.ucsb.edu/~lip/PGBenchmarks/ibmpgbench.html): networks with their solutions | 1, 5 | In the exam: grids 1 to 4 and 6. Grid 5 is kept aside |
-| [Xyce's own tests](https://github.com/Xyce/Xyce_Regression) | 5 | There: 201 folders of expected results. Not opened yet |
+| [Xyce's own tests](https://github.com/Xyce/Xyce_Regression) | 5 | That repository has 201 folders of expected results. Not opened yet |
 | ngspice | 5 | To run beside ours. Not installed yet |
 | [openEMS](https://github.com/thliebig/openEMS) | 2, 3 | To run beside ours. Not installed yet |
 | [scikit-rf](https://github.com/scikit-rf/scikit-rf) and [IEEE 370](https://opensource.ieee.org/elec-char/ieee-370) | 3 | To check for measured boards that come with their layout |

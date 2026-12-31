@@ -14,10 +14,10 @@ A new use case is a new line: send one with the form *Something it can't do yet*
 | What gets lost in the copper | The same | yes |
 | Pins that no copper joins | KiCad's own checker, 11 boards | yes |
 | What a sense pin really sees at a shunt | A strip with four contacts, by formula | yes |
-| Current through every via, and in the narrowest place of every track | Kirchhoff in trees and forks, vias in a circle, a loop, a neck, the area round a pad; six boards five times as precise | yes |
-| From source to load and back: supply, fuse or shunt in between, ground | 40 random circuits of strips known by formula, with diodes; four real boards five times as precise | yes |
+| Current through every via, and in the narrowest place of every track | Kirchhoff in trees and forks, vias in a circle, a loop, a neck, the area round a pad; six boards, against a run five times as precise | yes |
+| From source to load and back: supply, fuse or shunt in between, ground | 40 random circuits of strips known by formula, with diodes; four real boards, against a run five times as precise | yes |
 | How evenly the pins of a connector share a current | Two known paths in parallel; the pins of three real boards | yes |
-| Warm copper, and other thicknesses of copper and plating | The formula for copper's resistance at a temperature | yes, one temperature for the whole board in each state; warmer in one place than another comes with 4 |
+| Warm copper, and other thicknesses of copper and plating | The formula for copper's resistance at a temperature | yes, one temperature for the whole board in each state; warmer in one place than another comes with solver 4, heat |
 | How a part holds on to the copper: the metal on its pads, the leg in its hole | Tracks and discs with parts on them, and legs of any metal, by formula | yes |
 | Nets joined on purpose (net ties) | A track over a tie, by formula | yes |
 | What to change first | Change it in the file, solve again, and get what was promised; in small nets every other change is tried too, also where the voltage passes zero; a second via keeps clear of other holes. In one net and through a whole circuit | yes |
@@ -30,7 +30,7 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 
 | Use case | How we know it is right |
 |---|---|
-| Where the return current flows under a track, and its detour round a gap in the plane | A wire over a sheet, by formula; Gander as our earlier solver has it |
+| Where the return current flows under a track, and its detour round a gap in the plane | A wire over a sheet, by formula; the answers an earlier solver of ours gave for our board Gander ([boards/](boards/README.md)) |
 | Inductance of a loop: a converter's switching loop, a gate drive, a capacitor and its chip | A track over a plane, a rectangle of wire, a pair of vias, by formula |
 | Resistance that rises with frequency | A round wire (exact), a strip, two strips side by side (published) |
 | What a chip's supply pin sees over frequency, with its capacitors, their own losses and what they lose under voltage | Known networks; the spreading of current between two planes, by formula |
@@ -75,7 +75,7 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 | Inside a chip, from its datasheet's figures | The maker's own test board |
 | Vias under a hot part | Parallel rods, by formula |
 | Pulses and start-up | A thick block, by formula; pulse curves in datasheets |
-| A sensor that gets warm from its neighbours; a slot between them | Fern, our plant monitor, and its kind, measured |
+| A sensor that gets warm from its neighbours; a slot between them | Fern, our plant monitor ([boards/](boards/README.md)), and boards like it, measured |
 | In a case, with or without a fan | One measured case |
 | Warm copper loses more, so it gets warmer: together with 1 | A track, by formula |
 
@@ -106,7 +106,7 @@ anything mechanical.
 | Memory | Only what changed is worked out again | all | `src/remember.hpp`, knows no physics |
 | What to change first | Which track, via or part the answer hangs on | 1, 2, 4, 5 | `src/why.hpp`, for direct current |
 | The question | One file: which pins, currents, parts, frequencies, temperatures | all | `src/question.hpp`: currents, supplies, ohms, diodes and loads, how warm the copper is, plating, legs, the metal on pads |
-| Circuit | What sits between the nets decides the currents, together with the copper | 1, 2, 4, 5 | `src/circuit.hpp`, for direct current: each net is a block, known by 1 A into each of its pins |
+| Circuit | What sits between the nets decides the currents, together with the copper | 1, 2, 4, 5 | `src/circuit.hpp`, for direct current: each net is worked out once for 1 A into each of its pins, and the circuit adds those up |
 | Materials | Copper, plating, laminate, over temperature and frequency | all | A few constants |
 | Magnetic coupling | Every cell feels every other, without adding up all pairs | 2, 3 | To be made for 2 |
 | Steps in time | | 3, 4, 5 | To be made |
