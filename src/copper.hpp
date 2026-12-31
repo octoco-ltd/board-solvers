@@ -1617,8 +1617,12 @@ private:
         return all;
     }
 
-    // From pieces to corners: each corner's part of 1.
+    // From pieces to corners: each corner's part of 1. Together they have to be 1 to the last digit: under a large pad the solder conducts 1e8 times as well as
+    // the copper, and what thousands of additions round off there would leak to 0 V. So the whole is added up once more, with what each addition loses (Kahan).
     void shares(Contact& c) {
+        double whole = 0, lost = 0;
+        for (const Part& p : c.parts) for (const double w : p.w) { const double add = w - lost, sum = whole + add; lost = (sum - whole) - add; whole = sum; }
+        c.all = whole;
         slot.resize(std::max<size_t>(slot.size(), corners), -1);
         std::vector<std::pair<int, double>> made_of;
         for (const Part& p : c.parts)

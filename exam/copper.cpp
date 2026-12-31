@@ -200,23 +200,24 @@ static double bessel_k(int n, double x) {
 
 // Parts soldered to their pads. Their metal is at one voltage, and the solder under it lets the current through: it leaves the pad within a few tenths of
 // a millimetre. Tracks with a pad at each end and often a third part over them, that takes nothing but shunts what passes; and a round pad in a disc.
-static void parts() {
+// Copper of 15 to 35 cm with pads of up to 5 cm: only the tracks. There all of the solder conducts so well that a rounding error in the equations is a leak.
+static void parts(const char* name, int kParts, double times) {
     std::mt19937 dice(17);
     const auto any = [&](double a, double b) { return std::uniform_real_distribution<double>(a, b)(dice); };
     double worst = 0, over = 0;
     int cells = 0, outside = 0;
     std::string where;
     const auto start = std::chrono::steady_clock::now();
-    constexpr int kParts = 60;
-    for (int k = 0; k < kParts; k++) {
+    for (int i = 0; i < kParts; i++) {
+        const int k = times > 1 ? 2 * i + 1 : i;
         Case c;
         c.b.solder = k % 3 ? 0.05 : std::exp(any(std::log(0.01), std::log(0.3)));
-        const double melt = std::sqrt(5.8e4 * 0.035 * c.b.solder / 7.6e3), degrees = k % 4 ? any(0, 90) : 0, cell = any(0.05, 0.3);
+        const double melt = std::sqrt(5.8e4 * 0.035 * c.b.solder / 7.6e3), degrees = k % 4 ? any(0, 90) : 0, cell = times > 1 ? any(0.25, 0.4) : any(0.05, 0.3);
         const Vec m{20 + any(0, 1), 17 + any(0, 1)};
         double exact;
         char what[120];
         if (k % 2) {
-            const double l = any(6, 14), w = std::exp(any(std::log(0.15), std::log(3))), p = any(0.3, 1.5), q = any(0.3, 2);
+            const double l = times * any(6, 14), w = times * std::exp(any(std::log(times > 1 ? 0.8 : 0.15), std::log(times > 1 ? 2 : 3))), p = times * any(0.3, times > 1 ? 2 : 1.5), q = times * any(0.3, 2);
             c.copper(box(m, degrees, -l / 2, -w / 2, l / 2, w / 2));
             c.pin({box(m, degrees, -l / 2, -w / 2, -l / 2 + p, w / 2)});
             c.pin({box(m, degrees, l / 2 - p, -w / 2, l / 2, w / 2)});
@@ -246,7 +247,7 @@ static void parts() {
         cells += n; outside += wrong > off;
         if (wrong > worst) { worst = wrong; over = off; where = what; }
     }
-    printf("parts on their pads | %d | %.2e | %.2e | %.1f | %d shapes, worst: %s; outside what it says: %d\n", cells, worst, over,
+    printf("%s | %d | %.2e | %.2e | %.1f | %d shapes, worst: %s; outside what it says: %d\n", name, cells, worst, over,
            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), kParts, where.c_str(), outside);
 }
 
@@ -374,7 +375,8 @@ static void stretches() {
 
 // A zone with rows of round openings, as under a chip with balls, drawn the way KiCad fills it: one outline, with a cut of no
 // width into each row. They can be smaller than the first cells. For a square field of round openings the conductance is known
-// (Perrins, McKenzie and McPhedran, 1979). The program picks its own first cells.
+// (Perrins, McKenzie and McPhedran, 1979). The program picks its own first cells. The last two planes have openings far smaller than those,
+// with so much copper between them that no neck gives them away: only the edge of copper within a cell does.
 static void openings() {
     std::mt19937 dice(5);
     const auto any = [&](double a, double b) { return std::uniform_real_distribution<double>(a, b)(dice); };
@@ -382,9 +384,9 @@ static void openings() {
     int cells = 0, outside = 0, count = 0;
     std::string where;
     const auto t = std::chrono::steady_clock::now();
-    for (int k = 0; k < 6; k++) {
+    for (int k = 0; k < 8; k++) {
         static constexpr double usual[] = {0.5, 0.6, 0.65};
-        const double pitch = usual[k % 3], d = pitch * any(0.5, 0.8), degrees = k < 3 ? 0 : any(0, 90), end = 3;
+        const double pitch = k < 6 ? usual[k % 3] : 0.4, d = k < 6 ? pitch * any(0.5, 0.8) : any(0.13, 0.16), degrees = k < 3 || k == 6 ? 0 : any(0, 90), end = 3;
         const int columns = 60, rows = 30, parts = 24;
         const double w = columns * pitch, l = rows * pitch;
         const Vec m{50 + any(0, 1), 50 + any(0, 1)};
@@ -701,7 +703,8 @@ int main(int argc, char** argv) {
     if (asked("narrow tracks in a large net")) narrow();
     if (asked("a via at the edge of a plane")) at_edge();
     if (asked("one via")) vias();
-    if (asked("parts on their pads")) parts();
+    if (asked("parts on their pads")) parts("parts on their pads", 60, 1);
+    if (asked("pads as large as a hand")) parts("pads as large as a hand", 16, 25);
     if (asked("long oval pads")) long_ovals();
     if (asked("slits of a micrometre")) hairline_slits();
     if (asked("cut or whole")) cut_or_whole();

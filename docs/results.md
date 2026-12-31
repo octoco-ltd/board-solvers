@@ -14,7 +14,7 @@ Every number here comes from `exam/run`, so you can check it, except where it sa
 | What each proposed change promises, against that change made in the board file and solved again | within 0.4% of what the copper takes | 0.5% |
 
 **Is what it says about itself true?** Counted by a reviewer, not by the exam, and on the version before this one: on twelve real boards a reviewer worked out 2,943 nets with a program of their own. None was further off than our answer said; the worst was 0.4%
-off. Of 2,463 made-up shapes 11 were. The version since then repairs most of those, and the count is being done again. What is left: [limits.md](limits.md).
+off. Of 2,463 made-up shapes 11 were further off than it said. The version since then repairs most of those, and the count is being done again. What is left: [limits.md](limits.md).
 
 | Speed | Time |
 |---|---|

@@ -46,6 +46,8 @@ change leaves 0.043945  off by at most 0.0002  47.1% less, volts 23.46605: twice
 ...
 ```
 
+**Your own board:** [docs/your-own-board.md](docs/your-own-board.md) says how to write the question and read the answer. [Other tools](docs/other-tools.md) for the same.
+
 `--picture page.html` writes a page with the volts and the current on every layer, for any browser. `--answer a.json` writes everything as
 JSON. What a question can say is at the top of [src/question.hpp](src/question.hpp), and every line of the answer at the top of
 [src/dc.cpp](src/dc.cpp).
