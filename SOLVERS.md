@@ -74,6 +74,8 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 
 ## 3. Circuits
 
+How we build it, and what to try first: [docs/next-solvers.md](docs/next-solvers.md#circuits).
+
 | Use case | How we know it is right |
 |---|---|
 | Steady state, filters, noise | ngspice, Xyce's own tests |
@@ -88,6 +90,8 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 | The board as part of the circuit: R, L, C from 1 and 2; S-parameters from a file, and from 4 once that is there | The parts one by one |
 
 ## 4. Fields
+
+How we build it, and what to try first: [docs/next-solvers.md](docs/next-solvers.md#fields).
 
 **First fast tracks: the cross-section.**
 
@@ -116,6 +120,8 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 | Any body, with a board or without one: metal, plastic, ferrite, water, skin, of any shape, from its measures or an STL file, with any source | A ball of metal and a ball of plastic in a wave: exact (Mie) |
 
 ## 5. Heat
+
+How we build it, and what to try first: [docs/next-solvers.md](docs/next-solvers.md#heat).
 
 | Use case | How we know it is right |
 |---|---|
