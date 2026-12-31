@@ -185,7 +185,7 @@ formulas, which are good to a few percent. The solver finds 2.362, 2.370 and 2.3
 
 **Against TI's measurement.** TI printed its inverted-F antenna on a board and measured it (SWRU120D). The solver had
 the antenna's shape from TI's table, and a ground of 46.4 x 89.0 mm, the size of the ground copper in TI's design
-files, without its parts, tracks and holes:
+files, without its parts, tracks and holes, on 1.112 mm of laminate like the cases:
 
 | | Bricks of 0.6 mm | Bricks of 0.4 mm | Measured by TI |
 |---|---|---|---|
@@ -194,9 +194,9 @@ files, without its parts, tracks and holes:
 | Gain, strongest direction | 2.9 dBi | 2.9 dBi | 3.3 dBi |
 
 The depth of the best match is the least sure number here: near a perfect match a small change moves it a lot. TI's
-note says it measured the antenna on 1 mm of FR-4; these cases have 1.112 mm, the earlier solver's choice, whose
-source it didn't record. On 1 mm the same solver finds the best match at 2.42 GHz, where TI measured it (-40.3 and
--33.8 dB with bricks of 0.6 and 0.4 mm), better than -10 dB from 2.27 to 2.68 and 2.67 GHz, and the same 2.9 dBi.
+note says it measured the antenna on 1 mm of FR-4. These cases have 1.112 mm, which the earlier solver's code credits
+to the same note. On 1 mm the same solver finds the best match at 2.42 GHz, where TI measured it (-40.3 and -33.8 dB
+with bricks of 0.6 and 0.4 mm), better than -10 dB from 2.27 to 2.68 and 2.67 GHz, and the same 2.9 dBi.
 
 **The chips are fitted, not predicted.** For each chip the solver put its block on Johanson's evaluation board with the
 matching parts of the datasheet (coils with a quality factor of 40, capacitors of 200), and tried coils and resistances

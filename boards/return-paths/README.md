@@ -139,11 +139,11 @@ frequencies.
 | The same at 1 GHz: how the loop's inductance rises | +0.303113, +0.314877 nH | +0.303643, +0.316092 nH, by the same images: 0.17% and 0.38% apart |
 | A track over two grounds that vias join every 2 mm along both edges: share in the upper ground at 10 kHz, 100 kHz, 1 MHz, 100 MHz | 50.20%, 55.83%, 95.84%, 99.30% | 50.06%, 55.71%, 95.81%, 99.28% for a line without ends, solved across it |
 
-**With smaller cells.** With cells of 0.125 mm instead of 0.25 mm, at nine frequencies from a steady current to 10 MHz, on
-the boards with one ground: the share moves by at most 0.07 point, the error on `shared` by 0.13%, the inductance by
-0.3% and the area by 1.3%, most on `split` at 10 MHz, where the current crowds through the narrow bridge, four cells wide. On
-the boards with two grounds: the share by at most 0.2 point, the place where the return changes layers by 0.04 mm, the
-area by 0.8% and the inductance by 1.1%.
+**With smaller cells.** With cells of 0.125 mm instead of 0.25 mm, at nine frequencies (a steady current, 1, 10, 30, 100
+and 300 kHz, 1, 3 and 10 MHz), on the boards with one ground: the share moves by at most 0.07 point, the error on `shared`
+by 0.13%, the inductance by 0.3% and the area by 1.3%, most on `split` at 10 MHz, where the current crowds through the
+narrow bridge, four cells wide. On the boards with two grounds: the share by at most 0.08 point, the inductance by 0.3%,
+the area by 0.5% and the place where the return changes layers by 0.05 mm.
 
 **What it leaves out.**
 
