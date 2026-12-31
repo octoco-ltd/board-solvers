@@ -104,6 +104,7 @@ static std::array<C, kRows> learn(const Strip& s, int cell, int depth, Team& tea
 }
 
 int main(int argc, char** argv) {
+    table.assign(std::size(edge::kLean), {0, 0});
     if (argc > 1 && !std::strcmp(argv[1], "--make")) {
         Team team(std::max(1, int(std::thread::hardware_concurrency())));
         std::vector<C> all(std::size(edge::kLean));

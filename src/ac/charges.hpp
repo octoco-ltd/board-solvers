@@ -81,8 +81,8 @@ public:
             const double whole = std::accumulate(doubt.begin(), doubt.end(), 0.0);
             double moved = before.empty() ? 1 : 0;
             if (!before.empty()) for (size_t i = 0; i < many; i++) for (size_t j = 0; j < many; j++) if (turn[i]) moved = std::max(moved, std::abs(farads[i * many + j] - before[i * many + j]) / farads[i * many + i]);
-            off = moved + 0.5 * whole + 0.01;
-            if ((moved < certain && whole < 3 * certain) || cells > 150'000 || round == 9) break;
+            off = 1.5 * moved + 0.5 * whole + 0.01;  // from round to round it halves, so as much again is still to come
+            if ((moved < certain / 2 && whole < 4 * certain) || cells > 150'000 || round == 9) break;
             before = farads;
             std::vector<int> order(doubt.size());
             std::iota(order.begin(), order.end(), 0);

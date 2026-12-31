@@ -79,6 +79,12 @@ U5.1    U5.3    amps    0                                   # what does this pai
 - **Farads as they are under voltage:** a small ceramic capacitor loses half of them or more. Its datasheet has the curve.
 - **A switching converter** is asked with the switch as the drive and the diode as a few milliohms, as in [the example](../examples/fan-controller/loop.txt).
 
+Three more questions to the same file:
+
+- `--change`: which capacitor or via helps most, and which can go. Near a resonance one capacitor less can be better, and it says that too.
+- `--network board.sub`: the copper between all pins of the question as a subcircuit of resistors, coils and capacitors, for ngspice, LTspice or any other program that reads SPICE. It holds from direct current up to the highest frequency in the question.
+- `build/ac board.kicad_pcb --farads /SCK GND`: the capacitance between nets. That one needs no question file.
+
 ## 6. A coil without a board
 
 Instead of a KiCad file both solvers take a file with shapes by their measures: coils, areas, tracks, vias and pads ([shapes.hpp](../src/parts/shapes.hpp) has every line). Two charging coils, 5 mm apart:
@@ -101,3 +107,10 @@ ferrite above 0.2  thick 1    mu 200
 ```
 
 `seen` gives the ohms and henries of each, `pair` the coupling, the capacitors that make both resonate, and how much of the power can come across at best.
+
+And the other way round: put a question mark where you want to know something, and say how many henries you need. It lists the coils that fit into that space, the one with the least losses first.
+
+```sh
+# coil L1 round turns ? outer 40 wide ? gap 0.2 layers 1 2 inner 15
+build/ac coil.txt question.txt --want 1e-5
+```

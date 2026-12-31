@@ -135,9 +135,12 @@ What worked, what didn't, and why. Look here before you try something again: mos
 - **Seams between large and small cells: innocent.** They were the first suspect for that. Refining every other tile brought the answer closer by just as much as its share of the copper.
 - **A better first guess: tried, and dropped.** One that knows the larger scales and the layers across needed 56 rounds where 35 do. Tries shared between several currents through the same copper save a third of the rounds, and cost as much in
   keeping them at right angles.
-- **A test that passed by luck.** Two tracks at 45 degrees with 0.3 mm between them were within 1.8% in ohms at 100 MHz. Moved by a fraction of a cell, the same version was 4 to 7% too low: the numbers for slanted edges had been learnt for edges cut
-  exactly as asked, and the solver sees them a sixteenth of a cell higher. Now all of them are learnt together, on strips at many angles and places, as the solver sees them. The exam tries several places, and asks whether the answer says how far
-  off it is. Between two edges less than five cells apart it is still up to 7% in ohms for one unlucky place: the solver now looks across the gap, takes smaller cells there, and says so.
+- **A test that passed by luck.** Two tracks at 45 degrees with 0.3 mm between them were within 1.8% in ohms at 100 MHz. Moved by a fraction of a cell, the same version was 4 to 7% too low. The exam tries four places now, and each has to pass. For
+  a while one of them stayed 6.5% off, and looking at the mean of the four hid that. Three things were behind it. The numbers for slanted edges had been learnt for edges cut exactly as asked, and the solver sees them a sixteenth of a cell higher:
+  now it learns from strips at many angles and places, and from pairs that face each other, all as it sees them. Each cell worked out for itself which way an edge runs, from a few scan lines: now it asks its neighbours. And a crumb of copper, 0.4% of its
+  cell, joined the cell beside it only if its own bit of edge was long enough, and else had a current of its own. That last one was the 6.5%.
+- **Wishes that nobody read.** Where the answer is unsure the solver asks for smaller cells, in squares of 0.25 mm. The mesh looked those up every 0.5 mm. So some were missed, the next round looked the same as the one before, and that counted as
+  certainty.
 
 ## Speed
 
