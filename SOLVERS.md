@@ -1,5 +1,27 @@
 # What each solver has to be able to model, and what they share
 
+**The aim is most of what anybody needs a solver for when they develop a circuit board or an embedded product.** The tables below are how we test that, not where it ends.
+
+## What people need, and which solver takes it
+
+| Area | Typical questions | Solver | Not in a table yet |
+|---|---|---|---|
+| Power on the board | Is this track wide enough? Does the chip still get its voltage? Which capacitors? | 1, 2 | |
+| Converters and batteries | Does it start, is it stable, how much ripple, what gets lost in the switch? How long does the battery last? | 5, with 1, 2 and 4 | A coil round a core: saturation and losses. Hours of battery life in one run |
+| Signals | Which width gives 90 ohm? Does this line ring? Is there time enough? | 3, with 5 | Eye diagrams with the makers' own models of a pin (IBIS) |
+| Analog and sensors | Noise, filters, settling, worst case over tolerances. A touch pad, a coil or a bridge as a sensor | 5, with 2 | Whether a crystal starts. The field of a magnet |
+| Radio and wireless power | Antenna, matching, a hand or a case close by, charging coils, NFC | 3, 2, 5 | How far it reaches |
+| Heat | How warm, how much current, does it need a heat sink, a case with or without air | 4, with 1 | |
+| EMC and rough handling | Emissions, discharges, surges, a radio next to it | All five | |
+| High voltage | Where is the electric field strongest? | 2 (what gives capacitance gives this too) | All of it |
+
+**Not here:** strength, vibration and drop, sound, flowing water or air in detail, and what the firmware does. Other tools are made for those.
+
+**How we know that it is most of it.** We collect 100 questions that engineers really asked, from public forums, makers' application notes and our own boards: in our own words, with a link, spread over the areas as they come.
+Whoever builds the solvers doesn't choose them, and a third is kept aside. Questions that fall under "not here" are counted apart, so that we see what we leave out. After each solver we count: answered right,
+refused with a reason, wrong. **The aim is 80 of 100 right and none wrong without a warning.** What is
+missing most often is built next, within the order of the solvers, before anything that only seemed a good idea. It never holds up a solver that does what is in its table. The last column above is a guess until we have counted.
+
 [GOAL.md](GOAL.md) has the order and the finish line. This is the list behind it. **A solver is done when every line of its table
 says yes**, each with a case in the exam, and GOAL.md's six points hold. Where the lines come from: what our
 [public skills](https://github.com/octoco-ltd/hardware-agent-skills) ask an agent to check, and what our own boards needed.
@@ -38,7 +60,11 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 | What one loop induces in another: a converter in a sensor or a microphone line | Two loops, by formula |
 | Voltage between two places of the ground | The same loop, measured at two points |
 | Capacitance between any two nets, a touch pad among them | Plates, a track over a plane |
-| Printed coils: inductance, losses, coupling of two | Published formulas and measured coils |
+| A coil, drawn on a board or only given by its measures (turns, width, gap, layers, round or square): inductance, losses over frequency, how good it is (Q) | Published formulas for round and square spirals; measured coils |
+| Two coils: how much one feels of the other, further apart and shifted | Two rings, by formula (exact) |
+| A coil with a sheet of ferrite or metal behind it, such as a battery | A ring over a thick block of ferrite and over a perfect conductor, by its mirror image (exact) |
+| Wireless charging: which capacitors make both coils resonate, and how much of the power can come across | Resonance and the best possible link, by formula; worked examples in the makers' datasheets |
+| The other way round: which turns and widths give this inductance in this space | Put the answer in again |
 | The board as a small network of R, L and C, for the circuit solver | The network gives the same answer as the board |
 
 ## 3. Fields
@@ -65,6 +91,8 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 | Resonances of planes and of a metal case | A closed box: exact |
 | What radiates, and which of two layouts radiates less | A small loop and a short wire, by formula |
 | A shield with slots | openEMS |
+| A cable that leaves the board | A wire over a metal floor, by formula; openEMS |
+| Any body, with a board or without one: metal, plastic, ferrite, water, skin, of any shape, from its measures or an STL file, with any source | A ball of metal and a ball of plastic in a wave: exact (Mie) |
 
 ## 4. Heat
 
@@ -90,17 +118,38 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 | Worst case over all tolerances: thousands of variants | Every corner of a small circuit |
 | The board as part of the circuit: R, L, C from 1 and 2, S-parameters from 3 | The parts one by one |
 
-**Nobody covers:** whether a product passes at the test house, distances for safety (a rule of geometry, KiCad checks it), and
+## 6. All of them together: will it pass the EMC test?
+
+No new physics: the circuit makes the noise (5), the copper and its loops carry it (1, 2), and cables and planes send it out or pick it up (3). It comes after the five, because it needs them all.
+
+| Use case | How we know it is right |
+|---|---|
+| Noise that goes back into the supply cable or the mains, 150 kHz to 30 MHz, through the network that the standard puts there | That network's own impedance and the spectrum of a switching edge, by formula; makers' demo boards with a measured curve |
+| What the board, its loops and its cables radiate, 30 MHz to 1 GHz and up, at 3 and 10 m | A small loop, a short wire and a cable over a floor, by formula; boards measured by their makers, such as [one converter in two layouts](https://www.analog.com/en/resources/technical-articles/reducing-radiated-emi-for-the-cispr32compliant-nanopower-buck-converter-with-the-max38643.html) (found, not read yet) |
+| What the test receiver would show: peak, quasi-peak and average | Trains of pulses, for which the standard gives the reading |
+| Against the limit (CISPR 32, [FCC part 15](https://www.ecfr.gov/current/title-47/chapter-I/subchapter-A/part-15), and others as a table that anybody can add): how much room is left, and how sure that is | The room that was measured on the boards above |
+| A discharge from a finger, bursts and surges: what arrives at each pin, against what the chip can take | The standard's own pulse into a network, by formula |
+| A radio field from outside: what it induces in tracks and cables | A loop and a wire in a plane wave, by formula |
+| What to change first: a filter, a capacitor, a loop, a cable, a shield | Change it, solve again |
+
+**What it says, and what it doesn't.** Not "passes", but for example "14 dB of room, give or take 8: likely to pass", "too close to call" or "likely to fail, because of this loop at 78 MHz". The give or take comes from boards that were
+measured, and it stays wide until we have enough of them. A test house decides. This is for getting there once instead of three times.
+
+## A question that is in none of the tables
+
+Two of the five aren't tied to boards: **fields** takes any shape of any material with any source, and **circuits** takes any network. What those can't do in reasonable time, an agent builds from the parts below.
+
+**Nobody covers:** a promise that a product passes at the test house, distances for safety (a rule of geometry, KiCad checks it), and
 anything mechanical.
 
 ## What they share
 
 | Part | What it does | For | State |
 |---|---|---|---|
-| Board reader | KiCad file to copper, pads, vias, layers | all | `src/board.hpp`. Lacks: the laminate's electric values, values of parts |
+| Where copper comes from | A KiCad file, or a shape from its measures (a coil, a strip), becomes the same copper, pads, vias and layers | all | `src/board.hpp`. Lacks: shapes from their measures, the laminate's electric values, values of parts |
 | Cells | Cuts any copper into cells that are small only where they must be, holes and layers joined | 1, 2, 4, and capacitance | Works, but **inside** `src/copper.hpp`, mixed with direct current |
 | Which thing it is | Is there copper at a point, to which track, via, pad or area does it belong, and which tracks are one route | 1, 2, 4 | `src/things.hpp`, knows no physics |
-| Equations | Millions of unknowns, and how certain the answer is | all but the full field | `src/sparse.hpp`, for real numbers. 2 and 3 need complex ones |
+| Equations | Millions of unknowns, and how certain the answer is | all but the full field | `src/sparse.hpp`, for real numbers. 2 does with those: its real and its imaginary part go through the same factors together. 3 may need complex ones |
 | Threads | One crew for the whole program: long jobs side by side, and who is free helps the longest one first | all | `Team`, inside `src/sparse.hpp` |
 | Until it is sure | Solves, sees where it is unsure, cuts finer there, says how far off it can be | 1, 2, 4 | Works, but inside `src/copper.hpp` |
 | Memory | Only what changed is worked out again | all | `src/remember.hpp`, knows no physics |
@@ -108,11 +157,22 @@ anything mechanical.
 | The question | One file: which pins, currents, parts, frequencies, temperatures | all | `src/question.hpp`: currents, supplies, ohms, diodes and loads, how warm the copper is, plating, legs, the metal on pads |
 | Circuit | What sits between the nets decides the currents, together with the copper | 1, 2, 4, 5 | `src/circuit.hpp`, for direct current: each net is worked out once for 1 A into each of its pins, and the circuit adds those up |
 | Materials | Copper, plating, laminate, over temperature and frequency | all | A few constants |
-| Magnetic coupling | Every cell feels every other, without adding up all pairs | 2, 3 | To be made for 2 |
+| Everything feels everything | Each cell feels every other by one over the distance, without adding up all pairs. The same sum gives magnetic coupling **and** capacitance | 2, 3 | Being made for 2 |
 | Steps in time | | 3, 4, 5 | To be made |
 | Answer | Every line that a solver says, as text and as JSON, written once | all | `src/facts.hpp`, knows no physics |
 | Picture | Values at points on every layer, and the page round them | all | `src/picture.hpp` and `src/page.hpp`, for direct current |
 | The exam | Known answers, time, and whether a broken solver is noticed | all | `exam/run` |
+
+**How the code is laid out**
+
+```
+src/dc.cpp  src/ac.cpp  ...    the programs, about a page each: read the question, call the solver, print the answer
+src/dc/  src/ac/  ...          what only that solver needs: its physics
+src/parts/                     what they share: knows no physics
+```
+
+It goes one way only: a program uses a solver, a solver uses parts, a part uses other parts. A solver uses another one only by asking it a question, as heat asks direct current what gets lost.
+The exam checks this from the `#include` lines, so it stays true. (All of this from the first step of 2 on. Until then every file lies in `src/`.)
 
 **Rules for the shared parts**
 
@@ -120,6 +180,15 @@ anything mechanical.
 2. It has cases of its own in the exam. When it changes, the exam of **every** solver that uses it runs.
 3. It becomes a part when the second solver needs it, not before. A guess at what the next one wants is usually wrong.
 4. No solver may get more than a tenth slower because a part became shared.
+5. **Where the copper comes from has nothing to do with what is asked about it.** A coil from its measures and a board from KiCad become the same thing. So every solver works on both, and a new file format
+   is one new reader.
+6. **Every solver is one function**: a question in, facts out. The program round it only reads and prints. Then a command line, a tool for agents and a page can all ask the same solver.
+7. A file can be read in one go. More than about a thousand lines is usually two parts in one.
+8. Two things that only look alike stay two. If sharing makes one of them slower or harder to follow, don't, and say why here.
 
-So **the first step of 2 is to take `src/copper.hpp` apart** into cells, "until it is sure" and direct current, with every answer
-of the exam the same as before. Threads move out of `src/sparse.hpp`, and the equations learn complex numbers.
+**The first step of 2** is to take `src/copper.hpp` apart into cells, "until it is sure" and direct current, and to move the files into these folders, once. Threads move out of `src/sparse.hpp`. Every answer of the exam stays the same. Only what 2 uses is taken apart now, the rest when somebody needs it.
+
+**How we know that it works.** The parts are good when somebody can build with them what we never thought of. So after solver 2, and once more after 5, an agent that has never seen this repository gets a question
+that is in none of the tables but has a known answer (say, a current sensor that is a coil printed on a board), and builds a solver for it from the parts. We write down whether it was right, how many
+lines were new, how long it took, and what got in the way. That last list is the next thing to repair. The way there is described in `docs/your-own-solver.md`, with one example of less than a
+hundred lines.

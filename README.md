@@ -10,7 +10,7 @@ Made for AI agents and people who design boards: C++ without libraries, no netwo
 | Solver | Answers | State |
 |---|---|---|
 | `dc`: direct current in copper | Voltage at every pin, current in every track, via and area, what gets lost, what to change first | works |
-| Alternating current in copper | Where the return current flows, loop inductance, supply impedance | being made |
+| Alternating current in copper | Where the return current flows, loop inductance, coils and wireless charging, supply impedance | being made |
 | Fields | Impedance, differential pairs, crosstalk, antennas | planned |
 | Heat | How warm every part gets | planned |
 | Circuits | Start-up, ripple, stability | planned |

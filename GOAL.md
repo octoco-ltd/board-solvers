@@ -43,8 +43,8 @@ program per question would be wrong too often. So:
   they don't, it says so instead of guessing.
 
 **What it can't do.** An answer is as good as what goes in: copper thickness, laminate, a chip's inner circuit and the air around
-the board are often guesses. For radiated emissions it can say which of two boards is better and where the trouble comes
-from. It doesn't replace the test house.
+the board are often guesses. For an EMC test it can say how much room there is, give or take how much, and where the trouble
+comes from. It doesn't replace the test house.
 
 ## The order
 
@@ -53,7 +53,7 @@ Each one uses what the one before it built.
 | # | Solver | It answers | New in the base |
 |---|---|---|---|
 | 1 | **Direct current in copper** | Voltage at every pin, current in every track and via, what gets lost, what is too narrow | Reading boards, cells, sparse equations, "what should I change?" |
-| 2 | **Alternating current in copper** | Way back of a current, loop inductance, supply impedance, where a capacitor helps | Magnetic coupling |
+| 2 | **Alternating current in copper** | Way back of a current, loop inductance, coils and wireless charging, supply impedance, where a capacitor helps | Magnetic coupling |
 | 3 | **Fields**, in two steps: fast tracks, then radio and emissions | Impedance, length, crosstalk, differential pairs; antennas, matching, what radiates | A solver for the cross-section; the full field in time |
 | 4 | **Heat** | How warm every part gets | Nearly the same equations as 1, with its losses as input |
 | 5 | **Circuits** (what ngspice does) | Start-up, ripple, filters, stability, worst case over tolerances | Parts that aren't linear, time steps; the copper of 1 as part of the circuit |
@@ -68,7 +68,7 @@ Then we go on to the next one, straight away. Five solvers that work are worth m
 2. Its answers can be trusted, by the rule below.
 3. It says what to change first, with the effect of each change.
 4. One of our [public skills](https://github.com/octoco-ltd/hardware-agent-skills) uses it.
-5. Its answer comes as text, as JSON and as a picture, through the parts that all solvers share. Then what we build on top has to be made only once.
+5. Its answer comes as text, as JSON and as a picture. What it has in common with another solver is a shared part, by the rules in [SOLVERS.md](SOLVERS.md#what-they-share). Then what we build on top has to be made only once.
 6. It isn't too slow to use: the column "Fast enough to go on".
 
 | Solver | Known answers it has to give | Fast enough to go on | Wanted later, when all five work |
@@ -113,11 +113,12 @@ This is what it is all for. It starts when the fifth solver is done, and it has 
 
 | # | What | It works when |
 |---|---|---|
-| 1 | **One program for all five.** One file with the question, one kind of answer | Every use case can be asked through it, with the same answer as from the solver itself |
+| 1 | **One program for all five.** One file with the question, one kind of answer | Every use case can be asked through it, with the same answer as from the solver itself. Of [100 questions that engineers really asked](SOLVERS.md#what-people-need-and-which-solver-takes-it) it answers at least 80 right, and none wrong without a warning |
 | 2 | **Tools for agents (MCP)**, on your own computer: check this board, what should I change, what if I change this, show me | An agent that has never seen this repository finds planted faults on a board with them, and more of them than without |
 | 3 | **One picture of the board** where you switch between voltage, current, the way back, fields and heat, and click on what is worst. Signals over time beside it | It opens in any browser and on a phone, and every number in it is the solver's |
-| 4 | **Any project, without homework.** From a bare KiCad file it proposes the supplies and what each part draws, from the circuit and the datasheets ([SheetsData](https://sheetsdata.com)), says what is a guess, and lets you correct it | At least 10 open boards that we never used: for how many it gives a useful answer without help, and how many minutes from nothing to that answer |
-| 5 | **Easy to begin.** One line to install, one example that works | Somebody who doesn't know it has an answer for their own board within 10 minutes |
+| 4 | **Will it pass the EMC test?** All five together: noise in the cable, what radiates, discharges ([SOLVERS.md](SOLVERS.md#6-all-of-them-together-will-it-pass-the-emc-test)) | Its use cases have a case in the exam. On boards that somebody measured, the measured curve lies within what it says, and of two layouts it picks the better one |
+| 5 | **Any project, without homework.** From a bare KiCad file it proposes the supplies and what each part draws, from the circuit and the datasheets ([SheetsData](https://sheetsdata.com)), says what is a guess, and lets you correct it | At least 10 open boards that we never used: for how many it gives a useful answer without help, and how many minutes from nothing to that answer |
+| 6 | **Easy to begin.** One line to install, one example that works | Somebody who doesn't know it has an answer for their own board within 10 minutes |
 
 Then speed again, where people turn out to wait.
 

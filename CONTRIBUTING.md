@@ -21,7 +21,7 @@ exam/run --broken               # breaks the solver on purpose: does the exam no
 2. **Never widen a limit to make a case pass.** Is the known answer wrong? Then show why.
 3. **An answer says how sure it is.** A solver that can't do something says so and stops. A wrong answer without a warning is the worst there is.
 4. **What calculates is C++**, without other libraries. Use `std::thread`.
-5. **A shared part knows no physics.** [SOLVERS.md](SOLVERS.md) lists the parts that exist: look there before you write one.
+5. **A shared part knows no physics.** [SOLVERS.md](SOLVERS.md#what-they-share) lists the parts that exist and how the code is laid out: look there before you write one.
 6. **Speed is a result too.** Say what your change costs or saves on the boards in the exam.
 7. **Don't copy code from other solvers.** Comparing answers with them is welcome.
 
