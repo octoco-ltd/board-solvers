@@ -10,6 +10,10 @@
 //     @plug J3.1       ohms    0.01     a name with @ is a point outside of the board
 //     J4.1+J4.2 @bus   ohms    0        several pins joined outside of the copper: how they share the current is worked out
 //     Q1.3  Q1.1*      ohms    0.002    the same for a pin that is drawn as several pads, such as the three legs of a transistor's source
+//     C5.1  C5.2       farads  1e-7  ohms 0.01  henries 5e-10    a capacitor, with its own losses and its own coil. For direct current it is open
+//     L1.1  L1.2       henries 4.7e-6  ohms 0.03                 a coil. For direct current only its ohms count
+//     hertz 1e5 1e6 1e7                 alternating current: at these frequencies. hertz 1e5 to 1e8: three for each decade. Every amps is then a peak, and a supply holds its volts still
+//     ferrite below 0.2  thick 0.5  mu 100    a sheet of ferrite so far under the lowest copper, or above the highest. Only for alternating current
 //     copper celsius   85      20       how warm all copper is. Without this line 20
 //     copper plating   0.025            mm of copper on the walls of the holes. Without this line 0.018, the least that IPC class 2 allows anywhere
 //     copper legs      50               the leg and the solder in a part's hole conduct so many percent of what copper does. Without this line 26: brass, or copper in
@@ -34,6 +38,7 @@ struct Part {
     enum Kind { volts, ohms, drop, amps } kind;
     std::string from, to;       // as in the file
     std::vector<double> value;  // in each state. Ohms: infinite when it is open
+    double farads = 0, henries = 0, in_a_row = 0;  // of a capacitor or a coil, and its ohms; no farads: it is no capacitor
 };
 
 struct Loads {
@@ -42,6 +47,8 @@ struct Loads {
     struct Row { std::string pin; std::vector<double> amps; };
     std::vector<Row> rows;
     std::vector<double> celsius;  // of the copper in each state
+    std::vector<double> hertz;    // none: direct current
+    struct Sheet { double away = 0, thick = 0, mu = 1; } above, below;  // of ferrite; thick 0: there is none
     double plating = 0;           // 0: not given
     double legs = 0;              // the same, a part of 1
     bool even = false;            // the current enters evenly over each pad
@@ -93,6 +100,50 @@ inline Loads read_loads(const std::string& path) {
             } else throw std::runtime_error(where + "copper celsius 85, copper plating 0.025, or copper legs 50");
             continue;
         }
+        if (w[0] == "hertz") {
+            if (!given.insert(w[0]).second) throw std::runtime_error(where + "hertz is there twice");
+            const auto number_of = [&](const std::string& x) {
+                char* end = nullptr;
+                const double v = strtod(x.c_str(), &end);
+                if (*end || !(v >= 1 && v <= 1e10)) throw std::runtime_error(where + "hertz from 1 to 1e10, not " + x);
+                return v;
+            };
+            if (w.size() == 4 && w[2] == "to") {
+                const double from = number_of(w[1]), to = number_of(w[3]);
+                if (!(to > from)) throw std::runtime_error(where + "the second frequency has to be the higher one");
+                const int n = std::max(1, int(std::lround(3 * std::log10(to / from))));
+                for (int i = 0; i <= n; i++) l.hertz.push_back(from * std::pow(to / from, double(i) / n));
+            } else for (size_t i = 1; i < w.size(); i++) l.hertz.push_back(number_of(w[i]));
+            if (l.hertz.empty()) throw std::runtime_error(where + "hertz 1e5 1e6, or hertz 1e5 to 1e8");
+            continue;
+        }
+        if (w[0] == "ferrite") {
+            if (w.size() != 7 || (w[1] != "below" && w[1] != "above") || w[3] != "thick" || w[5] != "mu") throw std::runtime_error(where + "ferrite below 0.2 thick 0.5 mu 100, or above");
+            if (!given.insert(w[0] + w[1]).second) throw std::runtime_error(where + "ferrite " + w[1] + " is there twice");
+            double v[3];
+            for (int i = 0; i < 3; i++) { char* end = nullptr; v[i] = strtod(w[size_t(2 + 2 * i)].c_str(), &end); if (*end || !std::isfinite(v[i])) throw std::runtime_error(where + "not a number: " + w[size_t(2 + 2 * i)]); }
+            if (!(v[0] >= 0.001 && v[1] > 0 && v[2] >= 1)) throw std::runtime_error(where + "ferrite lies 0.001 mm or more from the copper, has some thickness, and a mu of 1 or more");
+            (w[1] == "above" ? l.above : l.below) = {v[0], v[1], v[2]};
+            continue;
+        }
+        // A part in a row of ohms, henries and farads: pairs of a name and a number
+        if (w.size() > 3 && std::any_of(w.begin() + 2, w.end(), [](const std::string& x) { return x == "farads" || x == "henries"; })) {
+            Part p{Part::ohms, w[0], w[1], {}};
+            if (p.from == p.to) throw std::runtime_error(where + "both ends are " + p.from);
+            double ohms = 0;
+            std::set<std::string> had;
+            for (size_t i = 2; i < w.size(); i += 2) {
+                char* end = nullptr;
+                const double v = i + 1 < w.size() ? strtod(w[i + 1].c_str(), &end) : -1;
+                if ((w[i] != "farads" && w[i] != "henries" && w[i] != "ohms") || !had.insert(w[i]).second) throw std::runtime_error(where + "farads, henries and ohms, each once and with its number, not " + w[i]);
+                if (!end || *end || !std::isfinite(v) || v < 0 || (v == 0 && w[i] == "farads")) throw std::runtime_error(where + w[i] + " needs a number" + (w[i] == "farads" ? " above 0" : ""));
+                (w[i] == "farads" ? p.farads : w[i] == "henries" ? p.henries : ohms) = v;
+            }
+            p.value.assign(l.states.size(), p.farads > 0 ? INFINITY : ohms);
+            p.in_a_row = ohms;
+            l.parts.push_back(p);
+            continue;
+        }
         static const std::array<const char*, 4> kinds{"volts", "ohms", "drop", "amps"};
         if (const auto kind = w.size() > 2 ? std::find(kinds.begin(), kinds.end(), w[2]) : kinds.end(); kind != kinds.end()) {
             Part p{Part::Kind(kind - kinds.begin()), w[0], w[1], {}};
@@ -109,7 +160,7 @@ inline Loads read_loads(const std::string& path) {
             l.parts.push_back(p);
             continue;
         }
-        if (char* end; w.size() > 2 && (strtod(w[2].c_str(), &end), *end)) throw std::runtime_error(where + "between two pins volts, ohms, drop or amps, not " + w[2]);
+        if (char* end; w.size() > 2 && (strtod(w[2].c_str(), &end), *end)) throw std::runtime_error(where + "between two pins volts, ohms, farads, henries, drop or amps, not " + w[2]);
         if (w.size() != l.states.size() + 1) throw std::runtime_error(where + "needs " + std::to_string(l.states.size()) + " currents");
         Loads::Row row{w[0], {}};
         for (size_t i = 1; i < w.size(); i++) {

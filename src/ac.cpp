@@ -1,0 +1,365 @@
+// ac.cpp: alternating current in the copper of a KiCad board: what a loop takes to drive, and where its current flows.
+//   ac board.kicad_pcb question.txt [--change] [--network board.sub] [--certain 1] [--cell 0.5] [--answer a.json] [--picture page.html] [--threads 6]
+//   ac board.kicad_pcb --farads /SCK GND [--laminate 4.3] [--certain 1]      the capacitance between these nets (or the nets of these pins), and to all other copper round them
+//   ac coil.txt question.txt --want 1e-5       which turns and width give a coil so many henries: the file has a question mark for them, coil L1 round turns ? outer 40 wide ? gap 0.2
+//
+// For boards much smaller than the wavelength: every current goes round in the copper, none through the air. It says so when the pins in the file lie more than a tenth of that apart.
+//
+// --change: which capacitor or via helps most, and which can go. Works when each state drives one line with amps.
+// --network: a file for the copper between all pins of the question, as a subcircuit of resistors, coils and sources for any circuit program that reads SPICE. For the whole range of hertz, and at rest.
+//   The parts of the question aren't in it: they are for the circuit to add. The capacitance between the nets is, with --laminate or what the board says of its laminate, else er 4.3.
+// --certain: how far off the volts of what is driven may be, in percent. Cells get smaller where that needs it. From 0.3 to 20.
+// --cell: mm, the size to start with where nothing asks for smaller ones. Without it 0.5, and up to 2 on a large board.
+// --answer: a file for everything below as JSON: {"board": ..., "question": ..., "states": [...], "layers": [...], "facts": [{"fact": "seen", "from": "U1.3", "to": "U1.4", "hertz": 1e6, "ohms": 0.0123, ...}, ...]}
+// --picture: a page that shows where the current flows, in each state at each frequency, with the answer under it. It opens in any browser. Not with --farads or --want.
+//
+// Instead of a KiCad board it takes a file with shapes by their measures, such as a coil by its turns, width and gap: see the top of parts/shapes.hpp.
+// question.txt is the same file as for direct current (question.hpp), with a line for the frequencies:
+//     pin              on               the names of the states
+//     hertz            1e5 to 1e8       three for each decade, or any list: hertz 1e5 1e6
+//     U1.3   U1.4      amps  1          this alternating current goes from the first pin through the part to the second: a chip that draws from its supply, a transistor that switches
+//     C5.1   C5.2      farads 1e-7  ohms 0.01  henries 5e-10     a capacitor with its own losses and its own coil
+//     L1.1   L1.2      henries 4.7e-6  ohms 0.03                 a coil
+//     J1.1   J1.2      volts 5          a supply holds its volts still: for alternating current it is a wire
+//     ferrite below 0.2  thick 0.5  mu 100     a sheet of ferrite under all copper, or above it. As if it went on for ever, and without losses
+//     U5.1   U5.3      amps  0          nothing flows here, but what would a meter between the two show?
+// Other large copper nearby, such as a plane that nothing in the file is on, answers with currents of its own.
+// The answer goes to standard output, one line for each fact:
+//     seen  U1.3 to U1.4  state on  hertz 1e+06  ohms 0.0123  off by at most 0.0004  henries 2.31e-09  off by at most 3e-11  size 0.019  degrees 49.7
+//     meter U5.1 to U5.3  state on  hertz 1e+06  volts 0.0021  degrees 88
+//     part  C5.1 to C5.2  state on  hertz 1e+06  amps 0.62  degrees -3  volts 0.0098
+//     back  net GND  state on  hertz 1e+06  half within 0.43 mm of /SCK  90% within 2.1 mm
+// The current of a part enters evenly over its pad, or at the end of its leg, whatever a line with pads says.
+//     pair  TX.1 to TX.2 with RX.1 to RX.2  hertz 1.28e+05  henries 1.664e-05  coupling 0.743  link 73.43%  load 9.746  farads 4.782e-08 and 9.979e-08
+//     change U1.3 to U1.4  state on  hertz 1e+07  part C4.1 to C4.2  size 0.3995  with two 0.349 (-12.6%)  without 0.864 (+116%)
+//     change U1.3 to U1.4  state on  hertz 1e+07  via of GND at 12.4 8.1  size 0.3995  with two 0.391 (-2.1%)  without 0.44 (+10.1%)
+//     spare  C7.1 to C7.2  state on  hertz 1e+07  size 0.3995  without 0.401 (+0.4%), and less at the other frequencies
+//     choice turns 9  wide 0.83  henries 1.003e-05  off by at most 1.4e-07  ohms 0.112  hertz 1e+05  q 56.2  coil L1 round turns 9 outer 40 wide 0.83 gap 0.2      the least ohms first
+//     farads /SCK to GND  farads 1.234e-12  off by at most 1.9e-14
+//     farads /SCK to all other copper  farads 3.1e-13  off by at most 1.9e-14      when it is at one voltage: for a signal, a plane and other nets are that
+//     network board.sub  pins 8  of 2 pieces of copper  hertz 3e+05 to 1e+07  lines 550  the network itself off by at most 0.074%  volts off by at most 1.4%
+// change: the size of what is driven when a part, or a via, gets a second one of its kind beside it, or is taken away. For each frequency the three parts and the via that matter most, the best first.
+// A second via is one that lies three drills away, and 0.6 mm at least. It brings more than is said here, as the current then also spreads out less in the planes. Near a resonance a capacitor less can be better.
+// pair: two lines with amps, each alone in a state of its own. henries: what the one induces in the other; coupling: as a part of the most there can be. link: how much of the power can come across at best, when
+// both sides resonate, with these farads in a row with each, into a load of so many ohms.
+// ohms and henries are what the copper and all parts together put in the way of that current. When a capacitor wins it says farads instead of henries.
+// degrees: how far it runs ahead of the current that is driven. volts are what a meter shows whose leads leave the board at right angles.
+// back: how close to the wire its current comes back in the large copper: half of it (amps times millimetres) flows no further aside than that.
+// It exits 1, with the reason, when it can't give an answer.
+#include "ac/charges.hpp"
+#include "ac/network.hpp"
+#include "ac/picture.hpp"
+#include "ac/wanted.hpp"
+#include "parts/facts.hpp"
+#include "parts/page.hpp"
+#include "parts/shapes.hpp"
+#include <chrono>
+
+using Clock = std::chrono::steady_clock;
+using C = std::complex<double>;
+constexpr double pi = 3.14159265358979323846;
+static double ms(Clock::time_point a, Clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); }
+static double degrees(C v) { return std::abs(v) > 0 ? std::arg(v) * 180 / pi : 0; }
+
+struct Box { Vec low{1e30, 1e30}, high{-1e30, -1e30}; };
+static Box box(const Pad& p) {
+    Box all;
+    for (const Shape& s : p.shapes) for (Vec v : s.at) { all.low = {std::min(all.low.x, v.x - s.r), std::min(all.low.y, v.y - s.r)}; all.high = {std::max(all.high.x, v.x + s.r), std::max(all.high.y, v.y + s.r)}; }
+    return all;
+}
+
+// How far from the wires the current of a net flows: at so many millimetres or less for each part of its amps times millimetres
+static std::vector<double> aside(const Board& b, const Alternating& s, const Alternating::Answer& a, size_t state, int net, const std::vector<int>& wires, const std::vector<double>& parts) {
+    std::vector<const Shape*> lines;
+    for (const Copper& c : b.copper) if (c.shape.at.size() == 2 && std::find(wires.begin(), wires.end(), c.net) != wires.end()) lines.push_back(&c.shape);
+    std::vector<std::pair<double, double>> flows;
+    double all = 0;
+    for (size_t i = 0; i < s.cells.size(); i++) if (const Alternating::Cell& c = s.cells[i]; c.net == net) {
+        const Vec m{c.x + c.side / 2, c.y + c.side / 2};
+        double least = 1e30;
+        for (const Shape* l : lines) {
+            const Vec d = l->at[1] - l->at[0], q = m - l->at[0];
+            const double t = std::clamp((q.x * d.x + q.y * d.y) / std::max(1e-12, d.x * d.x + d.y * d.y), 0., 1.);
+            least = std::min(least, length(q - d * t));
+        }
+        const C* k = &a.amps[state][i * size_t(a.values)];
+        const double flow = std::sqrt(std::norm(k[0]) + std::norm(k[1])) * c.full * c.side * c.side;
+        flows.push_back({least, flow}); all += flow;
+    }
+    std::sort(flows.begin(), flows.end());
+    std::vector<double> at;
+    double sum = 0; size_t next = 0;
+    for (const auto& [d, flow] : flows) { sum += flow; while (next < parts.size() && sum >= parts[next] * all) { at.push_back(d); next++; } }
+    at.resize(parts.size(), flows.empty() ? 0 : flows.back().first);
+    return at;
+}
+
+// The best that can come across between two coils, whatever is put behind the second: which part of what goes in, the load for that, and what the first one then sees. `across`: volts at the one for 1 A in
+// the other; its ohms are the heat that both currents make together in the same copper. With i the current of the second for 1 A in the first, what arrives is -Re(across i*) - Re(other) |i|^2 and
+// what goes in Re(own + across i). At the best i neither gains on the other. (The usual formula, coupling squared times both Q, leaves the ohms of `across` out.)
+struct Best { double arrives; C load, seen; };
+static Best best_link(C own, C other, C across) {
+    const double kq2 = std::norm(across) / (own.real() * other.real() - across.real() * across.real()), root = std::sqrt(1 + kq2), arrives = kq2 / ((1 + root) * (1 + root));
+    const C i = C(-across.real() * (1 + arrives), -across.imag() * (1 - arrives)) / (2 * other.real());
+    return {arrives, -across / i - other, own + across * i};
+}
+
+static void write(const std::string& to, const std::string& all) {
+    std::ofstream f(to, std::ios::binary);
+    if (!f.write(all.data(), std::streamsize(all.size())).flush()) throw std::runtime_error("can't write " + to);
+}
+// The answer as JSON but for its last brace, as dc has it. `files`: the board, and the question where there is one. Without `b` there are no layers to tell of
+static std::string as_json(const std::vector<std::string>& files, const Board* b, const Loads& l, const Facts& facts) {
+    const auto name = [](const std::string& path) { return in_quotes(path.substr(path.find_last_of('/') + 1)); };
+    std::string all = "{\"board\":" + name(files[0]) + (files.size() > 1 ? ",\"question\":" + name(files[1]) : "") + ",\"states\":[";
+    for (size_t s = 0; s < l.states.size(); s++) all += (s ? "," : "") + in_quotes(l.states[s]);
+    all += "]";
+    if (b) {
+        all += ",\"layers\":[";
+        for (size_t i = 0; i < b->layers.size(); i++) all += std::string(i ? "," : "") + "{\"layer\":" + in_quotes(b->layers[i]) + ",\"mm\":" + printed("%.4g", b->thick[i]) + "}";
+        all += "]";
+    }
+    all += ",\"facts\":[";
+    for (size_t i = 0; i < facts.all.size(); i++) all += (i ? ",\n" : "\n") + facts.all[i];
+    return all + "\n]";
+}
+
+int main(int argc, char** argv) try {
+    double certain = 0.01, cell = 0;
+    int threads = cores();
+    std::vector<std::string> files;
+    std::string answer_to, network_to, picture_to;
+    double want = 0, er = 0;
+    std::vector<std::string> charged;
+    bool wrong = false, change = false;
+    const auto number = [&](const char* w, double from, double to) { char* end; const double v = strtod(w, &end); if (end == w || *end || !(v >= from && v <= to)) wrong = true; return wrong ? from : v; };
+    for (int i = 1; i < argc; i++) {
+        const std::string w = argv[i];
+        if (w == "--certain" && i + 1 < argc) certain = number(argv[++i], 0.3, 20) / 100;
+        else if (w == "--cell" && i + 1 < argc) cell = number(argv[++i], 0.05, 5);
+        else if (w == "--threads" && i + 1 < argc) threads = int(number(argv[++i], 1, 256));
+        else if (w == "--answer" && i + 1 < argc) answer_to = argv[++i];
+        else if (w == "--picture" && i + 1 < argc) picture_to = argv[++i];
+        else if (w == "--change") change = true;
+        else if (w == "--network" && i + 1 < argc) network_to = argv[++i];
+        else if (w == "--farads") while (i + 1 < argc && std::string(argv[i + 1]).substr(0, 2) != "--") charged.push_back(argv[++i]);
+        else if (w == "--laminate" && i + 1 < argc) er = number(argv[++i], 1, 100);
+        else if (w == "--want" && i + 1 < argc) want = number(argv[++i], 1e-12, 1);
+        else if (w.starts_with("--")) wrong = true;
+        else files.push_back(w);
+    }
+    if (wrong || files.size() != (charged.empty() ? 2 : 1)) { fputs("ac board.kicad_pcb question.txt [--change] [--network board.sub] [--certain 1] [--cell 0.5] [--answer a.json] [--picture page.html] [--threads 6]\n", stderr); return 2; }
+    if (!picture_to.empty() && (!charged.empty() || want > 0)) { fputs("ac: --picture shows where the current of a question flows: there is none with --farads or --want\n", stderr); return 2; }
+    const auto t0 = Clock::now();
+    if (!charged.empty()) {
+        const Board b = read_board(read(files[0]));
+        Team team(threads);
+        Facts facts;
+        std::vector<int> nets;
+        for (const std::string& name : charged) {
+            int n = int(std::find(b.nets.begin(), b.nets.end(), name) - b.nets.begin());
+            if (n == int(b.nets.size())) { n = 0; for (const Pad& p : b.pads) if (p.name == name) n = p.net; }  // a pin does too
+            if (n <= 0) {
+                std::string like;
+                for (size_t k = 1; k < b.nets.size() && like.size() < 80; k++) if (b.nets[k].find(name) != std::string::npos || (!like.empty() && b.nets.size() < 12)) like += (like.empty() ? "" : ", ") + b.nets[k];
+                throw std::runtime_error("the board has no net and no pin " + name + (like.empty() ? "" : ". Is it one of these: " + like + "?"));
+            }
+            if (std::find(nets.begin(), nets.end(), n) == nets.end()) nets.push_back(n);
+        }
+        if (!(er > 0)) er = b.laminate;
+        if (!(er > 0)) { er = 4.3; facts.add("note").s("  ", "text", "neither the board nor --laminate says how the laminate takes charge: er 4.3, as for usual FR-4").say(); }
+        const Charges all(b, nets, er, team, certain);
+        const size_t many = all.names.size();
+        for (size_t i = 0; i < many; i++) for (size_t j = i + 1; j < many; j++) if (all.turn[i] || all.turn[j])
+            facts.add("farads").s(" ", "from", all.names[i]).s(" to ", "to", all.names[j]).n("  farads ", "farads", std::max(0.0, all.farads[i * many + j]), "%.4g").off("off farads", all.off * (!all.turn[i] ? all.farads[j * many + j] : !all.turn[j] ? all.farads[i * many + i] : std::min(all.farads[i * many + i], all.farads[j * many + j]))).say();
+        if (!answer_to.empty()) write(answer_to, as_json(files, &b, {}, facts) + "}\n");
+        fprintf(stderr, "all %.1f ms | %zu cells\n", ms(t0, Clock::now()), all.cells);
+        return 0;
+    }
+    const Loads l = read_loads(files[1]);
+    if (want > 0) {
+        Team team(threads);
+        Facts facts;
+        for (const Choice& c : Wanted(read(files[0]), l, team).all(want, certain))
+            facts.add("choice").n(" turns ", "turns", c.turns, "%.6g").n("  wide ", "wide", c.wide, "%.6g").n("  henries ", "henries", c.henries, "%.4g").off("off henries", c.off).n("  ohms ", "ohms", c.ohms, "%.4g").n("  hertz ", "hertz", c.hertz, "%.4g").n("  q ", "q", 2 * pi * c.hertz * c.henries / c.ohms, "%.3g").s("  ", "line", c.line).say();
+        if (!answer_to.empty()) write(answer_to, as_json(files, nullptr, l, facts) + "}\n");
+        fprintf(stderr, "all %.1f ms\n", ms(t0, Clock::now()));
+        return 0;
+    }
+    Board b = read_board(read(files[0]));
+    if (l.plating > 0) b.plating = l.plating;
+    if (l.legs > 0) b.legs = l.legs;
+    // The metal of a part on its pad has a field of its own, like any copper. So the current enters evenly over the pad, and not at its near edge as for direct current
+    const std::vector<Posed> questions = Poser(b, l).all();
+    Team team(threads);
+    Facts facts;
+    for (const std::string& r : b.remarks) facts.add("note").s("  ", "text", r).say();
+    // Copper only, no waves: in laminate a wave runs 1.5e11 mm in a second
+    Vec low{1e30, 1e30}, high{-1e30, -1e30};
+    for (const Posed& q : questions) for (const Driven& d : q.asked.nets) for (const Terminal& t : d.pins) for (int i : t.pads) { const Box p = box(b.pads[size_t(i)]); low = {std::min(low.x, p.low.x), std::min(low.y, p.low.y)}; high = {std::max(high.x, p.high.x), std::max(high.y, p.high.y)}; }
+    if (const double top = *std::max_element(l.hertz.begin(), l.hertz.end()), waves = length(high - low) * top / 1.5e11; waves > 0.1)
+        facts.add("note").n("  at ", "hertz", top, "%.4g").n(" Hz these pins lie ", "wavelengths", waves, "%.2g").text(" of a wavelength apart: more than a tenth, so part of the current goes through the laminate and the air, and that isn't in this answer").say();
+    size_t cells = 0;
+    if (!network_to.empty()) {
+        Network net(b, questions[0], team, certain, cell);
+        const double laminate = er > 0 ? er : b.laminate > 0 ? b.laminate : 4.3;
+        net.charge(b, laminate, team, std::max(certain, 0.02));
+        std::string name;
+        for (char c : network_to.substr(network_to.find_last_of('/') + 1)) { if (c == '.') break; name += isalnum((unsigned char)c) ? c : '_'; }
+        const std::string all = net.spice(name.empty() || !isalpha((unsigned char)name[0]) ? "board" + name : name);
+        std::ofstream f(network_to, std::ios::binary);
+        if (!f.write(all.data(), std::streamsize(all.size())).flush()) throw std::runtime_error("can't write " + network_to);
+        facts.add("network").s(" ", "file", network_to).n("  pins ", "pins", double(net.pins.size())).n("  of ", "pieces", net.pieces).text(" pieces of copper").n("  hertz ", "from hertz", net.hertz.front(), "%.4g").n(" to ", "to hertz", net.hertz.back(), "%.4g")
+            .n("  lines ", "lines", double(std::count(all.begin(), all.end(), '\n'))).n("  the network itself off by at most ", "network off by at most %", std::max(0.01, 100 * net.off), "%.2g").text("%").n("  volts off by at most ", "volts off by at most %", 100 * net.unsure, "%.2g").text("%").say();
+        cells += net.cells;
+    }
+    std::set<int> planes;  // nets with an area
+    for (const Copper& c : b.copper) if (large(c.shape)) planes.insert(c.net);
+    // The picture: of the copper of all questions, and in it each state at each frequency. No more points than make a page as large as one of dc
+    std::vector<int> drawn;  // the nets in it
+    for (const Posed& q : questions) for (const Driven& d : q.asked.nets) if (d.net >= 0 && std::find(drawn.begin(), drawn.end(), d.net) == drawn.end()) drawn.push_back(d.net);
+    std::optional<Drawing> picture;
+    if (!picture_to.empty()) picture.emplace(b, drawn, l.states.size() * l.hertz.size(), false, 3e6);
+    for (const Posed& q : questions) {
+        const Sure got = alternating(b, q.asked, team, certain, cell);
+        cells += got.solver->cells.size();
+        const size_t states = q.states.size();
+        if (picture) {
+            std::vector<int> shown;
+            for (const Driven& d : q.asked.nets) shown.push_back(int(std::find(drawn.begin(), drawn.end(), d.net) - drawn.begin()));
+            std::vector<size_t> first;
+            for (size_t s : q.states) first.push_back(s * l.hertz.size());
+            draw(*picture, b, *got.solver, q.asked.nets, shown, got.at, first);
+        }
+        for (size_t s = 0; s < states; s++) for (size_t f = 0; f < l.hertz.size(); f++) {
+            const Alternating::Answer& a = got.at[f];
+            const std::string& state = l.states[q.states[s]];
+            const C whole = a.ohm[s * states + s];
+            const double w = 2 * pi * l.hertz[f];
+            const auto line = [&](const char* kind, const char* gap, const std::string& from, const std::string& to) {
+                auto fact = facts.add(kind);
+                fact.s(gap, "from", from).s(" to ", "to", to).s("  state ", "state", state).n("  hertz ", "hertz", l.hertz[f], "%.4g");
+                return fact;
+            };
+            for (const Posed::Way& d : q.drives) {
+                const Part& p = l.parts[d.part];
+                const double amps = p.value[q.states[s]];
+                const C volts = a.volts[s][size_t(d.from)] - a.volts[s][size_t(d.to)];
+                if (amps == 0) { line("meter", " ", p.from, p.to).n("  volts ", "volts", std::abs(volts), "%.4g").n("  degrees ", "degrees", degrees(volts), "%.1f").say(); continue; }
+                const C z = -volts / amps;
+                const double size = std::abs(whole) / (amps * amps);  // with several drives the doubt is that of all of them together
+                const double off_ohms = got.off[f][s].ohms / (amps * amps), off_x = got.off[f][s].reactance / (amps * amps);
+                (void)size;
+                auto fact = line("seen", "  ", p.from, p.to);
+                fact.n("  ohms ", "ohms", z.real(), "%.5g").off("off ohms", off_ohms);
+                if (z.imag() >= 0) fact.n("  henries ", "henries", z.imag() / w, "%.5g").off("off henries", off_x / w);
+                else fact.n("  farads ", "farads", -1 / (w * z.imag()), "%.5g").off("off farads", off_x / (w * z.imag() * z.imag()));
+                fact.n("  size ", "size", std::abs(z), "%.4g").n("  degrees ", "degrees", degrees(z), "%.1f").say();
+            }
+            for (size_t k = 0; k < q.parts.size(); k++) if (q.parts[k].part != Posed::npos) {
+                const Part& p = l.parts[q.parts[k].part];
+                const C i = a.through[s][k], v = a.volts[s][size_t(q.parts[k].from)] - a.volts[s][size_t(q.parts[k].to)];
+                line("part", "  ", p.from, p.to).n("  amps ", "amps", std::abs(i), "%.4g").n("  degrees ", "degrees", degrees(i), "%.1f").n("  volts ", "volts", std::abs(v), "%.4g").say();
+            }
+            std::vector<int> wires; std::string names;
+            for (const Driven& d : q.asked.nets) if (d.net >= 0 && !d.pins.empty() && !planes.contains(d.net)) { wires.push_back(d.net); names += (names.empty() ? "" : " and ") + b.nets[size_t(d.net)]; }
+            if (!wires.empty()) for (size_t k = 0; k < q.asked.nets.size(); k++) if (const Driven& d = q.asked.nets[k]; d.net >= 0 && planes.contains(d.net)) {
+                const std::vector<double> at = aside(b, *got.solver, a, s, int(k), wires, {0.5, 0.9});
+                facts.add("back").s("  net ", "net", b.nets[size_t(d.net)]).s("  state ", "state", state).n("  hertz ", "hertz", l.hertz[f], "%.4g").n("  half within ", "half within mm", at[0], "%.3g").s(" mm of ", "of", names).n("  90% within ", "90% within mm", at[1], "%.3g").text(" mm").say();
+            }
+        }
+        if (change) for (size_t s = 0; s < states; s++) {
+            int driven = -1;
+            for (size_t d = 0; d < q.drives.size(); d++) if (l.parts[q.drives[d].part].value[q.states[s]] != 0) driven = driven == -1 ? int(d) : -2;
+            const std::string& state = l.states[q.states[s]];
+            if (driven < 0 || !l.rows.empty()) { facts.add("note").s("  ", "text", "state " + state + ": --change needs one line with amps that aren't 0, and no other currents").say(); continue; }
+            const Part& of = l.parts[q.drives[size_t(driven)].part];
+            struct One { std::vector<int> chain; std::string from, to; bool via; Vec at; double apart; size_t which; };
+            std::vector<One> ones;
+            for (size_t k = 0; k < q.parts.size(); k++) if (q.parts[k].part != Posed::npos) { const Part& p = l.parts[q.parts[k].part]; if (p.kind != Part::volts) ones.push_back({got.solver->link(k), p.from, p.to, false, {}, 0, k}); }
+            for (const Via& v : b.vias) if (const std::vector<int> chain = got.solver->tubes(v); !chain.empty()) ones.push_back({chain, b.nets[size_t(v.net)], "", true, v.at, std::max(0.6, 6 * v.r), 0});
+            const double square = of.value[q.states[s]] * of.value[q.states[s]];
+            const auto whole_of = [&](size_t f) { const std::vector<C>& v = got.at[f].volts[s]; const Posed::Way& d = q.drives[size_t(driven)]; return (v[size_t(d.to)] - v[size_t(d.from)]) * of.value[q.states[s]]; };
+            std::vector<std::pair<double, size_t>> least(ones.size());  // of each: about how much more there is without it, at the frequency where that is most
+            for (size_t f = 0; f < l.hertz.size(); f++) {
+                const Alternating::Answer& a = got.at[f];
+                const C whole = whole_of(f);
+                const auto twice = [&](const One& o) { return o.via ? got.solver->beside(a, o.chain, o.apart) : C(-0.5); };
+                const double now = std::abs(whole) / square;
+                const auto size = [&](C more) { return std::abs(whole + more) / square; };
+                // The volts and amps that each has now tell how much it matters. The first of those get a try of their own
+                std::vector<std::pair<double, size_t>> best[2];
+                for (size_t k = 0; k < ones.size(); k++) {
+                    const One& o = ones[k];
+                    const C first = got.solver->first_of(a, s, o.chain);
+                    best[o.via].push_back({-100 * std::abs(first * twice(o) / whole), k});
+                    if (o.via || first == C(0)) continue;
+                    if (const double gone = std::abs(first / whole) * (1 + now / std::abs(a.parts[o.which])); gone > least[k].first) least[k] = {gone, f};
+                }
+                struct Told { double twice, gone; size_t which; };
+                std::vector<Told> told;
+                for (int kind : {0, 1}) {
+                    std::sort(best[kind].begin(), best[kind].end());
+                    for (size_t i = 0; i < std::min<size_t>(best[kind].size(), kind ? 1 : 3) && best[kind][i].first < -0.5; i++) {
+                        const One& o = ones[best[kind][i].second];
+                        const auto h = got.solver->hand(a, s, o.chain);
+                        told.push_back({size(h.only_way ? h.first * twice(o) : h.more(twice(o))), h.only_way ? INFINITY : size(h.gone()), best[kind][i].second});
+                    }
+                }
+                std::sort(told.begin(), told.end(), [](const Told& x, const Told& y) { return x.twice < y.twice; });
+                for (const Told& t : told) {
+                    const One& o = ones[t.which];
+                    auto fact = facts.add("change");
+                    fact.s(" ", "from", of.from).s(" to ", "to", of.to).s("  state ", "state", state).n("  hertz ", "hertz", l.hertz[f], "%.4g");
+                    if (o.via) fact.s("  via of ", "via of", o.from).n(" at ", "x", o.at.x, "%.6g").n(" ", "y", o.at.y, "%.6g"); else fact.s("  part ", "part", o.from).s(" to ", "part to", o.to);
+                    fact.n("  size ", "size", now, "%.4g").n("  with two ", "with two", t.twice, "%.4g").text(t.twice < now ? " (" : " (+").n("", "percent with two", 100 * (t.twice / now - 1), "%.3g").text("%)");
+                    if (std::isfinite(t.gone)) fact.n("  without ", "without", t.gone, "%.4g").text(t.gone < now ? " (" : " (+").n("", "percent without", 100 * (t.gone / now - 1), "%.3g").text("%)").say();
+                    else fact.text("  without it there is no way back").only("without", "null").say();
+                }
+            }
+            std::vector<size_t> order;
+            for (size_t k = 0; k < ones.size(); k++) if (!ones[k].via && least[k].first < 0.1) order.push_back(k);
+            std::sort(order.begin(), order.end(), [&](size_t x, size_t y) { return least[x].first < least[y].first; });
+            for (size_t i = 0; i < std::min<size_t>(order.size(), 3); i++) {
+                const One& o = ones[order[i]];
+                const size_t f = least[order[i]].second;
+                const auto h = got.solver->hand(got.at[f], s, o.chain);
+                const C whole = whole_of(f);
+                const double now = std::abs(whole), then = h.only_way ? INFINITY : std::abs(whole + h.gone());
+                if (std::abs(then / now - 1) < 0.02) facts.add("spare").s("  ", "from", o.from).s(" to ", "to", o.to).s("  state ", "state", state).n("  hertz ", "hertz", l.hertz[f], "%.4g").n("  size ", "size", now / square, "%.4g").n("  without ", "without", then / square, "%.4g").text(then < now ? " (" : " (+").n("", "percent without", 100 * (then / now - 1), "%.3g").text("%), and less at the other frequencies").say();
+            }
+        }
+        // Two lines with amps, each alone in a state of its own: what comes across from the one to the other
+        std::vector<int> only(states, -1);
+        for (size_t s = 0; s < states; s++) for (size_t d = 0; d < q.drives.size(); d++) if (l.parts[q.drives[d].part].value[q.states[s]] != 0) only[s] = only[s] == -1 ? int(d) : -2;
+        for (size_t s = 0; s < states; s++) for (size_t t = s + 1; t < states; t++) if (only[s] >= 0 && only[t] >= 0 && only[s] != only[t]) for (size_t f = 0; f < l.hertz.size(); f++) {
+            const Part &one = l.parts[q.drives[size_t(only[s])].part], &two = l.parts[q.drives[size_t(only[t])].part];
+            const double w = 2 * pi * l.hertz[f], i = one.value[q.states[s]], j = two.value[q.states[t]];
+            const std::vector<C>& z = got.at[f].ohm;
+            const C own = z[s * states + s] / (i * i), other = z[t * states + t] / (j * j), across = z[s * states + t] / (i * j);
+            auto fact = facts.add("pair");
+            fact.s("  ", "from", one.from).s(" to ", "to", one.to).s(" with ", "with", two.from).s(" to ", "and", two.to).n("  hertz ", "hertz", l.hertz[f], "%.4g").n("  henries ", "henries", across.imag() / w, "%.4g");
+            if (own.imag() > 0 && other.imag() > 0) {
+                const Best best = best_link(own, other, across);
+                fact.n("  coupling ", "coupling", std::abs(across.imag()) / std::sqrt(own.imag() * other.imag()), "%.3g").n("  link ", "link %", 100 * best.arrives, "%.4g").text("%")
+                    .n("  load ", "load", best.load.real(), "%.4g").n("  farads ", "farads", 1 / (w * best.seen.imag()), "%.4g").n(" and ", "farads of the other", -1 / (w * best.load.imag()), "%.4g");
+            }
+            fact.say();
+        }
+    }
+    if (!answer_to.empty() || picture) {
+        const std::string text = as_json(files, &b, l, facts);
+        if (!answer_to.empty()) write(answer_to, text + "}\n");
+        if (picture) {
+            std::vector<std::string> names;
+            for (int n : drawn) names.push_back(b.nets[size_t(n)]);
+            std::string hertz;
+            for (double f : l.hertz) hertz += (hertz.empty() ? ",\"hertz\":[" : ",") + printed("%.4g", f);  // as the facts say them
+            write(picture_to, page_with(text + ",\"maps\":" + picture->json(names, hertz + "]") + "}"));
+        }
+    }
+    fprintf(stderr, "all %.1f ms | %zu cells\n", ms(t0, Clock::now()), cells);
+} catch (const std::exception& e) {
+    fprintf(stderr, "can't: %s\n", e.what());
+    return 1;
+}

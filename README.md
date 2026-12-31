@@ -5,12 +5,12 @@ voltage at every pin, the current in every track and via, **what to change first
 
 Built by [Octoco](https://octoco.ltd), who build software, hardware and IoT products.
 
-Made for AI agents and people who design boards: C++ without libraries, no network, and an answer in 0.2 to 2 seconds for most boards, up to 14 for the largest we know.
+Made for AI agents and people who design boards: C++ without libraries, no network, and an answer in 0.2 to 2 seconds for most boards, up to 14 for the largest we know. Alternating current takes 1 to 5 seconds for each frequency, and 46 on that largest board.
 
 | Solver | Answers | State |
 |---|---|---|
 | `dc`: direct current in copper | Voltage at every pin, current in every track, via and area, what gets lost, what to change first | works |
-| Alternating current in copper | Where the return current flows, loop inductance, coils and wireless charging, supply impedance | being made |
+| `ac`: alternating current in copper | What a loop takes to drive (ohms and henries over frequency), what each capacitor carries and which helps most, where the return current flows, capacitance between nets, printed coils and wireless charging, the copper as a network for SPICE | works; not reviewed yet |
 | Circuits | Start-up, ripple, stability | planned |
 | Fields | Impedance, differential pairs, crosstalk, antennas | planned |
 | Heat | How warm every part gets | planned |
@@ -53,16 +53,28 @@ change leaves 0.043945  off by at most 0.0002  47.1% less, volts 23.46605: twice
 ...
 ```
 
+The same board for alternating current: how large is the loop in which its regulator switches? That decides how hard the voltage rings.
+
+```sh
+tools/ftlc -O3 -o build/ac src/ac.cpp
+build/ac examples/fan-controller/fan-controller.kicad_pcb examples/fan-controller/loop.txt
+```
+
+```
+seen  U1.1 to U1.2  state switching  hertz 2.154e+07  ohms 0.09201  off by at most 0.0065  henries 7.1992e-09  off by at most 3.6e-10  size 0.9789  degrees 84.6
+part  C4.1 to C4.2  state switching  hertz 2.154e+07  amps 0.6577  degrees 179.1  volts 0.3969
+```
+
 **Your own board:** [docs/your-own-board.md](docs/your-own-board.md) says how to write the question and read the answer. [Other tools](docs/other-tools.md) for the same.
 
-`--picture page.html` writes a page with the volts and the current on every layer, for any browser. `--answer a.json` writes everything as
+`--picture page.html` writes a page with the current on every layer, for any browser. `--answer a.json` writes everything as
 JSON. What a question can say is at the top of [src/parts/question.hpp](src/parts/question.hpp), and every line of the answer at the top of
-[src/dc.cpp](src/dc.cpp).
+[src/dc.cpp](src/dc.cpp) and [src/ac.cpp](src/ac.cpp).
 
 ## Can I trust it?
 
 Every answer says how far off it can be. `exam/run` checks that against problems with a known answer: formulas, published power grids with up to
-950,000 unknowns, and nine open-hardware boards of up to 12 layers. It also breaks the solver on purpose, in more than sixty ways, to see
+950,000 unknowns, and nine open-hardware boards of up to 12 layers. It also breaks the solver on purpose, in more than a hundred ways, to see
 whether the exam notices.
 
 - [docs/results.md](docs/results.md): how accurate and how fast, with the numbers

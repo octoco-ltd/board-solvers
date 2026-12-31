@@ -56,6 +56,7 @@
 #include "dc/currents.hpp"
 #include "parts/facts.hpp"
 #include "parts/page.hpp"
+#include "parts/shapes.hpp"
 #include "dc/picture.hpp"
 #include "dc/why.hpp"
 #include <chrono>
@@ -109,7 +110,7 @@ int main(int argc, char** argv) try {
         return 2;
     }
     const auto t0 = Clock::now();
-    Board b = read_kicad(read(files[0]));
+    Board b = read_board(read(files[0]));
     Loads l = read_loads(files[1]);
     if (l.plating > 0) b.plating = l.plating;
     if (l.legs > 0) b.legs = l.legs;
@@ -295,10 +296,7 @@ int main(int argc, char** argv) try {
             for (const Net& n : nets) { drawn.push_back({n.net, n.pins, n.amps}); names.push_back(b.nets[n.net]); }
             std::vector<double> warm;
             for (double t : l.celsius) warm.push_back(warmth(t));
-            std::string page = kPage;
-            const std::string here = "\"put the answer here\"";
-            page.replace(page.find(here), here.size(), text + ",\"maps\":" + Picture(b, drawn, warm, cell, certain, threads).json(names) + "}");
-            write(picture_to, page);
+            write(picture_to, page_with(text + ",\"maps\":" + Picture(b, drawn, warm, cell, certain, threads).json(names) + "}"));
         }
     }
     fflush(stdout);  // else the next line can land in the middle of an answer

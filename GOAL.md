@@ -8,17 +8,22 @@ can ask what their own board will do, and see it.
 
 ## Where we are
 
-**Solver 1 of 5, direct current: it does everything on its list and is fast enough.** Left before it counts as finished: one of our
-public skills that uses it. How accurate and how fast it is: [docs/results.md](docs/results.md). What it can't do: [docs/limits.md](docs/limits.md).
+**Solver 1 of 5, direct current: finished.** How accurate and how fast it is: [docs/results.md](docs/results.md). What it can't do: [docs/limits.md](docs/limits.md).
 
 - [x] Reading boards, cells, equations, currents in every track and via, how sure each answer is, a memory of what didn't change
 - [x] From the supply through all copper and parts to the load and back; what to change first; warm copper; a picture; JSON
 - [x] Three reviews by somebody who tried to break it. Every fault they found is a case in the exam now
 - [x] A fourth and last review: made-up shapes, real boards, currents and circuits once more. By the rule below it passes
-- [ ] A public skill that uses it
+- [x] A public skill that uses it: [the copper of a board](https://github.com/octoco-ltd/hardware-agent-skills/blob/master/skills/pcb-routing/COPPER.md), tested with and without
 
-**Solver 2, alternating current: begun.** It gives the return current under a track and a wire over a sheet within 2%. Its code will be added to this repository once it can say how
-sure it is.
+**Solver 2, alternating current: fourteen of its fifteen use cases work,** each against a known answer, and it says how sure it is ([SOLVERS.md](SOLVERS.md#2-alternating-current-in-copper)). Nobody has tried to break it yet.
+
+- [x] Loops of tracks, vias, planes and parts: ohms and henries over frequency, volts between places, what one loop induces in another, copper that nobody drives
+- [x] Cells of the right size by itself, how far off each answer can be, a question file
+- [x] Coils from their measures, ferrite behind a coil, wireless charging; coils that somebody measured
+- [x] Which capacitor helps most, capacitance between nets, the board as a network of R, L and C, which turns and widths give the coil I want, a picture
+- [ ] Is the supply good enough when the load jumps; what "Made for agents first" asks for
+- [ ] Two reviews, and a skill that uses it
 
 ## The idea
 

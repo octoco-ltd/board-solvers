@@ -55,3 +55,65 @@ It stops with `can't:` and the reason when there is no sound answer. The usual o
 
 Warm copper, thicker plating and pads without parts are extra lines in the same file: the top of [question.hpp](../src/parts/question.hpp) has them all, the top of
 [dc.cpp](../src/dc.cpp) every option.
+
+## 5. Alternating current
+
+The same file with a line for the frequencies, and `build/ac` instead of `build/dc`. Say in which loop the current goes round: what drives it, and every part it passes.
+
+```
+pin     on
+hertz   1e5 to 1e8                                          # three for each decade, or a list: hertz 1e5 1e6
+U3.5    U3.8    amps    1                                   # the chip draws alternating current from its supply
+C7.1    C7.2    farads  1e-7   ohms 0.01   henries 5e-10    # a capacitor, with its own losses and its own coil
+L1.1    L1.2    henries 4.7e-6 ohms 0.03                    # a coil
+U5.1    U5.3    amps    0                                   # what does this pair of pins pick up?
+```
+
+| Line | Look at |
+|---|---|
+| `seen` | What the copper and the parts put in the way of that current: `ohms`, and `henries` (or `farads` while a capacitor wins). With 1 A the `size` is also the volts |
+| `part` | How much of the current each capacitor takes, and how far it runs ahead (`degrees`) |
+| `meter` | The volts between two places where nothing flows |
+| `back` | How close to the wire the current comes back in the planes. Far away: something is in its way, such as a slot |
+
+- **Farads as they are under voltage:** a small ceramic capacitor loses half of them or more. Its datasheet has the curve.
+- **A switching converter** is asked with the switch as the drive and the diode as a few milliohms, as in [the example](../examples/fan-controller/loop.txt).
+
+Three more questions to the same file:
+
+- `--change`: which capacitor or via helps most, and which can go. Near a resonance one capacitor less can be better, and it says that too.
+- `--network board.sub`: the copper between all pins of the question as a subcircuit of resistors, coils and capacitors, for ngspice, LTspice or any other program that reads SPICE. It holds from direct current up to the highest frequency in the question.
+- `build/ac board.kicad_pcb --farads /SCK GND`: the capacitance between nets. That one needs no question file.
+
+And `--picture page.html` shows in a browser where the current flows on every layer, in each state at each frequency, with the answer under it. It is as fine as the cells that gave the answer: away from the
+pins and narrow places a point can have the mean of a few millimetres.
+
+## 6. A coil without a board
+
+Instead of a KiCad file both solvers take a file with shapes by their measures: coils, areas, tracks, vias and pads ([shapes.hpp](../src/parts/shapes.hpp) has every line). Two charging coils, 5 mm apart:
+
+```
+stack   0.07 0.2 0.07  5  0.07 0.2 0.07                                   # copper, laminate, copper, air, copper ...
+coil    TX  round  turns 10  outer 43  wide 1.2  gap 0.2  layers 1 2
+coil    RX  round  turns 7   outer 40  wide 1.5  gap 0.2  layers 3 4  at 3 0
+```
+
+And the question: each coil alone in a state of its own, and ferrite behind both.
+
+```
+pin     tx      rx
+hertz   1.28e5
+TX.1    TX.2    amps    1       0
+RX.1    RX.2    amps    0       1
+ferrite below 0.2  thick 0.5  mu 200
+ferrite above 0.2  thick 1    mu 200
+```
+
+`seen` gives the ohms and henries of each, `pair` the coupling, the capacitors that make both resonate, and how much of the power can come across at best.
+
+And the other way round: put a question mark where you want to know something, and say how many henries you need. It lists the coils that fit into that space, the one with the least losses first.
+
+```sh
+# coil L1 round turns ? outer 40 wide ? gap 0.2 layers 1 2 inner 15
+build/ac coil.txt question.txt --want 1e-5
+```

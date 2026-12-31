@@ -21,6 +21,22 @@ further off than the answer said. What is left:
 - In a question with loads and supplies between the pins (a circuit), one of 1,414 figures was further off than it said: a voltage between two pins of one net, 0.38% off where it says 0.28%.
 - Memory: all nets of a board of 12 layers with 1,307 nets and two states take about 5 GB.
 
+## Alternating current in copper
+
+- **Only for boards much smaller than the wavelength.** Every current goes round in the copper, none through the air. It says so when the pins you ask about lie more than a tenth of a wavelength apart (at 100 MHz about 15 cm).
+- The ohms at high frequency are the least certain: they come from a layer of copper a few micrometres thin, and how the current crowds at an edge was learnt from straight strips. Allow 2 to 6% at 100 MHz. Rough copper adds 10 to 50% there, and
+  that isn't in it.
+- Between two edges with fewer than ten cells in the gap the ohms at high frequency are less sure. The answer says so, and asks for smaller cells where the current is large.
+- On a large board, such as a computer module with ten layers and 14,000 vias, it stops at about 100,000 cells and says what that leaves open: 8% in the ohms and 7% in the henries of a loop of 18 mm there. `--certain 0.5` allows more cells, and takes minutes.
+- `--network` solves both ends of the range and puts the frequencies between together from those: within 0.5% of the volts, but the ohms alone can be 5% off there.
+- `--network` shares the capacitance between two nets out over their pins, and its pins are those in the question. `--change` takes one line with amps; of a second via it only counts what the first one's own ohms and henries lose, so a real one brings more: 2.7% where it said 1.1%. Taking a via away is within 1%.
+- The current of a part enters evenly over its pad, and at the end of its leg. The metal of the part itself, and the loop from its pads up into it, are what you give with `henries`.
+- What flows from net to net through the laminate isn't in the ohms and henries. `--farads` gives the capacitance on its own, and `--network` puts both together for a circuit. All laminate counts as one, and solder mask is left out: a track on the outside
+  under mask has a little more than it says.
+- A diode or a transistor is what you say it is at that moment: so many ohms.
+- A sheet of ferrite goes on for ever to the sides and loses nothing. A real one has to reach well beyond the coil, and adds ohms of its own.
+- A coil's own capacitance isn't in it. Near its resonance the measured henries rise: 5% at a fifth of that frequency.
+
 ## What isn't read from a board
 
 Checked against KiCad's own polygons: on 11 boards and one with every oddity we know (`boards/odd`), the copper

@@ -54,6 +54,7 @@ struct Board {
     double solder = 0;                    // mm, under the metal of a part on its pad. 0: no metal, the current enters evenly over the pad
     double legs = 1.5e4 / 5.8e4;          // how well the leg and the solder in a part's hole conduct, copper being 1
     double plating = 0.018;              // mm of copper on the wall of a drilled hole. No board file says it
+    double laminate = 0;                 // how many times more charge what lies between the layers takes than air (er), as a mean. 0: the board doesn't say
     std::vector<std::string> nets;
     std::vector<Copper> copper;
     std::vector<Pad> pads;
@@ -229,7 +230,7 @@ inline Board read_kicad(std::string bytes) {
     if (count > 1 && !(b.gap[0] > 0)) refuse("the board is " + std::to_string(whole) + " mm thick");
     if (const int setup = f.find(0, "setup"), stack = setup < 0 ? -1 : f.find(setup, "stackup"); stack >= 0) {
         int at = -1;
-        double between = 0;
+        double between = 0, all_between = 0, weighed = 0;
         std::string missing;  // what has no thickness since the last copper
         for (int c = f[stack].child; c >= 0; c = f[c].next) {
             if (f[c].text != "layer") continue;
@@ -237,6 +238,7 @@ inline Board read_kicad(std::string bytes) {
             const auto known = layer.find(f.word(c));
             if (known == layer.end()) {
                 for (int k = f[c].child; k >= 0; k = f[k].next) if (f[k].text == "thickness") between += f.number(k);
+                if (at >= 0 && at < count - 1) if (const int e = f.find(c, "epsilon_r"); e >= 0 && t >= 0) { all_between += f.number(t); weighed += f.number(t) * f.number(e); }
                 if (t < 0) missing = std::string(f.word(c));
                 continue;
             }
@@ -253,6 +255,7 @@ inline Board read_kicad(std::string bytes) {
         }
         if (at != count - 1) refuse("the stackup doesn't list every copper layer");
         b.stackup = true;
+        if (all_between > 0 && weighed / all_between >= 1 && weighed / all_between < 100) b.laminate = weighed / all_between;
     } else b.remarks.push_back("the board has no stackup: copper taken as 35 µm on every layer");
 
     // the nets: by number in older files, by name since KiCad 10

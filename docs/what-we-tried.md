@@ -114,6 +114,48 @@ What worked, what didn't, and why. Look here before you try something again: mos
 - **A pad with round corners is drawn as lines**, and an arc as many short ones. The first version proposed to make the edge of a pad twice as wide, and half
   of an arc because a thin track ended on it. Both came out by making each change in the board's file, as whoever follows the advice would.
 
+## Alternating current
+
+- **Known voltages at the corners, unknown currents in the cells.** Every cell feels every other one, so the equations are solved by trying and improving. Each try is made to add up at every corner by the equations of direct current, with real
+  numbers, in which a cell counts for the size of its volts per ampere. That takes 10 to 50 rounds at any frequency and with cells of any size, and no complex equations.
+- **Each layer is two sheets, one for each face**, from 1.2 skin depths on. One sheet in the middle of the copper makes the inductance 1 to 16% too high at 100 MHz.
+- **What a flat sheet can't show at an edge is learnt.** Current also flows in the side wall and crowds together more than a cell can show. It is the same at every edge, so one number for each cell there, from a strip alone. Without it the ohms are up
+  to 25% off with 8 cells across a track. With it 4 cells do, and the answer hardly depends on the size of the cells any more.
+- **A slanted edge needs a number of its own.** Up to 10 MHz it hardly matters, but at 100 MHz slanted tracks came out 5 to 11% too high, with coarse cells 25%. Taking another size of cell for them helped wide tracks and harmed narrow
+  ones. Learnt for four slants, and at 45 degrees also by where the edge cuts the cell: within 2%, on strips it had not seen 0.8% on average.
+- **Cells smaller than a third of the copper's thickness** are outside of what was learnt. They gave answers three times too large, or none. No cell gets that small now, and none needs to.
+- **The metal on a pad must not be a perfect conductor.** At direct current it is at one voltage. Taken over to 100 MHz it had no field of its own: all current went in along the outermost 0.006 mm of the pad, and the cells got smaller for ever.
+- **A doubt that never gets less.** The current rises steeply towards an edge however small the cells are, so "how much it changes" can't be the doubt about the ohms: it asked for 300,000 cells for one track. What counts is whether the cell is smaller
+  than the distance to the next copper, because that is how the edge was learnt.
+- **An inductance that crept up.** On a real board it rose by 1% with each round of smaller cells. First we looked for copper that smears its field across a gap; two strips side by side showed that to be right within 0.5%, and we took the
+  rest for many small errors. It was one: round a via or a pad, where the current spreads out, 3,000 cells gave 5 to 11% too little and 50,000 still 2%, and the answer said less than that. Within a cell both the current and the volts that drive it
+  change, but the product of their means doesn't show what those changes have together. That belongs in the equations, not on top of the answer: with it added afterwards, a coil and its capacitor resonated in one place and were measured in another.
+- **The bend of a cell: repaired twice, the second time by taking something away.** The four corners of a cell can have volts that ask for a current that bends within it. That bend first felt only its own field, which is weak, so it grew far too large and
+  took energy away. We gave it the field of all others as well, and the henries were right. The ohms weren't: where large cells meet small ones the small errors of all those others still moved it, a hundred times more than the current really bends, and
+  two planes 1.5 mm apart came out 7% too high at 100 MHz. We had called those seams innocent, looking at henries only. Now the bend is simply stiff and feels nobody: 1.2% on coarse cells, fewer rules, and less to add up.
+- **Ohms and henries judged together hide the ohms.** At high frequency they are a few percent of the whole, so "within 1%" said nothing about them. Judged on their own, two planes were 7% too low from 2 to 5 MHz: the two faces of the copper counted
+  apart only from 1.2 skin depths on, and between planes the current moves to the inner faces much earlier. From half a skin depth on it does no harm.
+- **The best link between two coils: the usual formula leaves something out.** It takes the coupling and the Q of each coil. But each coil also makes losses in the copper of the other, and with both currents flowing those add up or cancel. For two
+  coils of 40 mm, 5 mm apart, 0.4 ohm beside their own 1.1 and 0.8. With that counted, the best is 84.8% instead of 83.3%, and it takes other capacitors: 92 nF where the coil's own henries ask for 66. A case that puts those capacitors and that load
+  on the same coils found it: the two never agreed better than 0.3%, however small the cells.
+- **A cell too large to know that it is too large.** Under a track the current of a plane comes back in a strip as wide as the track. Cells of 4 mm can't show that, and as they all carried about the same, nothing told the solver to doubt: 10.1 nH and
+  "within 2%", where 6.7 is right. A drill somewhere in the plane was enough to get there. Now each large cell looks at what the smaller ones on the other layers do above and below it, and that doubt follows the real error closely: 4.0 nH where it was
+  4.6, 2.2 where it was 2.3. It also made the answer five times faster, because the cells get small there and nowhere else.
+- **A better first guess: tried, and dropped.** One that knows the larger scales and the layers across needed 56 rounds where 35 do. Tries shared between several currents through the same copper save a third of the rounds, and cost as much in
+  keeping them at right angles.
+- **A test that passed by luck.** Two tracks at 45 degrees with 0.3 mm between them were within 1.8% in ohms at 100 MHz. Moved by a fraction of a cell, the same version was 4 to 7% too low. The exam tries four places now, and each has to pass. For
+  a while one of them stayed 6.5% off, and looking at the mean of the four hid that. Three things were behind it. The numbers for slanted edges had been learnt for edges cut exactly as asked, and the solver sees them a sixteenth of a cell higher:
+  now it learns from strips at many angles and places, and from pairs that face each other, all as it sees them. Each cell worked out for itself which way an edge runs, from a few scan lines: now it asks its neighbours. And a crumb of copper, 0.4% of its
+  cell, joined the cell beside it only if its own bit of edge was long enough, and else had a current of its own. That last one was the 6.5%.
+- **From five minutes to 46 seconds on the largest board, with the same answers.** Looking where the time went showed five things, none of them the method. Copper has two faces, and each was added up on its own: together they share the way to every
+  number, and the sum takes a sixth of the time. One large cell of a plane kept its box from being cut, so thousands of small cells on the other layers were added up one by one: now it is cut there, only inside of that sum. Every via felt every
+  other one through a table of 210 million numbers: from afar they go in groups now, as cells do. The tries were kept at right angles one after the other, each time through the whole memory: now all at once, piece by piece. And the last, most exact
+  solve began again instead of going on. A round went from 510 to 100 ms.
+- **Most frequencies needn't be solved.** The currents at one lie between those at its neighbours. Mixing the solved ones so that no volts are left round any loop made of them gives the ones between. What is left round other loops says how far off
+  that is, and is itself the best thing to add to the mixture. The first measure for it took each cell on its own and called 13% where the ohms were right to 0.03%; with the field that those leftovers make it is right within a factor of two.
+- **Wishes that nobody read.** Where the answer is unsure the solver asks for smaller cells, in squares of 0.25 mm. The mesh looked those up every 0.5 mm. So some were missed, the next round looked the same as the one before, and that counted as
+  certainty.
+
 ## Speed
 
 - **Large nets waited for one another.** Each net that was too large for one thread got all of them, one net after the other, and a third of the time only one thread had something to do. Now there is one crew: who is

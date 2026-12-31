@@ -35,6 +35,33 @@ That is fast enough to go on to the next solver (5 s for our boards and a minute
 - Between two rounds most of the copper is cut the same way again.
 - Cells whose corners hang between others still go through a long list when the equations are put together.
 
+## Alternating current in copper
+
+| Known answer | How far off | Allowed |
+|---|---|---|
+| A track over a plane, along the grid and slanted, 1 kHz to 100 MHz, against its cross-section in tiny filaments | within 1.4% | 2% |
+| Two tracks side by side, currents with and against each other, 100 kHz to 100 MHz, the same way | within 1.5% | 2% |
+| Current that spreads from one pad to another between two planes, 100 kHz to 100 MHz, by formula | within 0.9% | 1% |
+| A rectangle of track; two vias between planes, by formula | within 0.4%; within 1.5% | 2% |
+| What one ring induces in another, further away and shifted, by formula | within 1.3% | 2% |
+| A ring over a copper sheet that nobody drives, 10 kHz to 10 MHz, by formula | within 0.2% | 2% |
+| Volts between two places of one track, by formula | within 0.1% | 2% |
+| Capacitance: two plates, a track over a plane and between two, by formula | within 1% | 1 to 2% |
+| A board as a network of resistors, coils and capacitors: with three capacitors on it, against the board itself, 300 kHz to 30 MHz | within 0.2% | 1% |
+| Which capacitor or via helps most: what it promises, against solving again without that one or with two | within 0.1% of the ohms | 0.5% |
+| A wire over a large sheet: how close to it the current comes back, by formula | within 0.4% of the current | 2% |
+| Coils from their measures, round, square and rectangular, on 1 to 4 layers, against rings and bars that all feel each other | within 0.2% | 2% |
+| A ring with ferrite behind it: a block, thin sheets, one on each side, by formula | within 0.8% | 2% |
+| **Coils on boards that somebody built and measured:** [one of Texas Instruments](https://www.ti.com/lit/ug/snou136/snou136.pdf) with 35 turns on each of two layers; [two of 8 and 3 turns](https://doi.org/10.1186/s12938-016-0297-4) facing each other at 0.3 to 10 mm | henries within 0.9%, ohms 6% too low, what one induces in the other within 3.3% | 10% |
+| Wireless charging: the best link that it promises, against the same two coils with its capacitors and its load put in as parts | within 0.02%, and any other load gets less | 0.2% |
+| The leg of a part as the frequency rises: a round wire, exact | the same | |
+| The clock wire of our board Gander: how much of its current comes back within 2 mm, against an earlier solver of ours that works in another way | within 0.9% of the current | 2% |
+
+**Is what it says about itself true?** On made-up loops (bends, vias, slots in the plane, two planes, any angle), pairs of tracks, tracks over and between
+large areas, and current that spreads between planes, none of the 268 numbers in the exam is further off than it says, ohms and henries each on their own. It mostly says 2 to 7%, and is 0.1 to 1% off. A reviewer hasn't tried it yet.
+
+**How fast**, on 4 cores of a rented Linux machine: the switching loop of our fan controller 1.6 s for one frequency and 14 s for ten; a supply loop of 18 mm on the largest board we know (ten layers, 107,000 pieces of copper) 46 s. A coil by its measures takes about a second.
+
 ## Networks and equations
 
 | Known answer | How far off | Time |
@@ -44,5 +71,5 @@ That is fast enough to go on to the next solver (5 s for our boards and a minute
 
 ## Is the exam any good?
 
-`exam/run --broken` breaks the solver on purpose in more than sixty ways, such as "counts what flows inside a pad" or "forgets the copper to a second via". Each has to be noticed by the case that is meant
+`exam/run --broken` breaks the solver on purpose in more than a hundred ways, such as "counts what flows inside a pad" or "forgets the copper to a second via". Each has to be noticed by the case that is meant
 for it.

@@ -16,6 +16,7 @@
 #pragma once
 #include <array>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <numeric>
 #include "board.hpp"
@@ -214,12 +215,16 @@ public:
     std::vector<Rim> rims;
     std::vector<Joint> joints;
     int corners = 0;
+    // For who needs small cells also where the copper is whole: how large a cell may be at a place, in mm. Blocks then lie on one lattice that all nets share, and hold at
+    // most 2^most cells along a side.
+    struct Wish { std::function<double(int layer, Vec at)> cell; int most = 4; };
+    const Wish* wish = nullptr;
 
     Cells(const Board& b, int which, double cell, const std::vector<Terminal>& terminals, std::vector<unsigned char> levels = {}, Team* helpers = nullptr, Material m = {})
         : Cells(b, which, copper_of(b, which), cell, terminals, std::move(levels), helpers, m) {}
     // `lines`: keep the scan lines, for who wants to know which piece of a cell is where (`piece_at`)
-    Cells(const Board& b, int which, const NetCopper& given, double cell, const std::vector<Terminal>& terminals, std::vector<unsigned char> levels = {}, Team* helpers = nullptr, Material m = {}, bool lines = false)
-        : board(b), net(which), h(cell), level(std::move(levels)), material(m), team(helpers ? *helpers : single) {
+    Cells(const Board& b, int which, const NetCopper& given, double cell, const std::vector<Terminal>& terminals, std::vector<unsigned char> levels = {}, Team* helpers = nullptr, Material m = {}, bool lines = false, const Wish* w = nullptr)
+        : board(b), net(which), h(cell), level(std::move(levels)), material(m), wish(w), team(helpers ? *helpers : single) {
         const int layers = int(b.layers.size());
         std::vector<std::vector<const Shape*>> on(layers);
         Vec low{1e30, 1e30}, high{-1e30, -1e30};
@@ -1376,13 +1381,18 @@ private:
         if (among.size() < 49) return;  // the smallest block is 2 by 2, with room round it
         int x0 = 1 << 30, y0 = 1 << 30, x1 = 0, y1 = 0;
         for (int i : among) { const Piece& p = pieces[i]; x0 = std::min(x0, p.x); x1 = std::max(x1, p.x); y0 = std::min(y0, p.y); y1 = std::max(y1, p.y); }
-        const int nx = x1 - x0 + 1, ny = y1 - y0 + 1, w = nx + 2;
-        if (double(nx) * ny > 6.0 * double(among.size()) && std::max(nx, ny) > 32) {  // mostly empty, such as a track across the board: each half by itself
+        if (const int nx = x1 - x0 + 1, ny = y1 - y0 + 1; double(nx) * ny > 6.0 * double(among.size()) && std::max(nx, ny) > 32) {  // mostly empty, such as a track across the board: each half by itself
             std::vector<int> half[2];
             for (int i : among) half[nx > ny ? pieces[i].x - x0 > nx / 2 : pieces[i].y - y0 > ny / 2].push_back(i);
             for (const auto& one : half) blocks_among(one, gone, out);
             return;
         }
+        if (wish) {  // to the lattice of the largest block, counted from the board's own corner
+            const int l = pieces[among[0]].level, step = 1 << (wish->most + l);  // so also blocks of another level fit it
+            const auto down = [&](int v, double from) { const int64_t all = int64_t(std::llround(from / h)) * (int64_t(1) << l) + v; return int(v - ((all % step) + step) % step); };
+            x0 = down(x0, origin.x); y0 = down(y0, origin.y);
+        }
+        const int nx = x1 - x0 + 1, ny = y1 - y0 + 1, w = nx + 2;
         std::vector<int> at(size_t(nx) * ny, -1);
         for (int i : among) at[size_t(pieces[i].y - y0) * nx + pieces[i].x - x0] = i;
         std::vector<int> far(size_t(nx + 2) * (ny + 2), 0);  // steps to the nearest cell that isn't plain, diagonal ones too
@@ -1394,11 +1404,15 @@ private:
             int* f = &far[size_t(y) * w + x];
             if (*f) *f = std::min(*f, 1 + std::min({f[1], f[w - 1], f[w], f[w + 1]}));
         }
+        if (wish) {
+            const double side = h / (1 << pieces[among[0]].level);
+            for (int i : among) { const Piece& p = pieces[i]; int& f = far[size_t(p.y - y0 + 1) * w + p.x - x0 + 1]; f = std::min(f, std::max(1, int(kCalm * wish->cell(p.layer, origin + Vec{p.x + 0.5, p.y + 0.5} * side) / side))); }
+        }
         // the least distance in each block of 1, 2, 4 ... cells
         std::vector<std::vector<int>> least{std::vector<int>(size_t(nx) * ny)};
         for (int y = 0; y < ny; y++) for (int x = 0; x < nx; x++) least[0][size_t(y) * nx + x] = far[size_t(y + 1) * w + x + 1];
         int mx = nx, my = ny;
-        while (mx > 1 && my > 1 && least.size() < 12) {
+        while (mx > 1 && my > 1 && least.size() < (wish ? size_t(wish->most) + 1 : 12)) {
             const std::vector<int>& b = least.back();
             const int cx = mx / 2, cy = my / 2;
             std::vector<int> c(size_t(cx) * cy);
