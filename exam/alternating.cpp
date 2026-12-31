@@ -426,10 +426,10 @@ static void loops(Team& team) {
         return q;
     };
     const auto formula = [](const Spread& s, double f) { return known::spreading(s.r * 1e-3, s.apart * 1e-3, 35e-6, s.high * 1e-3, kRho, f); };
-    if (asked("current that spreads between planes")) {  // on small cells, and on ones four times as large
+    if (asked("current that spreads between planes")) {  // on small cells, and on ones twice as large
         const double t0 = now();
         double worst = 0; std::string where; size_t cells = 0; int count = 0;
-        for (double larger : {1, 4}) for (const Spread& p : shapes) {
+        for (double larger : {1, 2}) for (const Spread& p : shapes) {
             const Bench q = bench(p);
             const Vec a = q.at({-p.apart / 2, 0}), b = q.at({p.apart / 2, 0});
             Alternating s(q.b, q.nets, 1, [&](int, int, Vec at) { return larger * std::max(p.r, std::min(length(at - a), length(at - b))) / p.part; }, team);

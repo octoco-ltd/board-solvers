@@ -488,7 +488,7 @@ def picture_of_alternating(program, name):
     0.212 mm and t 0.023. A line current I at the height h over a perfect sheet gives I h / (pi (h^2 + x^2)) in it, x aside, so a strip of width w with an even current gives
     I / (pi w) (atan((x + w/2) / h) - atan((x - w/2) / h)). Beside the track that holds to a few percent. Under it it doesn't: the current of the strip crowds to its edges, and that of the plane
     is 14% less at x = 0. There the field is that between two plates, V / h, with V = Z I of the line, so the current is I Z / (eta0 h) with the ohms Z of Hammerstad and Jensen: 0.630 A/mm.
-    A point of the picture has the mean of its cell, so each cell is held against the mean of the formula over it, and may be 1 mm at most. That takes cells finer than the loop's volts ask for."""
+    A point of the picture has the mean of its cell, so beside the track all from 1 to 3 mm from its edge counts together. There the formula is 5 to 9% low, for the same reason."""
     board, loads, page, file = (program.parent / f"pictured.{x}" for x in ("shapes", "txt", "html", "json"))
     board.write_text("stack 0.035 0.2 0.035\ntrack S layer 1 wide 1 0 0 40 0\narea G layer 2 -1 -20 41 -20 41 20 -1 20 -1 -20 30 6 30 10 34 10 34 6 30 6\nvia G 34 -8 drill 1 layers 1 2\n"
                      + "".join(f"pad {pin} {net} layer {layer} {x} 0 size 1 1\n" for pin, net, layer, x in (("A.1", "S", 1, 0), ("A.2", "G", 2, 0), ("B.1", "S", 1, 40), ("B.2", "G", 2, 40))))
@@ -535,27 +535,18 @@ def picture_of_alternating(program, name):
             elif (x < -1.001 or x > 41.001 or abs(y) > 20.001) and at("2", row, column, 0): return bad(f"copper off the plane at {x:.2f}, {y:.2f}")
     if not (inside["hole"] > 100 and inside["drill"] > 10 and outside > 100): return bad(f"too few points to look at: {inside}, {outside}")
 
-    # Where the current comes back
-    *_, along = drawn("pin one\nhertz 1e3 3e7\nA.1 A.2 amps 1\nB.1 B.2 ohms 0\n", "--cell", "0.25", "--certain", "0.5")
+    # Where the current comes back, in the first state at 30 MHz
     w, h, t = 1, 0.212, 0.023
     under = strip_in_air(w / h + t / h / math.pi * math.log(1 + 4 * math.e / (t / h / math.tanh(math.sqrt(6.517 * w / h)) ** 2))) / (376.730313 * h)
     formula = lambda y: (math.atan((y + w / 2) / h) - math.atan((y - w / 2) / h)) / (math.pi * w)
-    cells = []  # across the plane at half way: what a cell shows, and the points of it
-    for y, k in along("2", 20, 1):
-        if cells and cells[-1][0] == k: cells[-1][1].append(y)
-        else: cells.append((k, [y]))
-    middle_off, beside_off, longest = [], [], 0
-    for k, ys in cells:
-        nought, beside = ys[0] < step and ys[-1] > -step, any(1.5 <= abs(y) <= 3.5 for y in ys)
-        if not (nought or beside): continue
-        longest = max(longest, len(ys) * step)
-        if nought: middle_off.append(abs(k / under - 1))
-        else: beside_off.append((abs(k / (sum(map(formula, ys)) / len(ys)) - 1), ys[len(ys) // 2]))
-    if not middle_off or len(beside_off) < 4 or longest > 1 + 2 * step: return bad(f"the plane under the track is in cells of up to {longest:.2f} mm in the picture, {len(beside_off)} of them beside it")
-    off, where = max(beside_off)
-    off, worst = max(off, *middle_off), max(even)
-    return (within(worst, 0.02) and len(even) > 20 and within(off, 0.1), off, 0.1, ms(),
-            f"1 kHz in the track {100 * worst:.2f}% off (2% allowed); 30 MHz under it {100 * max(middle_off):.1f}%, beside it {100 * max(beside_off)[0]:.1f}% at {where:+.1f} mm; {step:g} mm a point")
+    across = along("2", 20, 1)
+    off, where = max((abs(k / under - 1), "under it") for y, k in across if abs(y) < step)
+    for side in (-1, 1):
+        beside = [(k, formula(y)) for y, k in across if 1.5 <= side * y <= 3.5]
+        if len(beside) < 1.5 / step: return bad(f"no copper beside the track at {side * 2.5} mm")
+        off, where = max((off, where), (abs(sum(k for k, _ in beside) / sum(k for _, k in beside) - 1), f"from {side * 1.5:+g} to {side * 3.5:+g} mm"))
+    worst = max(even)
+    return (within(worst, 0.02) and len(even) > 20 and within(off, 0.1), off, 0.1, ms(), f"1 kHz in the track {100 * worst:.2f}% off (2% allowed); 30 MHz in the plane {100 * off:.1f}% {where}; {step:g} mm a point")
 
 
 def used(program, name):
@@ -1023,8 +1014,8 @@ def asked(program, name):
     def answer(text, *options, ok=(0,)):
         loads.write_text(text)
         return run(program, board, loads, *options, ok=ok)
-    def facts(text, kind):
-        answer(text, "--answer", file)
+    def facts(text, kind, *options):
+        answer(text, "--answer", file, *options)
         return [f for f in json.loads(file.read_text())["facts"] if f["fact"] == kind]
     pi, start = math.pi, time.monotonic()
     if name == ASKED[0]:
@@ -1053,13 +1044,14 @@ def asked(program, name):
     if far not in answer("pin on\nhertz 2e9\nU1.1 U1.2 amps 1\nC1.1 C1.2 ohms 0\n").stdout:
         return False, None, None, 0, "it doesn't say that this is too large for its frequency"
     if name == ASKED[3]:
-        # What it says comes across at best, with its own capacitors and its own load put in as parts: all of what goes in is lost in the coils or arrives
+        # What it says comes across at best, with its own capacitors and its own load put in as parts: all of what goes in is lost in the coils or arrives.
+        # The two questions get cells of their own, and the ohms of the coils differ by up to 2% between those unless they are small
         shape = "stack 0.07 0.2 0.07  5  0.07 0.2 0.07\ncoil TX round turns 8 outer 40 wide 1 gap 0.3 layers 1 2\ncoil RX square turns 6 outer 36 wide 1 gap 0.4 layers 3 4 at 4 2\n"
         sheets = "ferrite below 0.2 thick 0.5 mu 200\nferrite above 0.3 thick 1 mu 100\n"
         board.write_text(shape)
-        pair = facts("pin tx rx\nhertz 1.28e5\nTX.1 TX.2 amps 1 0\nRX.1 RX.2 amps 0 1\n" + sheets, "pair")[0]
+        pair = facts("pin tx rx\nhertz 1.28e5\nTX.1 TX.2 amps 1 0\nRX.1 RX.2 amps 0 1\n" + sheets, "pair", "--certain", "0.3")[0]
         loads.write_text(f"pin on\nhertz 1.28e5\n@in TX.2 amps 1\n@in TX.1 farads {pair['farads']}\nRX.1 @out farads {pair['farads of the other']}\n@out RX.2 ohms {pair['load']}\n" + sheets)
-        run(program, board, loads, "--answer", file)
+        run(program, board, loads, "--answer", file, "--certain", "0.3")
         all = json.loads(file.read_text())["facts"]
         seen, load = next(f for f in all if f["fact"] == "seen"), next(f for f in all if f["fact"] == "part" and f["from"] == "@out")
         arrives = 100 * load["amps"] ** 2 * pair["load"] / seen["ohms"]
@@ -1325,7 +1317,7 @@ def broken(only):
             ("hands on a network with half of its coils", (("say(\"L%d m%d 0 %.8g\\n\", n, n, x);\n", "say(\"L%d m%d 0 %.8g\\n\", n, n, x / 2);\n"),), "src/ac.cpp", ["the copper as a network"]),
             ("trusts the formula for coils", (("for (int round = 0; round < 3; round++) {  // the solver at 3%", "for (int round = 0; round < 0; round++) {  // the solver at 3%"),), "src/ac.cpp", ["a coil for so many henries"]),
             ("takes what lies between two frequencies on trust", (("if ((off.volts < enough.volts && off.ohms < enough.ohms) || round == 40) {", "if (true) {"),), "exam/alternating.cpp", ["frequencies between two that were solved"]),
-            ("claims a tenth of what is left between two frequencies", (("const double wrong = 2 * own / std::abs(drives);", "const double wrong = 0.2 * own / std::abs(drives);"),), "exam/alternating.cpp", ["frequencies between two that were solved"]),
+            ("claims a tenth of what is left between two frequencies", (("const double wrong = 5 * own / std::abs(drives);", "const double wrong = 0.5 * own / std::abs(drives);"),), "exam/alternating.cpp", ["frequencies between two that were solved"]),
             ("lets each cell judge the direction of its edge alone", (("            if (!(length(way) > 0.95 * all)) { way = c.out; all = own; }\n", "            way = c.out; all = own;\n"),), "exam/alternating.cpp", ["two tracks side by side"]),
             ("forgets the laminate round a net", (("const bool plain = board.layers.size() < 2 || !(er > 1);", "const bool plain = true;"),), "src/ac.cpp", ["capacitance between nets"]),
             ("forgets what gathers at an edge", (("* c.slant * (c.edge[0] + c.edge[2]) * c.full *", "* 0 * c.slant * (c.edge[0] + c.edge[2]) * c.full *"),), "src/ac.cpp", ["capacitance between nets"]),

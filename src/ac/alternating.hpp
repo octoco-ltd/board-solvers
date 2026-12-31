@@ -172,7 +172,7 @@ public:
         }
     };
     // ohm at another frequency. `enough`: how far off all of it may be, and `ohms`, how far those alone. `off`: how far they can be: the volts that are left round other loops, times the current that
-    // those would drive, and as much again. As long as that is too much, what is left becomes one more loop for each state. That costs one sum over all cells, a new answer dozens of them.
+    // those would drive, five times over: that takes each to feel the others as much as all do on average, and where they do less, more current flows. As long as that is too much, what is left becomes one more loop for each state. That costs one sum over all cells, a new answer dozens of them.
     struct Between { double volts, ohms; };
     std::vector<C> between(Family& all, double hertz, Between enough, Between& off) {
         begin(hertz, all.parts);
@@ -219,7 +219,7 @@ public:
                 const Values f = field_of(o.amps, &o.felt);
                 C drives = 0;
                 for (size_t k = 0; k < count.size(); k++) drives += std::conj(o.amps[k]) * f[k] * area[k];
-                const double wrong = 2 * own / std::abs(drives);
+                const double wrong = 5 * own / std::abs(drives);
                 const C z = ohm[t * states + t];
                 off = {std::max(off.volts, wrong / std::abs(z)), std::max(off.ohms, wrong / std::abs(z.real()))};
                 rest.push_back(std::move(o));
