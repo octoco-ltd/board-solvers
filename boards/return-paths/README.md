@@ -63,7 +63,7 @@ of it have no copper. Copper conducts 5.8e7 S/m, as at 20 °C, and is 35 µm thi
 ## The answers
 
 `<board>.json` holds one value for each frequency of `hertz`: 41 from 1 kHz to 10 MHz, ten to a decade, each rounded to
-two digits. All are for 1 A along the track.
+two digits. The values have four significant digits, and all are for 1 A along the track.
 
 | Key | What it is |
 |---|---|
@@ -76,7 +76,7 @@ two digits. All are for 1 A along the track.
 | `stored` | 2: every second frequency has a field in the flow file, from the first on |
 
 Only `near` and the flow file are the part in step with the track's current: what flows at the moment the track's current
-is at its peak. `henry`, `area` and `error` count both parts.
+is at its peak. `henry`, `area`, `error`, `changes` and `between` count both parts.
 
 ## The flow file
 
@@ -114,14 +114,14 @@ frequencies.
    them, 1.13 mΩ for each square of copper 15.2 µm thick. A via joins the cells within 0.3 mm of it on each layer it meets,
    through the resistance of its wall: 1.06 mΩ from one ground to the other.
 2. The current between two neighbouring cells flows in a square patch as large as a cell. How strongly two pieces of
-   copper are coupled is their partial inductance: Hoer and Love's exact formula, between every pair of patches and
-   between every patch and every piece of track. The sum over all pairs is a convolution, done by the fast Fourier
-   transform for each pair of layers. A via stands upright, across all flat copper, so it is coupled only with the other
-   vias and the track's own.
+   copper are coupled is their partial inductance: Hoer and Love's exact formula between every patch and every piece of
+   track, and between patches up to 12 cells apart; further apart, the first two terms of its expansion, within 2.2e-6
+   of it at 12 cells. The sum over all pairs is a convolution, done by the fast Fourier transform for each pair of layers.
+   A via stands upright, across all flat copper, so it is coupled only with the other vias and the track's own.
 3. At each frequency it found the currents with which every cell passes on what it receives and the voltages round every
    loop add up to nothing: GMRES, restarted every 40 rounds and helped by a simpler board on which every patch feels only
-   its own field, solved directly. It stopped when what was left over was 1e-8 of the right-hand side, both as the root
-   of the sum of their squares.
+   its own field, taken 1.6 times, solved directly. It stopped when what was left over was 1e-8 of the right-hand side,
+   both as the root of the sum of their squares.
 
 ## How sure
 

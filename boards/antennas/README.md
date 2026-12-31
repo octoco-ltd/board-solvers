@@ -17,8 +17,8 @@ in time, brick by brick (K. S. Yee's method). A solver of radio fields has to ma
 | `chip` | Johanson's chip antenna 2450AT18A0100001E on its maker's evaluation board of 46 x 20 mm, without the board's matching parts |
 | `gander-2440`, `gander-868` | Our board Gander, the one in [`../gander/`](../gander/), with both its chip antennas: the 2.4 GHz one sends, or the 868 MHz one |
 
-The laminate under TI's antenna is 1.112 mm thick, that of the chip's evaluation board and of Gander 1.6 mm, all with a
-permittivity of 4.5 and a loss factor of 0.02.
+The laminate under TI's antenna is 1.112 mm thick here, though TI measured it on 1 mm ([How sure](#how-sure)); that of
+the chip's evaluation board and of Gander is 1.6 mm, all with a permittivity of 4.5 and a loss factor of 0.02.
 
 | File | Holds |
 |---|---|
@@ -65,10 +65,11 @@ A case has exactly one `feed`, `probe` or `chip`.
 
 | Key | What it is |
 |---|---|
+| `case` | The case's name |
 | `ghz`, `re`, `im` | The impedance the radio sees at its port, ohm, at each frequency |
 | `at` | GHz: the frequency of the pictures and of the power below. The laminate's and the copper's losses are set for it |
 | `in` | At `at`, of 1 W that a radio of 50 ohm could give without matching parts: what goes into the antenna |
-| `out` | What of that leaves as radio waves, through a box round everything |
+| `out` | What of that leaves as radio waves, through the box round everything ([step 2](#how-the-solver-worked)) |
 | `board_heat`, `copper_heat`, `coil_heat` | What of it heats the laminate, the copper, and the coils inside the chips |
 | `far` | What leaves, summed over the far field in every direction: a check of `out` |
 | `gain` | dBi, the strongest direction, for 1 W into the antenna |
@@ -76,9 +77,9 @@ A case has exactly one `feed`, `probe` or `chip`.
 | `sphere` | 30 and 60: the size of the gain grid in the field file |
 | `planes` | The pictures in the field file. `normal` 0, 1 or 2: a plane across x, y or z, at `at` mm. Its two axes, u and v, are y and z across x, x and z across y, x and y across z. A picture is `wide` x `high` places `step` mm apart: the place in column i and row j lies at u = `u0` + (i + 0.5) `step`, v = `v1` - (j + 0.5) `step`. `electric`: below |
 | `copper` | The grid of the current in the copper, in the same way: x = `x0` + (i + 0.5) `step`, y = `y1` - (j + 0.5) `step` |
-| `lines` | Only where there are wires: each wire's ends, mm, and its current, A, brick by brick from `from`: the real and the imaginary part in turn, for 1 W available. The bricks along a wire are `brick` long at its ends and at the radio, and longer between; where their borders lie isn't stored |
+| `lines` | Only where there are wires: for each wire, its ends `from` and `to`, mm, and in `amps` its current, A, brick by brick from `from`: the real and the imaginary part in turn, for 1 W available ([phase](#the-phase)). The bricks along a wire are `brick` long at its ends and at the radio, and longer between; where their borders lie isn't stored |
 | `thick` | mm of laminate; 0 without a board |
-| `art` | What a page draws: a letter for its kind, x, y, its length along x and along y, z and its height. `b` laminate, `c` copper on the upper face or on both, `u` copper on the lower face, `m` a metal sheet, `k` a block, a chip's too |
+| `art` | What a page draws: a letter for its kind, x, y, its length along x and along y, z and its height. `b` laminate, `c` copper on the upper face or on both, `u` copper on the lower face, `m` a metal sheet, `k` a block, a chip's too. Only `m` has a z, and only `k` a z and a height: the rest have 0 there |
 | `seam`, `left` | How the run went: see [How sure](#how-sure) |
 | `bricks`, `steps`, `seconds` | How large the run was: bricks, time steps, and seconds on the machine that ran it |
 | `other_re`, `other_im`, `their_re`, `their_im` | Only on Gander: see [Gander](#gander) |
@@ -109,6 +110,16 @@ field held near the antenna. Here it is the electric one only with the metal pla
 current in the copper is the step of the magnetic field from just above the board to just below it, so it is that of
 both faces together. The current in a metal plate is not stored.
 
+## The phase
+
+The complex values, in the pictures, in the copper and in `lines`, are amplitudes (peak values, not RMS): those of a
+radio of 20 V behind 50 ohm, which can give 1 W. Their phase is the pulse's, not the radio's. Each is the answer to the
+pulse, divided by the pulse's size at `at` but not by its phase φ: to refer it to the radio's voltage, multiply it by
+cos φ - j sin φ. φ is -162.98° on the 38 cases with the band 2 3 2.44, 106.59° on `gander-2440` and -172.33° on
+`gander-868`. It is -360° x `at` x t0 - 90°, where t0 = 11.34 / (π (F1 - F0)) is when the pulse is strongest and F0 to
+F1 its band: 1.125 to 3.875 GHz in the 38 cases, 0.45 to 3 GHz on Gander. On `wire` and the eight `upright` cases, the
+current where the wire meets the radio, so turned, is 20 V / (Z + 50 ohm) within 1.1° and 2.5%.
+
 ## Gander
 
 Gander is 120 x 68 x 1.6 mm. Places here are those of its Gerber files, from which its copper was read: KiCad's x, and
@@ -126,23 +137,29 @@ waves. `their_re` and `their_im` are the other chip's own echo when it sends, as
 the one sent, against 50 ohm. Far from `at` all of these are less sure, as the losses are those at `at`. The pictures are
 of a plane 1 mm above the board, 400 mm wide, and the copper is a grid of 120 x 68 places of 1 mm.
 
+In the earlier solver's runs, what one chip sends to the other came out the same both ways at the case's `at`: -38.14 dB
+both ways at 2.44 GHz, and -41.92 and -41.90 dB, 0.2% apart, at 0.867 GHz, the frequency nearest 0.868. Each file holds
+one way only, so the files can't show this.
+
 ## How the solver worked
 
 1. It cut the space into bricks: as large as `brick` where the case pins them, at the radio, at the edges of copper and
-   at the ends of a wire; 0.35 mm larger for every millimetre away from there; and at most an eighteenth of the wave at
-   the top of the band, 5.6 mm here. Round everything there is `room` of air, and round that 10 bricks that swallow the
-   waves that leave (CPML). On Gander the bricks are 0.4 mm at the board's faces, at most 1.5 mm across it, and grow to
-   7 mm in 60 mm of air; in the chips they are 0.4 or 0.5 mm. Each brick has the electric field on its edges and the
-   magnetic field on its faces.
+   at the ends of a wire, but twice that where copper ends at the board's own edge; 0.35 mm larger for every millimetre
+   away from there; and at most an eighteenth of the wave at the top of the band, 5.6 mm here. Round everything there is
+   `room` of air, and round that 10 bricks that swallow the waves that leave (CPML). On Gander the bricks are 0.4 mm at
+   the board's faces, at most 1.5 mm across it, and grow to 7 mm in 60 mm of air; in the chips they are 0.4 or 0.5 mm.
+   Each brick has the electric field on its edges and the magnetic field on its faces.
 2. It sent one short pulse into the antenna, through 50 ohm, and followed the field step by step until the ports were
-   quiet, down to 1e-4 of their loudest, or for at most 60 ns (on Gander 2e-5 and 150 ns). A Fourier sum over all steps
-   gives every frequency: the voltage and the current at the ports, the field across the pictures and at the board, and
-   the field on a box round everything, from which it works out the waves far away.
-3. Copper is thinner than any brick: it is a sheet with the resistance of its skin, of copper of 5.8e7 S/m. A sheet of
-   brick edges acts as if it reached about a third of a brick further, so a free edge of copper lies that much inside
-   where the case puts it, and copper about one brick wide is one line, which acts as a strip 0.92 of a brick wide. A
-   coil or a resistance is one brick. A wire is one line of brick edges, which acts as a round wire with a radius of
-   0.23 of a brick (Noda and Yokoyama): 0.138 mm in these cases.
+   quiet, down to 1e-4 of their loudest, or for at most 60 ns (on Gander 2e-5 and 150 ns). A Fourier sum over every step
+   gives the voltage and the current at the ports at every frequency. One over every few steps, nine to a period at 1.3
+   times the pulse's top frequency, gives the rest at `at`: the field across the pictures, at the board, along the wires
+   and on the box, the surface three bricks inside those that swallow the waves, from which it works out the waves far
+   away.
+3. Copper is thinner than any brick: it is a sheet whose resistance is half that of the skin of one face, as both its
+   faces carry current, of copper of 5.8e7 S/m. A sheet of brick edges acts as if it reached about a third of a brick
+   further, so a free edge of copper lies 0.35 of its brick inside where the case puts it, and copper about one brick wide
+   is one line, which acts as a strip 0.92 of a brick wide. A coil or a resistance is one brick. A wire is one line of
+   brick edges, which acts as a round wire with a radius of 0.23 of a brick (Noda and Yokoyama): 0.138 mm in these cases.
 4. What is inside the chip antennas isn't published. Here each is a block of ceramic of its size (permittivity 7.5, no
    loss) with a strip in it that has a coil and a resistance in its middle: 4.05 nH and 6 ohm in 2450AT18A0100001E,
    31.7 nH and 13 ohm in 0868AT43A0020001E.
@@ -176,7 +193,10 @@ files, without its parts, tracks and holes:
 | Better than -10 dB | 2.25 to 2.64 GHz | 2.25 to 2.63 GHz | about 2.26 to 2.62 GHz |
 | Gain, strongest direction | 2.9 dBi | 2.9 dBi | 3.3 dBi |
 
-The depth of the best match is the least sure number here: near a perfect match a small change moves it a lot.
+The depth of the best match is the least sure number here: near a perfect match a small change moves it a lot. TI's
+note says it measured the antenna on 1 mm of FR-4; these cases have 1.112 mm, the earlier solver's choice, whose
+source it didn't record. On 1 mm the same solver finds the best match at 2.42 GHz, where TI measured it (-40.3 and
+-33.8 dB with bricks of 0.6 and 0.4 mm), better than -10 dB from 2.27 to 2.68 and 2.67 GHz, and the same 2.9 dBi.
 
 **The chips are fitted, not predicted.** For each chip the solver put its block on Johanson's evaluation board with the
 matching parts of the datasheet (coils with a quality factor of 40, capacitors of 200), and tried coils and resistances
@@ -202,15 +222,15 @@ is an estimate.
 - What goes in is what leaves and what heats, to 0.0025 of the 1 W available (the most on `wire`).
 - `far` is `out` within 1%: from 0.990 of it on `upright-3` to 1.002.
 - The gain of the field file, summed over all directions, gives `far` over `in` within 0.9%.
-- At `at`, `in` is one less the square of the echo, worked out from `re` and `im` against 50 ohm, within 0.0002. On
-  `gander-868`, whose 0.868 GHz lies between two of its frequencies, the nearest gives 0.0065 less.
-- Inside the box round everything a picture is the solver's own field, and outside it is worked out from the field on
-  the box. In the 3 mm just inside the box the two agree within 1% (`seam`, the root of the mean square of their
-  difference over that of the field), but within 1.7 to 2.1% with the plate 2 to 7 mm behind the board.
+- At `at`, `in` is one less the square of the echo, worked out from `re` and `im` against 50 ohm, within 0.00025 (on
+  `plate-1`): about what the rounding of `re` and `im` to 0.01 ohm and of `in` to four places allows. On `gander-868`,
+  whose 0.868 GHz lies between two of its frequencies, the nearest gives 0.0065 less.
+- A picture is the solver's own field up to the bricks that swallow the waves, and beyond them the field worked out from
+  the box ([step 2](#how-the-solver-worked)). In the 3 mm before those bricks the two agree within 1% (`seam`, the root
+  of the mean square of their difference over that of the field), but within 1.7 to 2.1% with the plate 2 to 7 mm
+  behind the board.
 - Every run stopped quiet: `left`, the loudest the ports still were in its last stretch against their loudest, is at
   most 1e-4.
-- On Gander, what one chip sends to the other came out the same in both directions within 0.2% at the case's `at`, when
-  both runs of a case are compared. Each file holds one direction, with the losses of its own `at`.
 
 ## What it leaves out
 
