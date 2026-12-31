@@ -16,6 +16,18 @@ further off than the answer said. What is left:
 - Copper under 0.01 mm wide isn't looked for, nor a neck that two shapes form together. Where a drill just touches the edge of the copper, a micrometre decides the answer.
 - With `--certain 2` (rougher than usual: 2% allowed): of 128 pads that copper nearly joins, one share is further off than it says (0.10 A of 20, says 0.07). At 1 and finer none is.
 
+## Alternating current in copper
+
+- **Only for boards much smaller than the wavelength.** Every current goes round in the copper, none through the air. It says so when the pins you ask about lie more than a tenth of a wavelength apart (at 100 MHz about 15 cm).
+- The ohms at high frequency are the least certain: they come from a layer of copper a few micrometres thin, and how the current crowds at an edge was learnt from straight strips. Allow 2 to 6% at 100 MHz. Rough copper adds 10 to 50% there, and
+  that isn't in it.
+- Edges at exactly 45 degrees are cut the same way all along: up to 3% in ohms, on a strip alone up to 9% at 100 MHz.
+- The current of a part enters evenly over its pad, and at the end of its leg. The metal of the part itself, and the loop from its pads up into it, are what you give with `henries`.
+- What flows from net to net through the laminate (capacitance) isn't in it yet, and it doesn't warn about that.
+- A diode or a transistor is what you say it is at that moment: so many ohms.
+- A sheet of ferrite goes on for ever to the sides and loses nothing. A real one has to reach well beyond the coil, and adds ohms of its own.
+- A coil's own capacitance isn't in it. Near its resonance the measured henries rise: 5% at a fifth of that frequency.
+
 ## What isn't read from a board
 
 Checked against KiCad's own polygons: on 11 boards and one with every oddity we know (`boards/odd`), the copper

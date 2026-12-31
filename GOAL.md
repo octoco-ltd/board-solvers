@@ -17,8 +17,13 @@ public skills that uses it. How accurate and how fast it is: [docs/results.md](d
 - [ ] A fourth and last review: made-up shapes, real boards, currents and circuits once more, after repairing the first faults it found
 - [ ] A public skill that uses it
 
-**Solver 2, alternating current: begun.** It gives the return current under a track and a wire over a sheet within 2%. Its code will be added to this repository once it can say how
-sure it is.
+**Solver 2, alternating current: ten of its fourteen use cases work,** each against a known answer, and it says how sure it is ([SOLVERS.md](SOLVERS.md#2-alternating-current-in-copper)).
+
+- [x] Loops of tracks, vias, planes and parts: ohms and henries over frequency, volts between places, what one loop induces in another, copper that nobody drives
+- [x] Cells of the right size by itself, how far off each answer can be, a question file
+- [x] Coils from their measures, ferrite behind a coil, wireless charging; coils that somebody measured
+- [ ] Which capacitor helps most, capacitance between nets, the board as a network of R, L and C, which turns and widths give the coil I want, a picture
+- [ ] Two reviews, and a skill that uses it
 
 ## The idea
 

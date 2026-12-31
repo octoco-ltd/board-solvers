@@ -53,22 +53,22 @@ A new use case is a new line: send one with the form *Something it can't do yet*
 
 For boards much smaller than the wavelength: up to about 100 MHz for most. Above that it says so and points to 4.
 
-| Use case | How we know it is right |
-|---|---|
-| Where the return current flows under a track, and its detour round a gap in the plane | A wire over a sheet, by formula; the answers an earlier solver of ours gave for our board Gander ([boards/](boards/README.md)) |
-| Inductance of a loop: a converter's switching loop, a gate drive, a capacitor and its chip | A track over a plane, a rectangle of wire, a pair of vias, by formula |
-| Resistance that rises with frequency | A round wire (exact), a strip, two strips side by side (published) |
-| What a chip's supply pin sees over frequency, with its capacitors, their own losses and what they lose under voltage | Known networks; the spreading of current between two planes, by formula |
-| Which capacitor or via helps most, and which can go | Leave it out, solve again |
-| What one loop induces in another: a converter in a sensor or a microphone line | Two loops, by formula |
-| Voltage between two places of the ground | The same loop, measured at two points |
-| Capacitance between any two nets, a touch pad among them | Plates, a track over a plane |
-| A coil, drawn on a board or only given by its measures (turns, width, gap, layers, round or square): inductance, losses over frequency, how good it is (Q) | Published formulas for round and square spirals; measured coils |
-| Two coils: how much one feels of the other, further apart and shifted | Two rings, by formula (exact) |
-| A coil with a sheet of ferrite or metal behind it, such as a battery | A ring over a thick block of ferrite and over a perfect conductor, by its mirror image (exact) |
-| Wireless charging: which capacitors make both coils resonate, and how much of the power can come across | Resonance and the best possible link, by formula; worked examples in the makers' datasheets |
-| The other way round: which turns and widths give this inductance in this space | Put the answer in again |
-| The board as a small network of R, L and C, for the circuit solver | The network gives the same answer as the board |
+| Use case | How we know it is right | Now |
+|---|---|---|
+| Where the return current flows under a track, and its detour round a gap in the plane | A wire over a sheet, by formula; the answers an earlier solver of ours gave for our board Gander ([boards/](boards/README.md)) | yes |
+| Inductance of a loop: a converter's switching loop, a gate drive, a capacitor and its chip | A track over a plane, a rectangle of wire, a pair of vias, by formula | yes |
+| Resistance that rises with frequency | A round wire (exact), a strip, two strips side by side (published) | yes |
+| What a chip's supply pin sees over frequency, with its capacitors, their own losses and what they lose under voltage | Known networks; the spreading of current between two planes, by formula | yes; you give the farads that are left under voltage |
+| Which capacitor or via helps most, and which can go | Leave it out, solve again | not yet |
+| What one loop induces in another: a converter in a sensor or a microphone line | Two loops, by formula | yes |
+| Voltage between two places of the ground | The same loop, measured at two points | yes |
+| Capacitance between any two nets, a touch pad among them | Plates, a track over a plane | not yet |
+| A coil, drawn on a board or only given by its measures (turns, width, gap, layers, round or square): inductance, losses over frequency, how good it is (Q) | Published formulas for round and square spirals; measured coils | yes; two measured coils within 1% in henries, 6% in ohms |
+| Two coils: how much one feels of the other, further apart and shifted | Two rings, by formula (exact); a pair that somebody measured | yes |
+| A coil with a sheet of ferrite or metal behind it, such as a battery | A ring over a thick block of ferrite and over a perfect conductor, by its mirror image (exact) | yes; the sheet goes on for ever to the sides, and loses nothing |
+| Wireless charging: which capacitors make both coils resonate, and how much of the power can come across | Resonance and the best possible link, by formula; worked examples in the makers' datasheets | yes, but not yet against a maker's example |
+| The other way round: which turns and widths give this inductance in this space | Put the answer in again | not yet |
+| The board as a small network of R, L and C, for the circuit solver | The network gives the same answer as the board | not yet |
 
 ## 3. Circuits
 
@@ -151,7 +151,7 @@ anything mechanical.
 
 | Part | What it does | For | State |
 |---|---|---|---|
-| Where copper comes from | A KiCad file, or a shape from its measures (a coil, a strip), becomes the same copper, pads, vias and layers | all | `src/parts/board.hpp`. Lacks: shapes from their measures, the laminate's electric values, values of parts |
+| Where copper comes from | A KiCad file, or a shape from its measures (a coil, a strip), becomes the same copper, pads, vias and layers | all | `src/parts/board.hpp` for KiCad, `src/parts/shapes.hpp` for coils, areas and tracks from their measures. Lacks: the laminate's electric values, values of parts |
 | Cells | Cuts any copper into cells that are small only where they must be, holes and layers joined | 1, 2, 5, and capacitance | `src/parts/cells.hpp`: it only knows how well copper and solder conduct |
 | Which thing it is | Is there copper at a point, to which track, via, pad or area does it belong, and which tracks are one route | 1, 2, 5 | `src/parts/things.hpp`, knows no physics |
 | Equations | Millions of unknowns, and how certain the answer is | all but the full field | `src/parts/sparse.hpp`, for real numbers. 2 does with those: its real and its imaginary part go through the same factors together. 3 and 4 may need complex ones |
@@ -162,7 +162,7 @@ anything mechanical.
 | The question | One file: which pins, currents, parts, frequencies, temperatures | all | `src/parts/question.hpp`: currents, supplies, ohms, diodes and loads, how warm the copper is, plating, legs, the metal on pads |
 | Circuit | What sits between the nets decides the currents, together with the copper | 1, 2, 3, 5 | `src/dc/circuit.hpp`, for direct current: each net is worked out once for 1 A into each of its pins, and the circuit adds those up |
 | Materials | Copper, plating, laminate, over temperature and frequency | all | A few constants |
-| Everything feels everything | Each cell feels every other by one over the distance, without adding up all pairs. The same sum gives magnetic coupling **and** capacitance | 2, 4 | Being made for 2 |
+| Everything feels everything | Each cell feels every other by one over the distance, without adding up all pairs. The same sum gives magnetic coupling **and** capacitance | 2, 4 | `src/parts/coupling.hpp`, knows no physics: squares of any size on flat sheets, within 0.06%; 370,000 of them in about 0.2 s |
 | Steps in time | | 3, 4, 5 | To be made |
 | Answer | Every line that a solver says, as text and as JSON, written once | all | `src/parts/facts.hpp`, knows no physics |
 | Picture | Values at points on every layer, and the page round them | all | `src/dc/picture.hpp` and `src/parts/page.hpp`, for direct current |
@@ -191,7 +191,8 @@ The exam checks this from the `#include` lines, so it stays true.
 7. A file can be read in one go. More than about a thousand lines is usually two parts in one.
 8. Two things that only look alike stay two. If sharing makes one of them slower or harder to follow, don't, and say why here.
 
-**What is still in one piece:** "until it is sure" sits in `src/dc/copper.hpp`, and "what to change first" in `src/dc/why.hpp`. They become parts when 2 needs them, with every answer of direct current the same as before.
+**What is still in one piece:** "until it is sure" of direct current sits in `src/dc/copper.hpp`. 2 has its own in `src/ac/sure.hpp`, because the two look for other things: one for heat that is missed, the
+other for how much the current changes from cell to cell. "What to change first" (`src/dc/why.hpp`) becomes a part when 2 needs it, and what happens at an edge (`src/ac/edge.hpp`) when 4 does.
 
 **How we know that it works.** The parts are good when somebody can build with them what we never thought of. So after solver 2, and once more after 5, an agent that has never seen this repository gets a question
 that is in none of the tables but has a known answer (say, a current sensor that is a coil printed on a board), and builds a solver for it from the parts. We write down whether it was right, how many

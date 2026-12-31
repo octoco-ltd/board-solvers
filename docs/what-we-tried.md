@@ -114,6 +114,22 @@ What worked, what didn't, and why. Look here before you try something again: mos
 - **A pad with round corners is drawn as lines**, and an arc as many short ones. The first version proposed to make the edge of a pad twice as wide, and half
   of an arc because a thin track ended on it. Both came out by making each change in the board's file, as whoever follows the advice would.
 
+## Alternating current
+
+- **Known voltages at the corners, unknown currents in the cells.** Every cell feels every other one, so the equations are solved by trying and improving. Each try is made to add up at every corner by the equations of direct current, with real
+  numbers, in which a cell counts for the size of its volts per ampere. That takes 10 to 50 rounds at any frequency and with cells of any size, and no complex equations.
+- **Each layer is two sheets, one for each face**, from 1.2 skin depths on. One sheet in the middle of the copper makes the inductance 1 to 16% too high at 100 MHz.
+- **What a flat sheet can't show at an edge is learnt.** Current also flows in the side wall and crowds together more than a cell can show. It is the same at every edge, so one number for each cell there, from a strip alone. Without it the ohms are up
+  to 25% off with 8 cells across a track. With it 4 cells do, and the answer hardly depends on the size of the cells any more.
+- **A slanted edge needs a number of its own.** Up to 10 MHz it hardly matters, but at 100 MHz slanted tracks came out 5 to 11% too high, with coarse cells 25%. Taking another size of cell for them helped wide tracks and harmed narrow
+  ones. Learnt for four slants, and at 45 degrees also by where the edge cuts the cell: within 2%, on strips it had not seen 0.8% on average.
+- **Cells smaller than a third of the copper's thickness** are outside of what was learnt. They gave answers three times too large, or none. No cell gets that small now, and none needs to.
+- **The metal on a pad must not be a perfect conductor.** At direct current it is at one voltage. Taken over to 100 MHz it had no field of its own: all current went in along the outermost 0.006 mm of the pad, and the cells got smaller for ever.
+- **A doubt that never gets less.** The current rises steeply towards an edge however small the cells are, so "how much it changes" can't be the doubt about the ohms: it asked for 300,000 cells for one track. What counts is whether the cell is smaller
+  than the distance to the next copper, because that is how the edge was learnt.
+- **A guess that measuring stopped.** On a real board the inductance crept up by 1% with each round, and it looked as if cells that are only partly copper smear their field across a gap. Two strips side by side showed that they are right within 0.5%
+  with 4 cells across. It was many small errors, already in what the answer says.
+
 ## Speed
 
 - **Large nets waited for one another.** Each net that was too large for one thread got all of them, one net after the other, and a third of the time only one thread had something to do. Now there is one crew: who is

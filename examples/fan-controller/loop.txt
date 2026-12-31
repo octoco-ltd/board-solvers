@@ -1,0 +1,8 @@
+# The loop in which the regulator switches: from the capacitors at its input through U1 into the diode D2, and back through ground.
+pin     switching
+hertz   1e5 to 1e8
+U1.1    U1.2    amps    1                                   # what the regulator takes from its input and gives to the diode's side
+D2.1    D2.2    ohms    0.05                                # the diode while it conducts
+C4.1    C4.2    farads  1e-7   ohms 0.02   henries 5e-9     # 100 nF with legs
+C1.1    C1.2    farads  1e-4   ohms 0.2    henries 1.5e-8   # the two large ones
+C2.1    C2.2    farads  1e-4   ohms 0.2    henries 1.5e-8

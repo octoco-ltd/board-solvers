@@ -1,0 +1,709 @@
+// alternating.hpp: alternating current in the copper of a board: where it flows, and what it takes to drive it (ohms, and henries as the imaginary part).
+//
+// For boards much smaller than the wavelength: every current goes round in the copper, none through the air. e^(+jwt), and an ampere is its peak.
+// Known: the cells into which solver 1 cuts the copper, and its equations: what flows into a corner flows out of it. Unknown: the current in each cell. It changes evenly to nothing across the
+// middle of the copper in the cell ("the bend"), besides a part along x and one along y. Around the holes, in vias and in legs there are branches with one current each.
+//   volts along a cell = what the copper takes (thickness and skin effect by formula) + j w x the field of all other currents (coupling.hpp) + what an edge adds (edge.hpp)
+// and round every loop these volts add up to what drives it. Solved by trying and improving. Each try is made to add up at every corner by solver 1's equations with real numbers,
+// in which a cell counts for the size of its volts per ampere. So it takes 10 to 30 rounds, at any frequency and with cells of any size.
+#pragma once
+#include <complex>
+#include <functional>
+#include <map>
+#include <memory>
+#include "../parts/cells.hpp"
+#include "../parts/coupling.hpp"
+#include "edge.hpp"
+#include "ferrite.hpp"
+#include "../parts/sparse.hpp"
+
+struct Driven { int net; std::vector<Terminal> pins; std::vector<std::vector<double>> amps; };  // amps: in each state, into each pin. Without pins: copper that only feels the others.
+                                                                                               // net -1: points outside of the board, where parts meet
+struct Link { int from, to; };  // a part between two pins, counted through all nets: the first pin of the second net comes after the last one of the first
+
+class Alternating {
+public:
+    using C = std::complex<double>;
+    using Size = std::function<double(int net, int layer, Vec at)>;  // how large a cell may be, in mm; net: which of those given
+    struct Cell {
+        int net, layer, level;       // level: how often the largest square was halved
+        double x, y, side, full;     // its low corner, and how much of it is copper
+        double mx, my, bend;         // the middle of that copper, and how far it spreads round it: all in sides
+        double edge[3];              // of its edge: the sum of nx nx, nx ny, ny ny along it, in sides
+        Vec out;                     // which way that edge faces: the sum of nx and ny along it
+        int corner[4];
+    };
+    struct Branch {
+        std::vector<std::pair<int, double>> ends;  // corners, + where the current comes out of the branch
+        double siemens;
+        int from = -1, to = -1;                    // of a via: its layers
+        double r = 0;
+        Vec at;
+        bool solid = false;                        // the leg of a part, not a tube
+    };
+    struct Answer {
+        std::vector<C> ohm;                   // states x states: the volts that one state's pins see for the currents of another
+        std::vector<std::vector<C>> amps;     // of each state: A/mm in each cell (along x, along y, the bend, and with two faces what the upper has more, x and y), then A in each branch
+        std::vector<std::vector<C>> volts;    // of each state, at each pin: against one place of all the copper and parts that hang together, as a meter sees it whose leads leave the board at right angles
+        std::vector<std::vector<C>> through;  // of each state: A in each part, from its first pin to its second one
+        int values = 3, rounds = 0;
+        double hertz = 0, ms_begin = 0, ms_rounds = 0;
+    };
+    static constexpr double kSmallest = 0.35;  // of the thickness of the copper: no cell is smaller
+    std::vector<Cell> cells;
+    std::vector<Branch> branches;
+    int unknowns = 0;
+    std::complex<double> (*leaning)(double cell, double depths, double lean, double full) = at_leaning_edge;  // exam/slant.cpp, which learns that number, puts its own here
+
+    Alternating(const Board& b, const std::vector<Driven>& nets, double cell, const Size& size, Team& helpers, int most = 4, const std::vector<Link>& parts = {}, Material m = {}, Ferrite above = {}, Ferrite below = {}) : board(b), material(m), over(above), under(below), team(helpers), largest(cell * (1 << most)), states(nets.at(0).amps.size()) {
+        height = {0};
+        for (size_t l = 0; l + 1 < b.layers.size(); l++) height.push_back(height.back() + b.gap[l]);
+        Together t;
+        for (size_t k = 0; k < nets.size(); k++) if (nets[k].net >= 0) add(nets[k], int(k), cell, size, most, t); else outside(nets[k], t);
+        first_link = branches.size();
+        for (const Link& l : parts) {
+            Branch q{{}, 0, -1, -1, 0, {}};
+            for (const auto& [i, w] : at_pin.at(size_t(l.from))) q.ends.push_back({i, -w});
+            for (const auto& [i, w] : at_pin.at(size_t(l.to))) q.ends.push_back({i, w});
+            if (!q.ends.empty()) for (const auto& [i, w] : q.ends) t.join(i, q.ends[0].first);
+            branches.push_back(q);
+        }
+        find_edges(t);
+        number(t);
+        join_slivers();
+        self.resize(b.layers.size());
+        for (const Cell& c : cells) if (Own& o = self[c.layer][c.level]; o.flat == 0) o = {mean_inverse(0, 0, 0, c.side, c.side, c.side, c.side) * c.side * c.side, mean_inverse(0, 0, b.thick[c.layer], c.side, c.side, c.side, c.side) * c.side * c.side};
+        for (size_t i = 0; i < branches.size(); i++) if (branches[i].r > 0) pipes.push_back(int(i));
+        couple_vias();
+    }
+
+    // `certain`: how small a part of the volts may be left over. ohm[s][s] is then off by about the square of that, currents and volts in one place by as much. `ohms`: of each part, at this frequency
+    Answer at(double hertz, double certain = 1e-3, const std::vector<C>& ohms = {}) {
+        if (!(hertz > 0)) throw std::runtime_error("alternating current needs a frequency above 0");
+        if (ohms.size() != branches.size() - first_link) throw std::logic_error("not one impedance for each part");
+        impedance = ohms;
+        const double t0 = now();
+        begin(hertz);
+        Answer a;
+        a.hertz = hertz; a.values = values; a.ms_begin = now() - t0;
+        const double t1 = now();
+        std::vector<Values> volts;
+        for (size_t s = 0; s < states; s++) {
+            a.amps.push_back(improve(project(Values(count.size()), &source[s]), certain, a.rounds));
+            volts.push_back(field_of(a.amps.back()));
+            const std::vector<C> of = potential(volts.back());
+            a.volts.push_back({});
+            for (const Share& pin : at_pin) { C v = 0; for (const auto& [i, w] : pin) for (const auto& [u, q] : made[i]) v += w * q * of[u]; a.volts.back().push_back(v); }
+            a.through.emplace_back(a.amps.back().end() - std::ptrdiff_t(ohms.size()), a.amps.back().end());
+        }
+        for (size_t s = 0; s < states; s++) for (size_t q = 0; q < states; q++) {
+            C sum = 0;
+            for (size_t i = 0; i < count.size(); i++) sum += volts[s][i] * a.amps[q][i] * area[i];
+            a.ohm.push_back(sum);
+        }
+        a.ms_rounds = now() - t1;
+        return a;
+    }
+
+    // How much each cell adds to what may be wrong with ohm[state][state]: the current in it is taken as even, and it isn't. How much it changes from cell to cell shows what is left out,
+    // and that takes volts to drive: for the copper, and for its own field, which reaches as far as the cell is large.
+    // `of_heat`: the same for the ohms alone, in watts. They hang on how the current crowds together near an edge, and that number was learnt from strips with no other copper closer by
+    // than a cell is large.
+    std::vector<double> doubt(const Answer& a, size_t state, std::vector<double>& of_heat) const {
+        const std::vector<C>& k = a.amps[state];
+        const double omega = 2 * pi * a.hertz;
+        std::vector<C> mean(2 * made.size());
+        std::vector<double> weigh(made.size(), 0);
+        for (size_t i = 0; i < cells.size(); i++) for (int c : cells[i].corner) {
+            const double area = cells[i].full * cells[i].side * cells[i].side;
+            weigh[size_t(c)] += area;
+            for (int d : {0, 1}) mean[2 * size_t(c) + d] += area * k[i * a.values + d];
+        }
+        // of all cells at a corner: the edge that faces most the other way of the first one
+        std::vector<Vec> first(made.size(), Vec{0, 0}), facing(made.size(), Vec{0, 0});
+        for (const Cell& q : cells) if (length(q.out) > 0.1) for (int c : q.corner) {
+            Vec &f = first[size_t(c)], &o = facing[size_t(c)];
+            if (f.x == 0 && f.y == 0) f = q.out;
+            else if (f.x * q.out.x + f.y * q.out.y < f.x * o.x + f.y * o.y) o = q.out;
+        }
+        std::vector<char> used(board.layers.size(), 0);
+        for (const Cell& q : cells) used[size_t(q.layer)] = 1;
+        std::vector<double> clear(used.size(), 1e9), sheet;  // to the nearest copper on another layer, and the ohms of a square at this frequency
+        for (size_t l = 0; l < used.size(); l++) {
+            for (size_t m = 0; m < used.size(); m++) if (m != l && used[m]) clear[l] = std::min(clear[l], std::max(0.01, std::abs(height[l] - height[m]) - (board.thick[l] + board.thick[m]) / 2));
+            const C g = std::sqrt(C(0, omega) * mu * material.copper);
+            sheet.push_back((g / material.copper / std::tanh(g * board.thick[l] / 2.) / 2.).real());
+        }
+        std::vector<double> all(cells.size());
+        of_heat.assign(cells.size(), 0);
+        for (size_t i = 0; i < cells.size(); i++) {
+            const Cell& q = cells[i];
+            double apart = 0;
+            for (int c : q.corner) for (int d : {0, 1}) apart += std::norm(mean[2 * size_t(c) + d] / weigh[size_t(c)] - k[i * a.values + d]) / 4;
+            const double square = std::norm(k[i * a.values]) + std::norm(k[i * a.values + 1]), skins = board.thick[q.layer] * std::sqrt(omega * mu * material.copper / 2);
+            if (q.edge[0] + q.edge[2] > 0.1) of_heat[i] = q.full * q.side * q.side * sheet[size_t(q.layer)] * 0.1 * square * std::min(3., q.side / clear[size_t(q.layer)]) * std::min(1., skins);
+            all[i] = apart * q.full * q.side * q.side * (1 / (material.copper * board.thick[q.layer]) + 0.16 * omega * mu * q.side);
+            // Copper narrower than the cell, with an edge on both sides or in two cells that are both mostly empty: its current is taken as spread over the whole square. And copper of
+            // two cells wide: what an edge adds was learnt with more of them between the two edges
+            const double edges = q.edge[0] + q.edge[2], one = length(q.out);
+            double few = (edges > 0.5 && one < 0.5 * edges) || (q.full < kSliver && !joined[i]) ? 0.3 - std::log(q.full) : 0;
+            if (!few && one > 0.1) for (int c : q.corner) for (Vec o : {first[size_t(c)], facing[size_t(c)]}) if (q.out.x * o.x + q.out.y * o.y < -0.3 * one * one) few = 0.2;
+            if (few > 0) all[i] += omega * mu / (2 * pi) * few * square * q.full * q.full * q.side * q.side * q.side;
+        }
+        return all;
+    }
+
+    // How many times its steady ohms the wall of a tube has, with the field outside of it and none inside, and a round wire. With the henries of the field in the copper. mm, siemens/mm, 2 pi hertz
+    static C in_a_tube(double wall, double siemens, double omega) { const C x = std::sqrt(C(0, omega * mu * siemens)) * wall; return x / std::tanh(x); }
+    static C in_a_wire(double r, double siemens, double omega) {
+        const C z = std::sqrt(C(0, -omega * mu * siemens)) * r;
+        C tail = 0;  // Bessel's J1/J0 as a continued fraction
+        for (int n = 60 + int(2 * std::abs(z)); n >= 1; n--) tail = 1. / (2. * n / z - tail);
+        return z / 2. / tail;
+    }
+
+    // Volts times amps in each cell, then in each branch: which part of ohm[state][state] lies where. (With the state as at() left it.)
+    std::vector<C> parts_of(const Answer& a, size_t state) {
+        const Values volts = field_of(a.amps[state]);
+        std::vector<C> all(cells.size() + branches.size());
+        for (size_t i = 0; i < cells.size(); i++) for (int v = 0; v < values; v++) all[i] += volts[i * values + v] * a.amps[state][i * values + v] * area[i * values + v];
+        for (size_t i = 0; i < branches.size(); i++) all[cells.size() + i] = volts[cells.size() * values + i] * a.amps[state][cells.size() * values + i];
+        return all;
+    }
+
+    // The current of a net along a -> along, through the width from a to `across`, on all layers together or on one: the mean over the length
+    C flow(const Answer& a, int state, int net, Vec from, Vec along, Vec across, int layer = -1) const {
+        const Vec u = (along - from) * (1 / length(along - from)), v = (across - from) * (1 / length(across - from));
+        const double l = length(along - from), w = length(across - from);
+        C sum = 0;
+        for (size_t i = 0; i < cells.size(); i++) if (const Cell& c = cells[i]; c.net == net && (layer < 0 || layer == c.layer)) {
+            const Vec m = Vec{c.x + c.side / 2, c.y + c.side / 2} - from;
+            const double p = m.x * u.x + m.y * u.y, q = m.x * v.x + m.y * v.y, far = 0.7072 * c.side;
+            if (p < -far || p > l + far || q < -far || q > w + far) continue;
+            double in = 1;
+            if (p < far || p > l - far || q < far || q > w - far) {  // on the border: count points
+                int n = 0;
+                for (int j = 0; j < 16; j++) for (int k = 0; k < 16; k++) { const Vec o = m + Vec{(j - 7.5) / 16, (k - 7.5) / 16} * c.side; const double pp = o.x * u.x + o.y * u.y, qq = o.x * v.x + o.y * v.y; n += pp > 0 && pp < l && qq > 0 && qq < w; }
+                in = n / 256.;
+            }
+            const C *k = &a.amps[state][i * a.values];
+            sum += (k[0] * u.x + k[1] * u.y) * (in * c.full * c.side * c.side);
+        }
+        return sum / l;
+    }
+
+private:
+    using Values = std::vector<C>;  // of each cell its `values`, then of each branch
+    using Share = std::vector<std::pair<int, double>>;
+    static constexpr double pi = 3.14159265358979323846, mu = 4e-10 * pi;  // mu0 in H/mm
+    static double now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+    struct Together {                // corners of all nets, while they are put together
+        std::vector<Share> tied;     // each corner as a mixture of others: small cells hang on large ones
+        std::vector<int> group;      // which hang together
+        std::vector<Vec> at;
+        std::vector<std::vector<std::pair<int, double>>> flow;  // of each state: amperes into corners
+        int root(int i) { while (group[i] != i) i = group[i] = group[group[i]]; return i; }
+        void join(int a, int b) { group[root(a)] = root(b); }
+    };
+
+    // A point outside of the board is a corner of no cell
+    void outside(const Driven& d, Together& t) {
+        t.flow.resize(states);
+        for (size_t p = 0; p < d.pins.size(); p++) {
+            const int i = int(t.tied.size());
+            t.tied.push_back({{i, 1.}}); t.group.push_back(i); t.at.push_back({0, 0});
+            at_pin.push_back({{i, 1.}}); name.push_back(d.pins[p].name);
+            for (size_t s = 0; s < states; s++) t.flow[s].push_back({i, d.amps[s][p]});
+        }
+    }
+    void add(const Driven& d, int k, double h, const Size& size, int most, Together& t) {
+        if (d.amps.size() != states) throw std::logic_error("each net needs its currents in every state");
+        Cells::Wish wish{[&](int l, Vec at) { return size(k, l, at); }, most};
+        const NetCopper copper = copper_of(board, d.net);
+        std::vector<unsigned char> level;
+        {
+            const Cells first(board, d.net, copper, h, {}, {}, &team);
+            level = first.level;
+            const double tile = Cells::kTile * h;
+            for (int l = 0, i = 0; l < int(board.layers.size()); l++) for (int y = 0; y < first.ny; y++) for (int x = 0; x < first.nx; x++, i++) {
+                double least = 1e9;
+                for (int j = 0; j <= 4; j++) for (int m = 0; m <= 4; m++) least = std::min(least, wish.cell(l, first.origin + Vec{x + m / 4., y + j / 4.} * tile));
+                // what happens at an edge is known down to cells of a quarter of the copper's thickness, and smaller ones bring nothing
+                level[i] = (unsigned char)std::clamp(int(std::ceil(std::log2(h / least) - 1e-9)), 0, std::clamp(int(std::floor(std::log2(h / (kSmallest * board.thick[size_t(l)])))), 0, 7));
+            }
+        }
+        const Cells c(board, d.net, copper, h, d.pins, level, &team, material, false, &wish);
+        const int base = int(t.tied.size());
+        t.tied.resize(base + c.corners); t.group.resize(base + c.corners); t.at.resize(base + c.corners);
+        std::iota(t.group.begin() + base, t.group.end(), base);
+        for (int i = 0; i < c.corners; i++) c.spread(i, 1, t.tied[base + i]);
+        for (int i = 0; i < c.corners; i++) for (auto& [j, w] : t.tied[base + i]) { j += base; t.join(base + i, j); }
+        for (const Cells::Element& e : c.elements) {
+            const Cells::Piece& p = c.pieces[e.piece];
+            const double step = h / (1 << p.level), side = step * e.size;
+            const Moments m = e.size > 1 ? Moments{1, .5, .5, 1. / 3, 1. / 3} : p.m;
+            Cell q{};
+            q.net = k; q.layer = p.layer; q.level = most + p.level - std::countr_zero(unsigned(e.size));
+            q.x = c.origin.x + p.x * step; q.y = c.origin.y + p.y * step; q.side = side; q.full = std::max(m.a, 1e-6);
+            q.mx = m.x / q.full; q.my = m.y / q.full; q.bend = std::max(m.xx - m.x * q.mx + m.yy - m.y * q.my, 1e-9);
+            for (int i = 0; i < 3; i++) q.edge[i] = e.size > 1 ? 0 : p.edge[i];
+            if (e.size == 1) q.out = {p.face[0], p.face[1]};
+            for (int i = 0; i < 4; i++) { q.corner[i] = base + e.corner[i]; t.join(q.corner[0], q.corner[i]); t.at[q.corner[i]] = Vec{q.x + side * (i & 1), q.y + side * (i >> 1)}; }
+            cells.push_back(q);
+        }
+        for (const Cells::Rim& r : c.rims) {
+            const int hub = base + r.hub;
+            for (const Cells::Part& p : r.around.parts) {
+                const double all = p.w[0] + p.w[1] + p.w[2] + p.w[3];
+                if (all <= 0) continue;
+                Branch q{{}, r.siemens / r.around.all * all, -1, -1, 0, {}};
+                for (int i = 0; i < 4; i++) q.ends.push_back({base + c.pieces[p.piece].corner[i], p.w[i] / all});
+                q.ends.push_back({hub, -1.});
+                branches.push_back(q);
+            }
+            Branch q{{}, r.tie(material.copper * board.thick[r.layer]) - r.siemens, -1, -1, 0, {}};
+            for (const auto& [i, w] : r.around.share) { q.ends.push_back({base + i, w}); t.join(base + i, hub); }
+            q.ends.push_back({hub, -1.});
+            if (q.siemens > 0) branches.push_back(q);
+            t.at[hub] = t.at[r.around.share.empty() ? base : base + r.around.share[0].first];
+        }
+        for (const Cells::Joint& j : c.joints) {
+            const int a = base + c.rims[j.a].hub, b = base + c.rims[j.b].hub;
+            Branch q{{{a, 1.}, {b, -1.}}, j.siemens, c.rims[j.a].layer, c.rims[j.b].layer, 0, {}};
+            t.join(a, b);
+            if (j.via >= 0) { q.r = board.vias[j.via].r; q.at = board.vias[j.via].at; }
+            else if (j.pad >= 0) { q.r = board.pads[j.pad].hole.r; q.at = board.pads[j.pad].hole.at[0]; q.solid = true; }
+            branches.push_back(q);
+        }
+        t.flow.resize(states);
+        for (size_t p = 0; p < d.pins.size(); p++) {
+            at_pin.push_back({}); name.push_back(d.pins[p].name);
+            for (const auto& [i, w] : c.contacts[p].share) at_pin.back().push_back({base + i, w});
+            for (size_t s = 0; s < states; s++) for (const auto& [i, w] : at_pin.back()) t.flow[s].push_back({i, w * d.amps[s][p]});
+        }
+    }
+
+    // Numbers for the corners that count. One of each part that hangs together is 0 V.
+    void number(Together& t) {
+        std::vector<int> which(t.tied.size(), -2);
+        std::vector<char> held(t.tied.size(), 0), used(t.tied.size(), 0);
+        const auto use = [&](int i) { for (const auto& [j, w] : t.tied[i]) used[j] = 1; };
+        for (const Cell& c : cells) for (int i : c.corner) use(i);
+        for (const Branch& q : branches) for (const auto& [i, w] : q.ends) use(i);
+        for (size_t i = 0; i < t.tied.size(); i++) if (used[i]) {
+            char& h = held[t.root(int(i))];
+            which[i] = h ? unknowns++ : -1;
+            h = 1;
+        }
+        made.resize(t.tied.size());
+        for (size_t i = 0; i < t.tied.size(); i++) for (const auto& [j, w] : t.tied[i]) if (which[j] >= 0) made[i].push_back({which[j], w});
+        map.resize(2 * size_t(unknowns));
+        for (size_t i = 0; i < t.tied.size(); i++) if (which[i] >= 0) { map[2 * size_t(which[i])] = float(t.at[i].x); map[2 * size_t(which[i]) + 1] = float(t.at[i].y); }
+        source.assign(states, std::vector<double>(unknowns, 0));
+        for (size_t s = 0; s < states; s++) {
+            std::map<int, std::pair<double, double>> sum;
+            for (const auto& [i, a] : t.flow[s]) { auto& [all, size] = sum[t.root(i)]; all += a; size += std::abs(a); for (const auto& [u, w] : made[i]) source[s][u] += a * w; }
+            for (const auto& [g, a] : sum) if (std::abs(a.first) > 1e-6 * a.second) {
+                std::string names;
+                for (size_t p = 0; p < at_pin.size(); p++) if (!at_pin[p].empty() && t.root(at_pin[p][0].first) == g && std::any_of(t.flow[s].begin(), t.flow[s].end(), [&](const auto& f) { return f.first == at_pin[p][0].first && f.second != 0; })) names += (names.empty() ? "" : ", ") + name[p];
+                throw std::runtime_error("the currents at " + names + " don't add up to zero, and no copper or part leads the rest away");
+            }
+        }
+    }
+
+    // Of a full cell: the sides with nothing beyond them. Scan lines don't meet a level edge that lies right on the border of two cells.
+    void find_edges(const Together& t) {
+        constexpr int beside[4][2][2] = {{{0, 1}, {2, 3}}, {{1, 0}, {3, 2}}, {{0, 2}, {1, 3}}, {{2, 0}, {3, 1}}};  // left, right, low, high: its corners, and which corner of the cell beyond lies there
+        std::vector<unsigned char> taken(t.tied.size(), 0);  // at each corner: which corners of cells lie there
+        for (const Cell& c : cells) for (int i = 0; i < 4; i++) taken[c.corner[i]] |= (unsigned char)(1 << i);
+        for (Cell& c : cells) if (c.full > 0.999) {
+            c.edge[0] = c.edge[1] = c.edge[2] = 0; c.out = {};
+            for (int d = 0; d < 4; d++) {
+                bool open = true;
+                for (const auto& [mine, other] : beside[d]) { const int k = c.corner[mine]; open &= !(taken[k] >> other & 1) && t.tied[k].size() == 1 && t.tied[k][0].first == k; }
+                if (open) { c.edge[d < 2 ? 0 : 2] += 1; (d < 2 ? c.out.x : c.out.y) += d & 1 ? 1 : -1; }
+            }
+        }
+    }
+
+    // Where the edge leaves less than half of a cell, that and the cell inside of it have the same current along the edge
+    void join_slivers() {
+        constexpr int side[4][2] = {{0, 2}, {1, 3}, {0, 1}, {2, 3}};
+        const auto inward = [](const Cell& c) { return std::abs(c.out.x) > std::abs(c.out.y) ? (c.out.x > 0 ? 0 : 1) : c.out.y > 0 ? 2 : 3; };  // the side away from its edge
+        std::map<std::pair<int, int>, int> open;
+        std::vector<char> is(made.size(), 0);
+        for (size_t i = 0; i < cells.size(); i++) if (const Cell& c = cells[i]; c.full < kSliver && length(c.out) > 0.1) {
+            const int d = inward(c), a = c.corner[side[d][0]], b = c.corner[side[d][1]];
+            open[{a, b}] = int(i); is[a] = is[b] = 1;
+        }
+        std::map<int, int> with;  // of the inner cell: its group
+        joined.assign(cells.size(), 0);
+        for (size_t j = 0; j < cells.size(); j++) for (int d = 0; d < 4; d++) {
+            const int a = cells[j].corner[side[d][0]], b = cells[j].corner[side[d][1]];
+            if (!is[a] || !is[b]) continue;
+            const auto at = open.find({a, b});
+            if (at == open.end() || size_t(at->second) == j) continue;
+            const int i = at->second;
+            const Cell &c = cells[i], &e = cells[j];
+            if (inward(c) != (d ^ 1) || e.full <= c.full || e.full < kSliver || e.level != c.level || joined[i]) continue;
+            const Vec along = Vec{-c.out.y, c.out.x} * (1 / length(c.out));
+            const auto [g, is_new] = with.try_emplace(int(j), int(groups.size()));
+            if (is_new) groups.push_back({{int(j)}, along, 0, 0});
+            Group& q = groups[g->second];
+            if (std::abs(q.along.x * along.y - q.along.y * along.x) > 0.3) continue;  // round a corner: that one stays on its own
+            q.member.push_back(i); joined[i] = 1;
+        }
+        std::erase_if(groups, [](const Group& g) { return g.member.size() < 2; });
+        for (Group& g : groups) for (int i : g.member) g.full += cells[i].full;
+    }
+
+    // Straight tubes from layer to layer, all along z: what each induces in the others, by the formula of Neumann, and in itself
+    void couple_vias() {
+        const size_t n = pipes.size();
+        henry.assign(n * n, 0);
+        const auto both = [](double d, double a0, double a1, double b0, double b1) {
+            const auto f = [&](double u) { return u * std::asinh(u / d) - std::sqrt(u * u + d * d); };
+            return f(a1 - b0) - f(a1 - b1) - f(a0 - b0) + f(a0 - b1);
+        };
+        team.split(int64_t(n), 16, [&](int64_t from, int64_t to) {
+            for (int64_t i = from; i < to; i++) for (size_t j = 0; j < n; j++) {
+                const Branch &a = branches[pipes[i]], &b = branches[pipes[j]];
+                henry[size_t(i) * n + j] = mu / (4 * pi) * both(std::max(length(a.at - b.at), a.r), height[a.from], height[a.to], height[b.from], height[b.to]);
+            }
+        });
+    }
+
+    // One sheet in the middle of the copper that knows how thick it is, or one for each face when the current keeps to one of them
+    void lay_sheets(bool two) {
+        if (field && two == (values == 5)) return;
+        values = two ? 5 : 3;
+        std::vector<Square> squares;
+        std::vector<double> at, thick;
+        std::map<int, int> sheet;
+        const auto on = [&](int layer, int face) {
+            const auto [i, is_new] = sheet.try_emplace(3 * layer + face + 1, int(at.size()));
+            if (is_new) { at.push_back(height[layer] + face * board.thick[layer] / 2); thick.push_back(face ? 0 : board.thick[layer]); }
+            return i->second;
+        };
+        for (int face : two ? std::vector<int>{-1, 1} : std::vector<int>{0})
+            for (const Cell& c : cells) squares.push_back({int(std::lround(c.x / c.side)), int(std::lround(c.y / c.side)), c.level, on(c.layer, face)});
+        const FerriteImages behind(-board.thick.front() / 2, height.back() + board.thick.back() / 2, over, under);
+        field = std::make_unique<Coupling>(squares, largest, at, team, thick, behind ? Coupling::Images([&](int a, int b) { return behind(at[size_t(a)], at[size_t(b)]); }) : Coupling::Images());
+        amps4.assign(squares.size() * 4, 0); volts4 = amps4;
+        area.assign(cells.size() * values + branches.size(), 1);
+        for (size_t i = 0; i < cells.size(); i++) for (int v = 0; v < values; v++) area[i * values + v] = (v == 2 ? cells[i].bend : cells[i].full) * cells[i].side * cells[i].side;
+    }
+
+    // What a frequency changes: the volts of each cell for its own current, and the equations that make currents add up
+    void begin(double hertz) {
+        w = 2 * pi * hertz;
+        double skins = 0;  // of the thickest copper
+        for (double t : board.thick) skins = std::max(skins, t * std::sqrt(w * mu * material.copper / 2));
+        lay_sheets(skins > kTwoFaces);
+        const size_t n = cells.size();
+        const C jw(0, w);
+        own.assign(n, {});
+        weight.assign(n * values + branches.size(), 0);
+        std::vector<std::pair<C, C>> plate;  // of each layer: along, for what both faces have together and for the difference between them
+        for (double t : board.thick) {
+            const C g = std::sqrt(jw * mu * material.copper), eta = g / material.copper, x = g * t / 2.;
+            plate.push_back({eta / std::tanh(x) / 2., 1. / (1. / std::tanh(x) / eta - 2. / (jw * mu * t)) / 2.});
+        }
+        team.split(int64_t(n), 4096, [&](int64_t from, int64_t to) {
+            for (int64_t i = from; i < to; i++) {
+                const Cell& c = cells[i];
+                Self& q = own[i];
+                const auto& [flat, apart] = self[c.layer].at(c.level);
+                const double k = mu / (4 * pi), t = board.thick[c.layer];
+                q.even = plate[c.layer].first; q.odd = plate[c.layer].second;
+                q.bend = q.even + jw * k * flat * 0.1;
+                if (c.edge[0] + c.edge[2] > 1e-6 && !joined[i]) {
+                    const double depths = t * std::sqrt(w * mu * material.copper / 2);
+                    const C more = ((c.full < kSliver ? at_edge(c.side * std::max(c.full, .1) / t, depths) : at_edge(c.side / t, depths, c.full)) + leaning(c.side / t, depths, lean(c), c.full)) * (w * mu * slant(c)) * c.full * c.side;
+                    q.xx = more * c.edge[2]; q.yy = more * c.edge[0]; q.xy = -more * c.edge[1];
+                }
+                const C mean = jw * k * (flat + apart) / 2. * c.full, less = jw * k * (flat - apart) / 2. * c.full;
+                double* const s = &weight[size_t(i) * values];
+                s[0] = std::abs(q.even + mean + q.xx); s[1] = std::abs(q.even + mean + q.yy); s[2] = std::abs(q.even + mean);
+                if (values == 5) s[3] = s[4] = std::abs(q.odd + less);
+            }
+        });
+        for (Group& g : groups) {
+            const Cell& inner = cells[g.member[0]];
+            const double t = board.thick[inner.layer];
+            g.volts = 0;
+            for (size_t m = 1; m < g.member.size(); m++) {
+                const Cell& c = cells[g.member[m]];
+                const double both = c.full + inner.full;
+                const double depths = t * std::sqrt(w * mu * material.copper / 2);
+                g.volts += (at_edge(c.side / t, depths, c.full) + leaning(c.side / t, depths, lean(c), c.full)) * (w * mu * slant(c) * (c.edge[0] + c.edge[2]) * both * both * c.side / g.full);
+            }
+            const auto& [flat, apart] = self[inner.layer].at(inner.level);
+            const double size = std::abs(plate[inner.layer].first + jw * mu / (4 * pi) * (flat + apart) / 2. * g.full + g.volts);
+            for (int i : g.member) weight[size_t(i) * values] = weight[size_t(i) * values + 1] = size;
+        }
+        ohms_of.resize(branches.size());
+        for (size_t i = 0; i < first_link; i++) ohms_of[i] = 1 / branches[i].siemens;
+        for (int i : pipes) ohms_of[i] *= branches[i].solid ? in_a_wire(branches[i].r, board.legs * material.copper, w) : in_a_tube(board.plating, material.copper, w);
+        for (size_t i = first_link; i < branches.size(); i++) ohms_of[i] = impedance[i - first_link];
+        for (size_t i = 0; i < branches.size(); i++) weight[n * values + i] = std::max(kLeast, std::abs(ohms_of[i]));
+        for (size_t i = 0; i < pipes.size(); i++) { double& s = weight[n * values + pipes[i]]; s = std::abs(C(s, w * henry[i * pipes.size() + i])); }
+        count.resize(weight.size());
+        for (size_t i = 0; i < count.size(); i++) count[i] = weight[i] * area[i];
+        equations();
+    }
+
+    // A slanted edge is longer in each cell than the cell is wide, and the copper beside it narrower than it looks along the lattice: what it takes goes with the square of the current it has per length
+    static double slant(const Cell& c) {
+        const double l = length(c.out), all = c.edge[0] + c.edge[2], most = std::max(std::abs(c.out.x), std::abs(c.out.y));
+        return l > 0.9 * all && l > 0 ? most * most / (l * l) : 1;  // round a corner: as they are
+    }
+    static double lean(const Cell& c) {  // 0 along the lattice, 1 at 45 degrees; round a corner 0
+        const double l = length(c.out), x = std::abs(c.out.x), y = std::abs(c.out.y);
+        return l > 0.9 * (c.edge[0] + c.edge[2]) && l > 0 ? std::min(x, y) / std::max(x, y) : 0;
+    }
+    static void slopes(const Cell& c, double (&g)[3][4]) {  // of the volts at its corners: along x and y in the middle of the copper, and how those change across it
+        const double x = c.mx, y = c.my, s = 1 / c.side;
+        const double all[3][4] = {{y - 1, 1 - y, -y, y}, {x - 1, -x, 1 - x, x}, {1, -1, -1, 1}};
+        for (int d = 0; d < 3; d++) for (int a = 0; a < 4; a++) g[d][a] = all[d][a] * s;
+    }
+
+    void equations() {
+        constexpr size_t kShare = 8000;
+        const size_t n = cells.size();
+        std::vector<Terms> given(n / kShare + 2);
+        team.run(int(given.size()), [&](int share) {
+            Terms& e = given[share];
+            double g[3][4], k[4][4];
+            for (size_t i = share * kShare; i < std::min(n, (share + 1) * kShare); i++) {
+                slopes(cells[i], g);
+                for (int a = 0; a < 4; a++) for (int b = 0; b < 4; b++) { k[a][b] = 0; for (int d = 0; d < 3; d++) k[a][b] += g[d][a] * g[d][b] * area[i * values + d] / weight[i * values + d]; }
+                for (int a = 0; a < 4; a++) for (int b = 0; b < 4; b++) for (const auto& [u, p] : made[cells[i].corner[a]]) for (const auto& [v, q] : made[cells[i].corner[b]]) if (u >= v) e.add(u, v, k[a][b] * p * q);
+            }
+            if (share + 1 == int(given.size())) for (size_t i = 0; i < branches.size(); i++) {
+                Share all;
+                for (const auto& [j, x] : branches[i].ends) for (const auto& [u, p] : made[j]) all.push_back({u, p * x});
+                for (const auto& [u, p] : all) for (const auto& [v, q] : all) if (u >= v) e.add(u, v, p * q / weight[n * values + i]);
+            }
+            if (share + 1 == int(given.size())) for (const Group& of : groups) {  // along the edge all of its cells together instead of each on its own
+                const auto put = [&](const Share& all, double k) { for (const auto& [u, p] : all) for (const auto& [v, q] : all) if (u >= v) e.add(u, v, p * q * k); };
+                Share sum;
+                double whole = 0;
+                for (int i : of.member) {
+                    slopes(cells[i], g);
+                    Share one;
+                    for (int a = 0; a < 4; a++) for (const auto& [u, p] : made[cells[i].corner[a]]) one.push_back({u, p * (g[0][a] * of.along.x + g[1][a] * of.along.y)});
+                    const double size = area[size_t(i) * values];
+                    put(one, -size / weight[size_t(i) * values]);
+                    for (const auto& [u, p] : one) sum.push_back({u, p * size});
+                    whole += size * weight[size_t(i) * values];
+                }
+                put(sum, 1 / whole);
+            }
+        });
+        const Symmetric a = matrix_of(given, unknowns, team);
+        if (!sparse) { sparse = std::make_unique<Sparse>(team.size(), 1e15); sparse->analyse(a, map); }
+        sparse->factor(a);
+    }
+
+    // Volts along each cell and branch for these currents
+    Values field_of(const Values& v) {
+        const size_t n = cells.size();
+        const bool two = values == 5;
+        Values r(v.size());
+        team.split(int64_t(n), 4096, [&](int64_t from, int64_t to) {
+            for (int64_t i = from; i < to; i++) {
+                const double k = cells[i].full * cells[i].side * cells[i].side;
+                for (int d : {0, 1}) {
+                    const C all = v[i * values + d] * k, more = two ? v[i * values + 3 + d] * k : 0, low = two ? (all - more) / 2. : all, high = (all + more) / 2.;
+                    double* const p = &amps4[size_t(i) * 4 + 2 * d];
+                    p[0] = low.real(); p[1] = low.imag();
+                    if (two) { p[4 * n] = high.real(); p[4 * n + 1] = high.imag(); }
+                }
+            }
+        });
+        std::fill(volts4.begin(), volts4.end(), 0.);
+        field->add(amps4.data(), volts4.data());
+        const C k(0, w * mu / (4 * pi));
+        team.split(int64_t(n), 4096, [&](int64_t from, int64_t to) {
+            for (int64_t i = from; i < to; i++) {
+                const Self& c = own[i];
+                const C x = v[i * values], y = v[i * values + 1];
+                C mean[2], less[2];
+                for (int d : {0, 1}) {
+                    const double* const p = &volts4[size_t(i) * 4 + 2 * d];
+                    const C low(p[0], p[1]), high = two ? C(p[4 * n], p[4 * n + 1]) : low;
+                    mean[d] = k * (high + low) / 2.; less[d] = k * (high - low) / 2.;
+                }
+                r[i * values] = mean[0] + (c.even + c.xx) * x + c.xy * y;
+                r[i * values + 1] = mean[1] + (c.even + c.yy) * y + c.xy * x;
+                r[i * values + 2] = c.bend * v[i * values + 2];
+                if (two) for (int d : {0, 1}) r[i * values + 3 + d] = less[d] + c.odd * v[i * values + 3 + d];
+            }
+        });
+        for (const Group& g : groups) {
+            const C* const a = &v[size_t(g.member[0]) * values];
+            const C more = (a[0] * g.along.x + a[1] * g.along.y) * g.volts;
+            for (int i : g.member) { r[size_t(i) * values] += more * g.along.x; r[size_t(i) * values + 1] += more * g.along.y; }
+        }
+        const C* const in = &v[n * values];
+        C* const out = &r[n * values];
+        for (size_t i = 0; i < branches.size(); i++) out[i] = in[i] * ohms_of[i];
+        const size_t many = pipes.size();
+        team.split(int64_t(many), 32, [&](int64_t from, int64_t to) {
+            for (int64_t i = from; i < to; i++) {
+                double re = 0, im = 0;
+                for (size_t j = 0; j < many; j++) { const C& c = in[pipes[j]]; const double m = henry[size_t(i) * many + j]; re += m * c.real(); im += m * c.imag(); }
+                out[pipes[i]] += C(-w * im, w * re);
+            }
+        });
+        return r;
+    }
+
+    // In cells that share their current along an edge: the mean of that part
+    void together(Values& v) const {
+        for (const Group& g : groups) {
+            C sum = 0;
+            for (int i : g.member) sum += (v[size_t(i) * values] * g.along.x + v[size_t(i) * values + 1] * g.along.y) * cells[i].full;
+            sum /= g.full;
+            for (int i : g.member) { C* const a = &v[size_t(i) * values]; const C more = sum - (a[0] * g.along.x + a[1] * g.along.y); a[0] += more * g.along.x; a[1] += more * g.along.y; }
+        }
+    }
+
+    // What drives volts / weight into each corner, over all cells and branches
+    std::vector<double> into_corners(const Values& r) const {
+        const size_t n = cells.size(), m = size_t(unknowns);
+        std::vector<double> b(2 * m, 0.);
+        double g[3][4];
+        for (size_t i = 0; i < n; i++) {
+            slopes(cells[i], g);
+            C at[4];
+            for (int d = 0; d < 3; d++) { const C y = r[i * values + d] * (area[i * values + d] / weight[i * values + d]); for (int a = 0; a < 4; a++) at[a] += g[d][a] * y; }
+            for (int a = 0; a < 4; a++) for (const auto& [u, p] : made[cells[i].corner[a]]) { b[u] += p * at[a].real(); b[m + u] += p * at[a].imag(); }
+        }
+        const C* const given = &r[n * values];
+        const double* const each = &weight[n * values];
+        for (size_t i = 0; i < branches.size(); i++) { const C y = given[i] / each[i]; for (const auto& [j, x] : branches[i].ends) for (const auto& [u, p] : made[j]) { b[u] += p * x * y.real(); b[m + u] += p * x * y.imag(); } }
+        return b;
+    }
+    // The volts at the corners whose slopes come nearest to these along all cells and branches. With an answer they are the same
+    std::vector<C> potential(Values r) {
+        together(r);
+        std::vector<double> b = into_corners(r);
+        sparse->solve(b.data(), 2);
+        std::vector<C> of(static_cast<size_t>(unknowns));
+        for (size_t u = 0; u < of.size(); u++) of[u] = {-b[u], -b[of.size() + u]};  // current flows down
+        return of;
+    }
+
+    // The currents nearest to volts / weight that add up at every corner, to nothing or to what `in` brings there
+    Values project(Values r, const std::vector<double>* in = nullptr) {
+        together(r);
+        const size_t n = cells.size(), m = size_t(unknowns);
+        std::vector<double> b = into_corners(r);
+        if (in) for (size_t u = 0; u < m; u++) b[u] += (*in)[u];
+        const C* const given = &r[n * values];
+        const double* const each = &weight[n * values];
+        sparse->solve(b.data(), 2);
+        Values v(r.size());
+        team.split(int64_t(n), 4096, [&](int64_t from, int64_t to) {
+            double g[3][4];
+            for (int64_t i = from; i < to; i++) {
+                slopes(cells[i], g);
+                C at[4];
+                for (int a = 0; a < 4; a++) for (const auto& [u, p] : made[cells[i].corner[a]]) at[a] += p * C(b[u], b[m + u]);
+                for (int d = 0; d < values; d++) {
+                    C s = 0;
+                    if (d < 3) for (int a = 0; a < 4; a++) s += g[d][a] * at[a];
+                    v[i * values + d] = (r[i * values + d] - s) / weight[i * values + d];
+                }
+            }
+        });
+        for (size_t i = 0; i < branches.size(); i++) { C s = 0; for (const auto& [j, x] : branches[i].ends) for (const auto& [u, p] : made[j]) s += p * x * C(b[u], b[m + u]); v[n * values + i] = (given[i] - s) / each[i]; }
+        together(v);
+        return v;
+    }
+
+    C dot(const Values& a, const Values& b) {  // each value counts for its weight and its area
+        constexpr size_t kChunk = 65536;
+        std::vector<C> part(a.size() / kChunk + 1);
+        team.run(int(part.size()), [&](int k) {
+            double re = 0, im = 0;
+            for (size_t i = k * kChunk; i < std::min(a.size(), (k + 1) * kChunk); i++) { re += (a[i].real() * b[i].real() + a[i].imag() * b[i].imag()) * count[i]; im += (a[i].real() * b[i].imag() - a[i].imag() * b[i].real()) * count[i]; }
+            part[k] = {re, im};
+        });
+        return std::accumulate(part.begin(), part.end(), C(0));
+    }
+    void more(Values& a, C k, const Values& b) {
+        team.split(int64_t(a.size()), 65536, [&](int64_t from, int64_t to) { for (int64_t i = from; i < to; i++) a[i] += C(k.real() * b[i].real() - k.imag() * b[i].imag(), k.real() * b[i].imag() + k.imag() * b[i].real()); });
+    }
+
+    // From currents that add up to those whose volts round every loop are nothing (GMRES, among currents that add up to nothing)
+    Values improve(Values v, double certain, int& rounds) {
+        Values r = project(field_of(v));
+        for (C& q : r) q = -q;
+        const double whole = std::sqrt(dot(v, v).real()), first = std::sqrt(dot(r, r).real());
+        if (!(first > certain * whole)) return v;
+        std::vector<Values> way;
+        std::vector<std::vector<C>> h;
+        std::vector<C> left{first}, turn;
+        std::vector<double> lean;
+        for (C& q : r) q /= first;
+        way.push_back(std::move(r));
+        int k = 0;
+        while (std::abs(left[k]) > certain * std::max(whole, first)) {
+            if (k == kMost) throw std::runtime_error("alternating: no answer in " + std::to_string(kMost) + " rounds");
+            Values next = project(field_of(way[k]));
+            std::vector<C> a(k + 2);
+            for (int j = 0; j <= k; j++) { a[j] = dot(way[j], next); more(next, -a[j], way[j]); }
+            const double rest = std::sqrt(dot(next, next).real());
+            for (int j = 0; j < k; j++) { const C p = a[j], q = a[j + 1]; a[j] = std::conj(turn[j]) * p + lean[j] * q; a[j + 1] = -lean[j] * p + turn[j] * q; }
+            const double d = std::sqrt(std::norm(a[k]) + rest * rest);
+            turn.push_back(a[k] / d); lean.push_back(rest / d);
+            left.push_back(-lean[k] * left[k]); left[k] = std::conj(turn[k]) * left[k]; a[k] = d;
+            h.push_back(a);
+            for (C& q : next) q /= rest;
+            way.push_back(std::move(next));
+            k++;
+        }
+        std::vector<C> y(k);
+        for (int i = k; i-- > 0;) { C s = left[i]; for (int j = i + 1; j < k; j++) s -= h[j][i] * y[j]; y[i] = s / h[i][i]; }
+        for (int j = 0; j < k; j++) more(v, y[j], way[j]);
+        rounds += k;
+        return v;
+    }
+
+    static constexpr double kTwoFaces = 1.2;  // skin depths in the copper from which its two faces count apart
+    static constexpr double kSliver = 0.5;    // less copper than this in a cell can't have an edge on its own
+    static constexpr int kMost = 150;
+    static constexpr double kLeast = 1e-7;    // ohms: what counts as nothing for the equations
+    struct Own { double flat = 0, apart = 0; };           // of a square of this size: the field of its own current, in its sheet and across the copper
+    struct Self { C even, odd, bend, xx, xy, yy; };       // volts/mm for each A/mm
+    struct Group { std::vector<int> member; Vec along; double full; C volts; };  // the inner cell first. volts/mm along the edge for each A/mm in all of them
+    const Board& board;
+    const Material material;  // siemens of 1 mm of a square millimetre
+    const Ferrite over, under;
+    Team& team;
+    const double largest;
+    const size_t states;
+    int values = 0;
+    double w = 0;
+    std::vector<double> height;
+    std::vector<Share> made;                              // each corner as a mixture of unknowns
+    std::vector<Share> at_pin;                            // of each pin of each net: the corners where its current enters
+    std::vector<std::string> name;                        // and what it is called
+    size_t first_link = 0;                                // the parts are the last of the branches
+    std::vector<C> impedance, ohms_of;                    // of each part, and of every branch
+    std::vector<float> map;
+    std::vector<std::vector<double>> source;
+    std::vector<int> pipes;                               // the branches that have a field: vias and legs
+    std::vector<double> henry;
+    std::vector<std::map<int, Own>> self;                 // of each layer, by level
+    std::vector<Self> own;
+    std::vector<Group> groups;
+    std::vector<char> joined;                             // of each cell: is it a sliver in one of those
+    std::vector<double> area, weight, count, amps4, volts4;
+    std::unique_ptr<Coupling> field;
+    std::unique_ptr<Sparse> sparse;
+};

@@ -10,7 +10,7 @@ Made for AI agents and people who design boards: C++ without libraries, no netwo
 | Solver | Answers | State |
 |---|---|---|
 | `dc`: direct current in copper | Voltage at every pin, current in every track, via and area, what gets lost, what to change first | works |
-| Alternating current in copper | Where the return current flows, loop inductance, coils and wireless charging, supply impedance | being made |
+| `ac`: alternating current in copper | What a loop takes to drive (ohms and henries over frequency), what each capacitor carries, where the return current flows, printed coils and wireless charging | most of it works; capacitance is being made |
 | Circuits | Start-up, ripple, stability | planned |
 | Fields | Impedance, differential pairs, crosstalk, antennas | planned |
 | Heat | How warm every part gets | planned |
@@ -46,6 +46,18 @@ takes 14.1%  volts 0.01171  net /BUS  track 107 74 to 108 63.8  F.Cu  2 wide  10
 takes 11.7%  volts 0.009668  net /BUS  track 97 94 to 107 85  F.Cu  2 wide  16.07 long  amps 2.946
 change leaves 0.043945  off by at most 0.0002  47.1% less, volts 23.46605: twice the copper, F.Cu
 ...
+```
+
+The same board for alternating current: how large is the loop in which its regulator switches? That decides how hard the voltage rings.
+
+```sh
+c++ -std=c++23 -O3 -pthread -o build/ac src/ac.cpp
+build/ac examples/fan-controller/fan-controller.kicad_pcb examples/fan-controller/loop.txt
+```
+
+```
+seen  U1.1 to U1.2  state switching  hertz 2.154e+07  ohms 0.093308  off by at most 0.0047  henries 7.14e-09  off by at most 2.3e-10  size 0.971  degrees 84.5
+part  C4.1 to C4.2  state switching  hertz 2.154e+07  amps 0.6576  degrees 179.0  volts 0.3965
 ```
 
 **Your own board:** [docs/your-own-board.md](docs/your-own-board.md) says how to write the question and read the answer. [Other tools](docs/other-tools.md) for the same.

@@ -55,6 +55,7 @@
 #include "dc/currents.hpp"
 #include "parts/facts.hpp"
 #include "parts/page.hpp"
+#include "parts/shapes.hpp"
 #include "dc/picture.hpp"
 #include "dc/why.hpp"
 #include <chrono>
@@ -108,7 +109,7 @@ int main(int argc, char** argv) try {
         return 2;
     }
     const auto t0 = Clock::now();
-    Board b = read_kicad(read(files[0]));
+    Board b = read_board(read(files[0]));
     Loads l = read_loads(files[1]);
     if (l.plating > 0) b.plating = l.plating;
     if (l.legs > 0) b.legs = l.legs;
