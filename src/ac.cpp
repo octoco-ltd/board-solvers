@@ -3,7 +3,7 @@
 //
 // For boards much smaller than the wavelength: every current goes round in the copper, none through the air. It says so when the pins in the file lie more than a tenth of that apart.
 //
-// --change: which part helps most, and which can go. For what is driven in each state: without each part, and with a second one of the same kind on the same pads, at every frequency.
+// --change: which capacitor or via helps most, and which can go. Works when each state drives one line with amps.
 // --certain: how far off the volts of what is driven may be, in percent. Cells get smaller where that needs it. From 0.3 to 20.
 // --cell: mm, the size to start with where nothing asks for smaller ones.
 // --answer: a file for everything below as JSON: {"states": [...], "facts": [{"fact": "seen", "from": "U1.3", "to": "U1.4", "hertz": 1e6, "ohms": 0.0123, ...}, ...]}
@@ -26,10 +26,11 @@
 //     back  net GND  state on  hertz 1e+06  half within 0.43 mm of /SCK  90% within 2.1 mm
 // The current of a part enters evenly over its pad, or at the end of its leg, whatever a line with pads says.
 //     pair  TX.1 to TX.2 with RX.1 to RX.2  hertz 1.28e+05  henries 1.664e-05  coupling 0.743  link 73.43%  load 9.746  farads 4.782e-08 and 9.979e-08
-//     change U1.3 to U1.4  state on  hertz 1e+07  without C4.1 to C4.2  size 0.91  128% more
-//     change U1.3 to U1.4  state on  hertz 1e+07  twice C4.1 to C4.2  size 0.29  27% less
-//     spare  C7.1 to C7.2  state on  at most 0.4% more without it, at any of these frequencies
-// change: what is left of the volts at the pins that are driven, for 1 A, when one part goes or gets a second one beside it. The best and the worst for each frequency.
+//     change U1.3 to U1.4  state on  hertz 1e+07  part C4.1 to C4.2  size 0.3995  with two 0.349 (-12.6%)  without 0.864 (+116%)
+//     change U1.3 to U1.4  state on  hertz 1e+07  via of GND at 12.4 8.1  size 0.3995  with two 0.391 (-2.1%)  without 0.44 (+10.1%)
+//     spare  C7.1 to C7.2  state on  hertz 1e+07  size 0.3995  without 0.401 (+0.4%), and less at the other frequencies
+// change: the size of what is driven when a part, or a via, gets a second one of its kind beside it, or is taken away. For each frequency the three parts and the via that matter most, the best first.
+// A second via is one that lies three drills away, and 0.6 mm at least. Near a resonance a capacitor less can be better.
 // pair: two lines with amps, each alone in a state of its own. henries: what the one induces in the other; coupling: as a part of the most there can be. link: how much of the power can come across at best, when
 // both sides resonate, with these farads in a row with each, into a load of so many ohms.
 // ohms and henries are what the copper and all parts together put in the way of that current. When a capacitor wins it says farads instead of henries.
@@ -163,23 +164,27 @@ int main(int argc, char** argv) try {
             const std::string& state = l.states[q.states[s]];
             if (driven < 0 || !l.rows.empty()) { facts.add("note").s("  ", "text", "state " + state + ": --change needs one line with amps that aren't 0, and no other currents").say(); continue; }
             const Part& of = l.parts[q.drives[size_t(driven)].part];
-            struct One { std::vector<int> chain; std::string from, to; bool via, can_go; Vec at; double apart; };
+            struct One { std::vector<int> chain; std::string from, to; bool via; Vec at; double apart; size_t which; };
             std::vector<One> ones;
-            for (size_t k = 0; k < q.parts.size(); k++) if (q.parts[k].part != Posed::npos) { const Part& p = l.parts[q.parts[k].part]; if (p.kind != Part::volts) ones.push_back({got.solver->link(k), p.from, p.to, false, true, {}, 0}); }
-            for (const Via& v : b.vias) if (const std::vector<int> chain = got.solver->tubes(v); !chain.empty()) ones.push_back({chain, b.nets[size_t(v.net)], "", true, false, v.at, std::max(0.6, 6 * v.r)});
+            for (size_t k = 0; k < q.parts.size(); k++) if (q.parts[k].part != Posed::npos) { const Part& p = l.parts[q.parts[k].part]; if (p.kind != Part::volts) ones.push_back({got.solver->link(k), p.from, p.to, false, {}, 0, k}); }
+            for (const Via& v : b.vias) if (const std::vector<int> chain = got.solver->tubes(v); !chain.empty()) ones.push_back({chain, b.nets[size_t(v.net)], "", true, v.at, std::max(0.6, 6 * v.r), 0});
+            const double square = of.value[q.states[s]] * of.value[q.states[s]];
+            const auto whole_of = [&](size_t f) { const std::vector<C>& v = got.at[f].volts[s]; const Posed::Way& d = q.drives[size_t(driven)]; return (v[size_t(d.to)] - v[size_t(d.from)]) * of.value[q.states[s]]; };
             std::vector<std::pair<double, size_t>> least(ones.size());  // of each: about how much more there is without it, at the frequency where that is most
             for (size_t f = 0; f < l.hertz.size(); f++) {
                 const Alternating::Answer& a = got.at[f];
-                const C whole = a.ohm[s * states + s];
+                const C whole = whole_of(f);
                 const auto twice = [&](const One& o) { return o.via ? got.solver->beside(a, o.chain, o.apart) : C(-0.5); };
-                const auto percent = [&](C more) { return 100 * (std::abs(whole + more) / std::abs(whole) - 1); };
-                // The current that each has now tells about how much it helps. The best of those get a try of their own
+                const double now = std::abs(whole) / square;
+                const auto size = [&](C more) { return std::abs(whole + more) / square; };
+                // The volts and amps that each has now tell how much it matters. The first of those get a try of their own
                 std::vector<std::pair<double, size_t>> best[2];
                 for (size_t k = 0; k < ones.size(); k++) {
                     const One& o = ones[k];
                     const C first = got.solver->first_of(a, s, o.chain);
-                    best[o.via].push_back({percent(first * twice(o)), k});
-                    if (const double rest = std::abs(a.through.empty() || o.via ? C(1) : (1. + whole / std::norm(of.value[q.states[s]]) / a.parts[size_t(o.chain[0]) - size_t(got.solver->link(0)[0])]) * first / whole); !o.via && rest > least[k].first) least[k] = {rest, f};
+                    best[o.via].push_back({-100 * std::abs(first * twice(o) / whole), k});
+                    if (o.via || first == C(0)) continue;
+                    if (const double gone = std::abs(first / whole) * (1 + now / std::abs(a.parts[o.which])); gone > least[k].first) least[k] = {gone, f};
                 }
                 struct Told { double twice, gone; size_t which; };
                 std::vector<Told> told;
@@ -188,7 +193,7 @@ int main(int argc, char** argv) try {
                     for (size_t i = 0; i < std::min<size_t>(best[kind].size(), kind ? 1 : 3) && best[kind][i].first < -0.5; i++) {
                         const One& o = ones[best[kind][i].second];
                         const auto h = got.solver->hand(a, s, o.chain);
-                        told.push_back({h.only_way ? percent(h.first * twice(o)) : percent(h.more(twice(o))), h.only_way ? INFINITY : percent(h.gone()), best[kind][i].second});
+                        told.push_back({size(h.only_way ? h.first * twice(o) : h.more(twice(o))), h.only_way ? INFINITY : size(h.gone()), best[kind][i].second});
                     }
                 }
                 std::sort(told.begin(), told.end(), [](const Told& x, const Told& y) { return x.twice < y.twice; });
@@ -197,21 +202,21 @@ int main(int argc, char** argv) try {
                     auto fact = facts.add("change");
                     fact.s(" ", "from", of.from).s(" to ", "to", of.to).s("  state ", "state", state).n("  hertz ", "hertz", l.hertz[f], "%.4g");
                     if (o.via) fact.s("  via of ", "via of", o.from).n(" at ", "x", o.at.x, "%.6g").n(" ", "y", o.at.y, "%.6g"); else fact.s("  part ", "part", o.from).s(" to ", "part to", o.to);
-                    fact.n(o.via ? "  a second one beside it: about " : "  a second one beside it: ", "percent with a second", t.twice, "%+.3g").text("%");
-                    if (std::isfinite(t.gone)) fact.n("  without it: ", "percent without", t.gone, "%+.3g").text("%").say();
-                    else fact.text("  without it: no way back").only("percent without", "null").say();
+                    fact.n("  size ", "size", now, "%.4g").n("  with two ", "with two", t.twice, "%.4g").text(t.twice < now ? " (" : " (+").n("", "percent with two", 100 * (t.twice / now - 1), "%.3g").text("%)");
+                    if (std::isfinite(t.gone)) fact.n("  without ", "without", t.gone, "%.4g").text(t.gone < now ? " (" : " (+").n("", "percent without", 100 * (t.gone / now - 1), "%.3g").text("%)").say();
+                    else fact.text("  without it there is no way back").only("without", "null").say();
                 }
             }
             std::vector<size_t> order;
-            for (size_t k = 0; k < ones.size(); k++) if (ones[k].can_go && least[k].first < 0.1) order.push_back(k);
+            for (size_t k = 0; k < ones.size(); k++) if (!ones[k].via && least[k].first < 0.1) order.push_back(k);
             std::sort(order.begin(), order.end(), [&](size_t x, size_t y) { return least[x].first < least[y].first; });
             for (size_t i = 0; i < std::min<size_t>(order.size(), 3); i++) {
                 const One& o = ones[order[i]];
                 const size_t f = least[order[i]].second;
                 const auto h = got.solver->hand(got.at[f], s, o.chain);
-                const C whole = got.at[f].ohm[s * states + s];
-                const double more = h.only_way ? INFINITY : 100 * (std::abs(whole + h.gone()) / std::abs(whole) - 1);
-                if (std::abs(more) < 2) facts.add("spare").s("  ", "from", o.from).s(" to ", "to", o.to).s("  state ", "state", state).n("  without it: ", "percent without", more, "%+.2g").n("% at ", "hertz", l.hertz[f], "%.4g").text(" Hz, where it does the most").say();
+                const C whole = whole_of(f);
+                const double now = std::abs(whole), then = h.only_way ? INFINITY : std::abs(whole + h.gone());
+                if (std::abs(then / now - 1) < 0.02) facts.add("spare").s("  ", "from", o.from).s(" to ", "to", o.to).s("  state ", "state", state).n("  hertz ", "hertz", l.hertz[f], "%.4g").n("  size ", "size", now / square, "%.4g").n("  without ", "without", then / square, "%.4g").text(then < now ? " (" : " (+").n("", "percent without", 100 * (then / now - 1), "%.3g").text("%), and less at the other frequencies").say();
             }
         }
         // Two lines with amps, each alone in a state of its own: what comes across from the one to the other

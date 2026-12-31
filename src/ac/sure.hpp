@@ -103,19 +103,20 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
                 std::vector<double> heat;
                 const std::vector<double> mine = s.solver->doubt(now.back(), k, heat);
                 const std::complex<double> z = now.back().ohm[k * states + k];
-                const double whole = std::abs(z);
-                if (!(whole > 0)) continue;  // nothing is driven in this state
+                if (!(std::abs(z) > 0)) continue;  // nothing is driven in this state
+                // Where parts resonate, little is left of all the volts that swing in them. Cells follow those, and what that leaves unsure of the little stays in what it says
+                const double whole = std::max(std::abs(z), s.solver->in_parts(now.back(), k)), ohms = z.real() * whole / std::abs(z);
                 double volts = 0, watts = 0;
                 for (size_t i = 0; i < mine.size(); i++) {
-                    volts += mine[i] / whole; watts += heat[i] / z.real();
-                    doubt[i] = std::max({doubt[i], kTold * mine[i] / whole, heat[i] / z.real() / kOhms});  // the ohms may be off by more: at high frequency they are a small part
+                    volts += mine[i] / whole; watts += heat[i] / ohms;
+                    doubt[i] = std::max({doubt[i], kTold * mine[i] / whole, heat[i] / ohms / kOhms});  // the ohms may be off by more: at high frequency they are a small part
                 }
-                unsure[p][k] = {watts, volts * whole / std::abs(z.imag())};
+                unsure[p][k] = {watts * ohms / z.real(), volts * whole / std::abs(z.imag())};
                 worst = std::max({worst, kTold * volts, watts / kOhms});
                 if (before.empty()) continue;
                 const std::complex<double> was = before[p].ohm[k * states + k];
                 change[p][k] = {std::abs(z.real() - was.real()) / std::abs(z.real()), std::abs(z.imag() - was.imag()) / std::abs(z.imag())};
-                moved = std::max({moved, std::abs(z - was) / whole, 0.2 * change[p][k].ohms});  // the ohms of a loop at high frequency are a small part of what drives it
+                moved = std::max({moved, std::abs(z - was) / whole, 0.2 * change[p][k].ohms * std::abs(z) / whole});  // the ohms of a loop at high frequency are a small part of what drives it
             }
         }
         if (look) look(*s.solver, now, worst);
