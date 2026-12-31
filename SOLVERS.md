@@ -7,11 +7,11 @@
 | Area | Typical questions | Solver | Not in a table yet |
 |---|---|---|---|
 | Power on the board | Is this track wide enough? Does the chip still get its voltage? Which capacitors? | 1, 2 | |
-| Converters and batteries | Does it start, is it stable, how much ripple, what gets lost in the switch? How long does the battery last? | 5, with 1, 2 and 4 | A coil round a core: saturation and losses. Hours of battery life in one run |
-| Signals | Which width gives 90 ohm? Does this line ring? Is there time enough? | 3, with 5 | Eye diagrams with the makers' own models of a pin (IBIS) |
-| Analog and sensors | Noise, filters, settling, worst case over tolerances. A touch pad, a coil or a bridge as a sensor | 5, with 2 | Whether a crystal starts. The field of a magnet |
-| Radio and wireless power | Antenna, matching, a hand or a case close by, charging coils, NFC | 3, 2, 5 | How far it reaches |
-| Heat | How warm, how much current, does it need a heat sink, a case with or without air | 4, with 1 | |
+| Converters and batteries | Does it start, is it stable, how much ripple, what gets lost in the switch? How long does the battery last? | 3, with 1, 2 and 5 | A coil round a core: saturation and losses. Hours of battery life in one run |
+| Signals | Which width gives 90 ohm? Does this line ring? Is there time enough? | 4, with 3 | Eye diagrams with the makers' own models of a pin (IBIS) |
+| Analog and sensors | Noise, filters, settling, worst case over tolerances. A touch pad, a coil or a bridge as a sensor | 3, with 2 | Whether a crystal starts. The field of a magnet |
+| Radio and wireless power | Antenna, matching, a hand or a case close by, charging coils, NFC | 4, 2, 3 | How far it reaches |
+| Heat | How warm, how much current, does it need a heat sink, a case with or without air | 5, with 1 | |
 | EMC and rough handling | Emissions, discharges, surges, a radio next to it | All five | |
 | High voltage | Where is the electric field strongest? | 2 (what gives capacitance gives this too) | All of it |
 
@@ -21,6 +21,9 @@
 Whoever builds the solvers doesn't choose them, and a third is kept aside. Questions that fall under "not here" are counted apart, so that we see what we leave out. After each solver we count: answered right,
 refused with a reason, wrong. **The aim is 80 of 100 right and none wrong without a warning.** What is
 missing most often is built next, within the order of the solvers, before anything that only seemed a good idea. It never holds up a solver that does what is in its table. The last column above is a guess until we have counted.
+
+**First count, 31 December 2026,** with direct current only: 1 of the 67 open questions right, none wrong, the rest can't be asked yet. About 50 of them are about circuits: which resistor, does this converter work, will this
+transistor switch. So circuits come right after alternating current. These questions lean towards beginners, because several makers' sites couldn't be read; fast signals, radio and EMC are too few among them.
 
 [GOAL.md](GOAL.md) has the order and the finish line. This is the list behind it. **A solver is done when every line of its table
 says yes**, each with a case in the exam, and GOAL.md's six points hold. Where the lines come from: what our
@@ -39,7 +42,7 @@ A new use case is a new line: send one with the form *Something it can't do yet*
 | Current through every via, and in the narrowest place of every track | Kirchhoff in trees and forks, vias in a circle, a loop, a neck, the area round a pad; six boards, against a run five times as precise | yes |
 | From source to load and back: supply, fuse or shunt in between, ground | 40 random circuits of strips known by formula, with diodes; four real boards, against a run five times as precise | yes |
 | How evenly the pins of a connector share a current | Two known paths in parallel; the pins of three real boards | yes |
-| Warm copper, and other thicknesses of copper and plating | The formula for copper's resistance at a temperature | yes, one temperature for the whole board in each state; warmer in one place than another comes with solver 4, heat |
+| Warm copper, and other thicknesses of copper and plating | The formula for copper's resistance at a temperature | yes, one temperature for the whole board in each state; warmer in one place than another comes with solver 5, heat |
 | How a part holds on to the copper: the metal on its pads, the leg in its hole | Tracks and discs with parts on them, and legs of any metal, by formula | yes |
 | Nets joined on purpose (net ties) | A track over a tie, by formula | yes |
 | What to change first | Change it in the file, solve again, and get what was promised; in small nets every other change is tried too, also where the voltage passes zero; a second via keeps clear of other holes. In one net and through a whole circuit | yes |
@@ -48,7 +51,7 @@ A new use case is a new line: send one with the form *Something it can't do yet*
 
 ## 2. Alternating current in copper
 
-For boards much smaller than the wavelength: up to about 100 MHz for most. Above that it says so and points to 3.
+For boards much smaller than the wavelength: up to about 100 MHz for most. Above that it says so and points to 4.
 
 | Use case | How we know it is right |
 |---|---|
@@ -67,7 +70,20 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 | The other way round: which turns and widths give this inductance in this space | Put the answer in again |
 | The board as a small network of R, L and C, for the circuit solver | The network gives the same answer as the board |
 
-## 3. Fields
+## 3. Circuits
+
+| Use case | How we know it is right |
+|---|---|
+| Steady state, filters, noise | ngspice, Xyce's own tests |
+| Start-up, inrush, ripple, a load that jumps, a short | The same; IBM's grids over time |
+| Is a converter stable, and by how much | Known loops; the maker's example |
+| Diodes, transistors and amplifiers with the makers' own models | ngspice with the same model |
+| Worst case over all tolerances: thousands of variants | Every corner of a small circuit |
+| The other way round: which resistor, capacitor or coil gives what I want, from the values that one can buy | Put the answer in again; the maker's worked example |
+| A part without a model, from the numbers in its datasheet: LED, optocoupler, MOSFET, regulator | The curves in that same datasheet |
+| The board as part of the circuit: R, L, C from 1 and 2; S-parameters from a file, and from 4 once that is there | The parts one by one |
+
+## 4. Fields
 
 **First fast tracks: the cross-section.**
 
@@ -94,7 +110,7 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 | A cable that leaves the board | A wire over a metal floor, by formula; openEMS |
 | Any body, with a board or without one: metal, plastic, ferrite, water, skin, of any shape, from its measures or an STL file, with any source | A ball of metal and a ball of plastic in a wave: exact (Mie) |
 
-## 4. Heat
+## 5. Heat
 
 | Use case | How we know it is right |
 |---|---|
@@ -107,20 +123,9 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 | In a case, with or without a fan | One measured case |
 | Warm copper loses more, so it gets warmer: together with 1 | A track, by formula |
 
-## 5. Circuits
-
-| Use case | How we know it is right |
-|---|---|
-| Steady state, filters, noise | ngspice, Xyce's own tests |
-| Start-up, inrush, ripple, a load that jumps, a short | The same; IBM's grids over time |
-| Is a converter stable, and by how much | Known loops; the maker's example |
-| Diodes, transistors and amplifiers with the makers' own models | ngspice with the same model |
-| Worst case over all tolerances: thousands of variants | Every corner of a small circuit |
-| The board as part of the circuit: R, L, C from 1 and 2, S-parameters from 3 | The parts one by one |
-
 ## 6. All of them together: will it pass the EMC test?
 
-No new physics: the circuit makes the noise (5), the copper and its loops carry it (1, 2), and cables and planes send it out or pick it up (3). It comes after the five, because it needs them all.
+No new physics: the circuit makes the noise (3), the copper and its loops carry it (1, 2), and cables and planes send it out or pick it up (4). It comes after the five, because it needs them all.
 
 | Use case | How we know it is right |
 |---|---|
@@ -147,17 +152,17 @@ anything mechanical.
 | Part | What it does | For | State |
 |---|---|---|---|
 | Where copper comes from | A KiCad file, or a shape from its measures (a coil, a strip), becomes the same copper, pads, vias and layers | all | `src/parts/board.hpp`. Lacks: shapes from their measures, the laminate's electric values, values of parts |
-| Cells | Cuts any copper into cells that are small only where they must be, holes and layers joined | 1, 2, 4, and capacitance | `src/parts/cells.hpp`: it only knows how well copper and solder conduct |
-| Which thing it is | Is there copper at a point, to which track, via, pad or area does it belong, and which tracks are one route | 1, 2, 4 | `src/parts/things.hpp`, knows no physics |
-| Equations | Millions of unknowns, and how certain the answer is | all but the full field | `src/parts/sparse.hpp`, for real numbers. 2 does with those: its real and its imaginary part go through the same factors together. 3 may need complex ones |
+| Cells | Cuts any copper into cells that are small only where they must be, holes and layers joined | 1, 2, 5, and capacitance | `src/parts/cells.hpp`: it only knows how well copper and solder conduct |
+| Which thing it is | Is there copper at a point, to which track, via, pad or area does it belong, and which tracks are one route | 1, 2, 5 | `src/parts/things.hpp`, knows no physics |
+| Equations | Millions of unknowns, and how certain the answer is | all but the full field | `src/parts/sparse.hpp`, for real numbers. 2 does with those: its real and its imaginary part go through the same factors together. 3 and 4 may need complex ones |
 | Threads | One crew for the whole program: long jobs side by side, and who is free helps the longest one first | all | `Team` in `src/parts/threads.hpp` |
-| Until it is sure | Solves, sees where it is unsure, cuts finer there, says how far off it can be | 1, 2, 4 | Works, but inside `src/dc/copper.hpp` |
+| Until it is sure | Solves, sees where it is unsure, cuts finer there, says how far off it can be | 1, 2, 5 | Works, but inside `src/dc/copper.hpp` |
 | Memory | Only what changed is worked out again | all | `src/parts/remember.hpp`, knows no physics |
-| What to change first | Which track, via or part the answer hangs on | 1, 2, 4, 5 | `src/dc/why.hpp`, for direct current |
+| What to change first | Which track, via or part the answer hangs on | 1, 2, 3, 5 | `src/dc/why.hpp`, for direct current |
 | The question | One file: which pins, currents, parts, frequencies, temperatures | all | `src/parts/question.hpp`: currents, supplies, ohms, diodes and loads, how warm the copper is, plating, legs, the metal on pads |
-| Circuit | What sits between the nets decides the currents, together with the copper | 1, 2, 4, 5 | `src/dc/circuit.hpp`, for direct current: each net is worked out once for 1 A into each of its pins, and the circuit adds those up |
+| Circuit | What sits between the nets decides the currents, together with the copper | 1, 2, 3, 5 | `src/dc/circuit.hpp`, for direct current: each net is worked out once for 1 A into each of its pins, and the circuit adds those up |
 | Materials | Copper, plating, laminate, over temperature and frequency | all | A few constants |
-| Everything feels everything | Each cell feels every other by one over the distance, without adding up all pairs. The same sum gives magnetic coupling **and** capacitance | 2, 3 | Being made for 2 |
+| Everything feels everything | Each cell feels every other by one over the distance, without adding up all pairs. The same sum gives magnetic coupling **and** capacitance | 2, 4 | Being made for 2 |
 | Steps in time | | 3, 4, 5 | To be made |
 | Answer | Every line that a solver says, as text and as JSON, written once | all | `src/parts/facts.hpp`, knows no physics |
 | Picture | Values at points on every layer, and the page round them | all | `src/dc/picture.hpp` and `src/parts/page.hpp`, for direct current |

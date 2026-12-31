@@ -54,9 +54,9 @@ Each one uses what the one before it built.
 |---|---|---|---|
 | 1 | **Direct current in copper** | Voltage at every pin, current in every track and via, what gets lost, what is too narrow | Reading boards, cells, sparse equations, "what should I change?" |
 | 2 | **Alternating current in copper** | Way back of a current, loop inductance, coils and wireless charging, supply impedance, where a capacitor helps | Magnetic coupling |
-| 3 | **Fields**, in two steps: fast tracks, then radio and emissions | Impedance, length, crosstalk, differential pairs; antennas, matching, what radiates | A solver for the cross-section; the full field in time |
-| 4 | **Heat** | How warm every part gets | Nearly the same equations as 1, with its losses as input |
-| 5 | **Circuits** (what ngspice does) | Start-up, ripple, filters, stability, worst case over tolerances | Parts that aren't linear, time steps; the copper of 1 as part of the circuit |
+| 3 | **Circuits** (what ngspice does) | Start-up, ripple, filters, stability, worst case over tolerances | Parts that aren't linear, time steps; the copper of 1 as part of the circuit |
+| 4 | **Fields**, in two steps: fast tracks, then radio and emissions | Impedance, length, crosstalk, differential pairs; antennas, matching, what radiates | A solver for the cross-section; the full field in time |
+| 5 | **Heat** | How warm every part gets | Nearly the same equations as 1, with its losses as input |
 
 ## When a solver is done
 
@@ -75,10 +75,10 @@ Then we go on to the next one, straight away. Five solvers that work are worth m
 |---|---|---|---|
 | 1. Direct current | Those in the exam now, within 0.5% | Our boards within 5 s each, the largest within a minute. **Reached** | 1 s, 10 s, and 0.1 s after one track changed; then 0.2 s, 1 s and 0.01 s |
 | 2. Alternating current | How the way back spreads under a wire; loop inductance of a track over a plane; resistance of a wire and a strip as the frequency rises; a supply with its capacitors: within 2%. Our board Gander as an earlier solver of ours worked it out ([boards/](boards/README.md)). The same boards in another program | One frequency: our boards within 5 s, the largest within a minute | 1 s and 10 s; then 0.2 s and 1 s |
-| 3. Fields: fast tracks | A track between two planes (exact), over one plane, and pairs of them: within 1% | 1 s for a cross-section | 0.1 s, then 0.01 s |
-| 3. Fields: radio | Resonances of a closed metal box (exact) within 0.5%; a dipole and a patch antenna; the same boards in openEMS; **and at least one board that somebody measured** | A small antenna within 5 minutes | 10 s, then 1 s |
-| 4. Heat | A disc, a fin, rods in parallel and a pulse into a thick block: within 1% of the rise in temperature. Test boards from datasheets and published measurements of tracks: within 15% of the rise. **And at least one board that somebody measured** | Our boards within 5 s, the largest within a minute, once they are warm; a warm-up within ten times that | 1 s and 10 s; then 0.2 s and 1 s |
-| 5. Circuits | The same circuit in ngspice and in Xyce's own tests, with the same models: within 0.1% when it has settled, within 1% at every moment of a start-up or a jump in load. IBM's grids over time, as exactly as the published answers are given | The start-up of a converter within 10 s; 1,000 variants of a small circuit within a minute | Faster than ngspice on the same circuit; 1 s and 10 s; then 0.1 s and 1 s |
+| 3. Circuits | The same circuit in ngspice and in Xyce's own tests, with the same models: within 0.1% when it has settled, within 1% at every moment of a start-up or a jump in load. IBM's grids over time, as exactly as the published answers are given | The start-up of a converter within 10 s; 1,000 variants of a small circuit within a minute | Faster than ngspice on the same circuit; 1 s and 10 s; then 0.1 s and 1 s |
+| 4. Fields: fast tracks | A track between two planes (exact), over one plane, and pairs of them: within 1% | 1 s for a cross-section | 0.1 s, then 0.01 s |
+| 4. Fields: radio | Resonances of a closed metal box (exact) within 0.5%; a dipole and a patch antenna; the same boards in openEMS; **and at least one board that somebody measured** | A small antenna within 5 minutes | 10 s, then 1 s |
+| 5. Heat | A disc, a fin, rods in parallel and a pulse into a thick block: within 1% of the rise in temperature. Test boards from datasheets and published measurements of tracks: within 15% of the rise. **And at least one board that somebody measured** | Our boards within 5 s, the largest within a minute, once they are warm; a warm-up within ten times that | 1 s and 10 s; then 0.2 s and 1 s |
 
 Times are for a machine with 4 cores. The known answers for 2 to 5 were set before their first line was written, and they may get stricter. Easier only with the reason, here.
 The times were made easier once, on 31 December 2026: we were working for a tenth of a second on one board while four solvers had yet to be written.
@@ -138,12 +138,12 @@ Keep a fifth of the cases aside, and look at those only before a release. Otherw
 
 | Known answers | For | State |
 |---|---|---|
-| [IBM power grids](https://web.ece.ucsb.edu/~lip/PGBenchmarks/ibmpgbench.html): networks with their solutions | 1, 5 | In the exam: grids 1 to 4 and 6. Grid 5 is kept aside |
-| [Xyce's own tests](https://github.com/Xyce/Xyce_Regression) | 5 | That repository has 201 folders of expected results. Not opened yet |
-| ngspice | 5 | To run beside ours. Not installed yet |
-| [openEMS](https://github.com/thliebig/openEMS) | 2, 3 | To run beside ours. Not installed yet |
-| [scikit-rf](https://github.com/scikit-rf/scikit-rf) and [IEEE 370](https://opensource.ieee.org/elec-char/ieee-370) | 3 | To check for measured boards that come with their layout |
-| [A master's thesis from Chalmers](https://odr.chalmers.se/bitstreams/feaba1a8-7ebe-425c-ac44-2707e5485e9a/download), 2026: boards built and measured, voltage drop and temperature | 1, 4 | Found, not read. See whether it gives the layouts |
-| Thermal resistance in datasheets, measured on standard test boards | 4 | Which boards they used has to be checked for each part |
-| Our own boards, with what our earlier solvers gave | 1, 2, 3, 4 | In [boards/](boards/README.md) |
-| Complex open boards: Jetson AGX Thor and VME WREN from KiCad's demos, Thunderscope, ButterStick, Zynq and Olimex modules, bitaxe, an ESC | 1, 2, 3, 4 | 14 in [exam/boards.tsv](exam/boards.tsv), 4 to 12 layers; three kept aside. KiCad's checker gives the known answer for what is joined |
+| [IBM power grids](https://web.ece.ucsb.edu/~lip/PGBenchmarks/ibmpgbench.html): networks with their solutions | 1, 3 | In the exam: grids 1 to 4 and 6. Grid 5 is kept aside |
+| [Xyce's own tests](https://github.com/Xyce/Xyce_Regression) | 3 | That repository has 201 folders of expected results. Not opened yet |
+| ngspice | 3 | To run beside ours. Not installed yet |
+| [openEMS](https://github.com/thliebig/openEMS) | 2, 4 | To run beside ours. Not installed yet |
+| [scikit-rf](https://github.com/scikit-rf/scikit-rf) and [IEEE 370](https://opensource.ieee.org/elec-char/ieee-370) | 4 | To check for measured boards that come with their layout |
+| [A master's thesis from Chalmers](https://odr.chalmers.se/bitstreams/feaba1a8-7ebe-425c-ac44-2707e5485e9a/download), 2026: boards built and measured, voltage drop and temperature | 1, 5 | Found, not read. See whether it gives the layouts |
+| Thermal resistance in datasheets, measured on standard test boards | 5 | Which boards they used has to be checked for each part |
+| Our own boards, with what our earlier solvers gave | 1, 2, 4, 5 | In [boards/](boards/README.md) |
+| Complex open boards: Jetson AGX Thor and VME WREN from KiCad's demos, Thunderscope, ButterStick, Zynq and Olimex modules, bitaxe, an ESC | 1, 2, 4, 5 | 14 in [exam/boards.tsv](exam/boards.tsv), 4 to 12 layers; three kept aside. KiCad's checker gives the known answer for what is joined |
