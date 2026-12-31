@@ -1,0 +1,17 @@
+# TI's inverted-F on a ground of 46 x 50 mm, with a metal plate as large as the board 15 mm behind it
+band 2 3 2.44
+board 1.112 4.5 0.02
+brick 0.5
+outline -2.3 -50 43.7 7.5
+ground -2.3 -50 43.7 0
+metal -2.3 -50 43.7 7.5 -16.112
+top 0 5.70 25.6 6.91
+top 0 4.70 9.18 6.91
+top 0 0.74 2.18 6.91
+top 0 0.74 10.18 2.03
+top 6.98 0 10.18 0.74
+top 7.98 3.90 9.18 4.70
+top 6.98 2.69 10.18 3.90
+top 10.18 2.69 11.10 3.15
+top 10.64 0 11.10 3.15
+feed 10.87 0 up 0.46

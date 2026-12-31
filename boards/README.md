@@ -6,10 +6,12 @@ Our own boards as KiCad files, and the answers our earlier solvers gave. A new s
 |---|---|
 | `*-kicad.zip` | the board, with its `LICENSE.txt` |
 | `current.json` | current in, volts lost and heat for ten settings of the board |
-| `flow.bin` | the current everywhere on the board, gzipped |
+| `flow.bin` | the current everywhere on the board, gzipped ([how to read it](return-paths/README.md#the-flow-file)) |
 | `fan-controller/switching.json`, `heat.json` | the switching loop, and the temperatures |
 | `gander/return.json` | the way back of the clock's current at 41 frequencies |
 | `co2-light/lights.json` | what the firmware gives each light |
+| `return-paths/` | eight made-up boards: where a track's current comes back through the ground, from 1 kHz to 10 MHz ([how to read them](return-paths/README.md)) |
+| `antennas/` | 40 antennas, two of them Gander's: what each sends, and what its radio sees ([how to read them](antennas/README.md)) |
 | `loads/` | the questions the exam asks about boards, and answers in very small cells (`*.fine`) |
 | `odd/` | one made-up board with every oddity of the file format we know |
 | `fooled.zip` | 90 made-up boards that once fooled a solver, with voltages from a reviewer's own finite elements |

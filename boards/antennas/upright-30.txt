@@ -1,0 +1,7 @@
+# A quarter-wave wire upright on a metal plate of 30 x 30 mm
+band 2 3 2.44
+brick 0.6
+metal -15 -15 15 15 0
+wire 0 0 0 0 0 28.8
+probe 0 0
+plane y 0
