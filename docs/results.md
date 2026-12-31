@@ -25,7 +25,7 @@ off. Of 2,463 made-up shapes 11 were further off than it said. The version since
 | A Bitcoin miner, a motor controller, a Jetson Nano carrier: every net of the board | 0.5 to 2.2 s |
 | The largest open boards we know: 6 to 12 layers, up to 1,307 nets | 10 to 14 s |
 
-The goal is 1 s for our boards and 10 s for the largest. The CO2 light and the largest one don't meet it at the moment: the last repairs made the answers more certain and cost about a tenth of the speed.
+That is fast enough to go on to the next solver (5 s for our boards and a minute for the largest, on 4 cores). Wanted later: 1 s and 10 s.
 
 ## Networks and equations
 

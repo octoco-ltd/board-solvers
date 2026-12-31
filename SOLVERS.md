@@ -1,7 +1,7 @@
 # What each solver has to be able to model, and what they share
 
 [GOAL.md](GOAL.md) has the order and the finish line. This is the list behind it. **A solver is done when every line of its table
-says yes**, each with a case in the exam, and GOAL.md's five points hold. Where the lines come from: what our
+says yes**, each with a case in the exam, and GOAL.md's six points hold. Where the lines come from: what our
 [public skills](https://github.com/octoco-ltd/hardware-agent-skills) ask an agent to check, and what our own boards needed.
 
 A new use case is a new line: send one with the form *Something it can't do yet*.
@@ -119,7 +119,7 @@ anything mechanical.
 1. A shared part knows no physics: the cells don't know what a volt is. What is special to one solver stays in that solver.
 2. It has cases of its own in the exam. When it changes, the exam of **every** solver that uses it runs.
 3. It becomes a part when the second solver needs it, not before. A guess at what the next one wants is usually wrong.
-4. No solver may get slower because a part became shared.
+4. No solver may get more than a tenth slower because a part became shared.
 
 So **the first step of 2 is to take `src/copper.hpp` apart** into cells, "until it is sure" and direct current, with every answer
 of the exam the same as before. Threads move out of `src/sparse.hpp`, and the equations learn complex numbers.

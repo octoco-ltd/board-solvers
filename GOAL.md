@@ -3,15 +3,18 @@
 An agent that designs a board should be able to check it the way a compiler checks code: change something, ask, get an answer in milliseconds,
 change it again. Today that takes seconds to minutes, so it is done once, at the end, if at all.
 
+**All five solvers working well comes first, then putting them in people's hands, then the last bit of speed.** The solvers are the means. The end is that anybody
+can ask what their own board will do, and see it.
+
 ## Where we are
 
-**Solver 1 of 5, direct current: it does everything on its list.** Left before it counts as finished: the rest of a fourth round of testing by a reviewer, and one of our
+**Solver 1 of 5, direct current: it does everything on its list and is fast enough.** Left before it counts as finished: one last count by a reviewer, and one of our
 public skills that uses it. How accurate and how fast it is: [docs/results.md](docs/results.md). What it can't do: [docs/limits.md](docs/limits.md).
 
 - [x] Reading boards, cells, equations, currents in every track and via, how sure each answer is, a memory of what didn't change
 - [x] From the supply through all copper and parts to the load and back; what to change first; warm copper; a picture; JSON
 - [x] Three reviews by somebody who tried to break it. Every fault they found is a case in the exam now
-- [ ] A fourth review: made-up shapes, real boards, currents and circuits once more, after repairing the first faults it found
+- [ ] A fourth and last review: made-up shapes, real boards, currents and circuits once more, after repairing the first faults it found
 - [ ] A public skill that uses it
 
 **Solver 2, alternating current: begun.** It gives the return current under a track and a wire over a sheet within 2%. Its code will be added to this repository once it can say how
@@ -57,7 +60,7 @@ Each one uses what the one before it built.
 
 ## When a solver is done
 
-Then we go on to the next one. Only speed may still lack: that goes into [docs/results.md](docs/results.md) and is worked on alongside.
+Then we go on to the next one, straight away. Five solvers that work are worth more than one that is perfect.
 
 **For each of them:**
 
@@ -65,18 +68,28 @@ Then we go on to the next one. Only speed may still lack: that goes into [docs/r
 2. Its answers can be trusted, by the rule below.
 3. It says what to change first, with the effect of each change.
 4. One of our [public skills](https://github.com/octoco-ltd/hardware-agent-skills) uses it.
-5. It is fast enough to use while designing: the numbers below.
+5. Its answer comes as text, as JSON and as a picture, through the parts that all solvers share. Then what we build on top has to be made only once.
+6. It isn't too slow to use: the column "Fast enough to go on".
 
-| Solver | Known answers it has to give | Fast enough to go on | Wanted later |
+| Solver | Known answers it has to give | Fast enough to go on | Wanted later, when all five work |
 |---|---|---|---|
-| 1. Direct current | Those in the exam now, within 0.5% | Our boards within 1 s each, the complex ones within 10 s, 0.1 s after one track changed | 0.2 s, 1 s and 0.01 s |
-| 2. Alternating current | How the way back spreads under a wire; loop inductance of a track over a plane; resistance of a wire and a strip as the frequency rises; a supply with its capacitors: within 2%. Our board Gander as an earlier solver of ours worked it out ([boards/](boards/README.md)). The same boards in another program | One frequency: our boards within 1 s, the complex ones within 10 s | 0.2 s and 1 s |
-| 3. Fields: fast tracks | A track between two planes (exact), over one plane, and pairs of them: within 1% | 0.1 s for a cross-section | 0.01 s |
-| 3. Fields: radio | Resonances of a closed metal box (exact) within 0.5%; a dipole and a patch antenna; the same boards in openEMS; **and at least one board that somebody measured** | A small antenna within 10 s | 1 s |
-| 4. Heat | A disc, a fin, rods in parallel and a pulse into a thick block: within 1% of the rise in temperature. Test boards from datasheets and published measurements of tracks: within 15% of the rise. **And at least one board that somebody measured** | Our boards within 1 s, the complex ones within 10 s, once they are warm; a warm-up within ten times that | 0.2 s and 1 s |
-| 5. Circuits | The same circuit in ngspice and in Xyce's own tests, with the same models: within 0.1% when it has settled, within 1% at every moment of a start-up or a jump in load. IBM's grids over time, as exactly as the published answers are given | Faster than ngspice on the same circuit; the start-up of a converter within 1 s; 1,000 variants of a small circuit within 10 s | 0.1 s and 1 s |
+| 1. Direct current | Those in the exam now, within 0.5% | Our boards within 5 s each, the largest within a minute. **Reached** | 1 s, 10 s, and 0.1 s after one track changed; then 0.2 s, 1 s and 0.01 s |
+| 2. Alternating current | How the way back spreads under a wire; loop inductance of a track over a plane; resistance of a wire and a strip as the frequency rises; a supply with its capacitors: within 2%. Our board Gander as an earlier solver of ours worked it out ([boards/](boards/README.md)). The same boards in another program | One frequency: our boards within 5 s, the largest within a minute | 1 s and 10 s; then 0.2 s and 1 s |
+| 3. Fields: fast tracks | A track between two planes (exact), over one plane, and pairs of them: within 1% | 1 s for a cross-section | 0.1 s, then 0.01 s |
+| 3. Fields: radio | Resonances of a closed metal box (exact) within 0.5%; a dipole and a patch antenna; the same boards in openEMS; **and at least one board that somebody measured** | A small antenna within 5 minutes | 10 s, then 1 s |
+| 4. Heat | A disc, a fin, rods in parallel and a pulse into a thick block: within 1% of the rise in temperature. Test boards from datasheets and published measurements of tracks: within 15% of the rise. **And at least one board that somebody measured** | Our boards within 5 s, the largest within a minute, once they are warm; a warm-up within ten times that | 1 s and 10 s; then 0.2 s and 1 s |
+| 5. Circuits | The same circuit in ngspice and in Xyce's own tests, with the same models: within 0.1% when it has settled, within 1% at every moment of a start-up or a jump in load. IBM's grids over time, as exactly as the published answers are given | The start-up of a converter within 10 s; 1,000 variants of a small circuit within a minute | Faster than ngspice on the same circuit; 1 s and 10 s; then 0.1 s and 1 s |
 
-The numbers for 2 to 5 were set before their first line was written. They may get stricter. Easier only with the reason, here.
+Times are for a machine with 4 cores. The known answers for 2 to 5 were set before their first line was written, and they may get stricter. Easier only with the reason, here.
+The times were made easier once, on 31 December 2026: we were working for a tenth of a second on one board while four solvers had yet to be written.
+
+**When we work on speed.** Fast is why these solvers exist, but the big steps come from the method: fewer cells, fewer rounds, keeping what didn't change. So:
+
+- when a solver is too slow to go on, by the table, or
+- when one change should make a whole answer at least twice as fast. One round for each solver, not more.
+
+Everything else goes on a list in [docs/results.md](docs/results.md), for when people use all five and we see what they wait for. A better time is never a reason to
+stay with a solver, and it doesn't count as progress. Use cases that work and wrong answers that were repaired do.
 
 **When we stop looking for faults** (a rule we added when every review found new ones). A reviewer who didn't write the solver tries
 to break it with at least 1,000 new shapes, in small and in large nets, and with every net of the real boards. It is good enough when
@@ -84,7 +97,29 @@ to break it with at least 1,000 new shapes, in small and in large nets, and with
 - on the real boards no answer is further off than it says,
 - of the made-up shapes at most 1 in 100 is, and none by more than 1%.
 
-What is left after that goes into [docs/limits.md](docs/limits.md), and we go on. Every fault that was found becomes a case in the exam.
+A solver gets two of these reviews: one to find faults, and one to count after the repairs. If more is left after the second, we repair what can happen on an ordinary board: a wrong
+answer without a warning there always comes first. The rest goes into [docs/limits.md](docs/limits.md), with how often and how far, and we go on. Every fault that was found becomes a case in the exam.
+
+**When something can't be had.** Two things could keep us at one solver forever, so they have an end too:
+
+- **A known answer that nobody published.** Measured boards that come with their layout are scarce. We search for one round. If there is none, we compare with another program, and
+  both the answer and the limits say "not yet compared with a measurement". The search stays open.
+- **A use case that doesn't work after three rounds.** The solver refuses that question and says why, it goes into the limits, and we go on. At most one for each solver, and never the
+  first two in its table: those are why it exists.
+
+## After the five: in people's hands
+
+This is what it is all for. It starts when the fifth solver is done, and it has its own finish line:
+
+| # | What | It works when |
+|---|---|---|
+| 1 | **One program for all five.** One file with the question, one kind of answer | Every use case can be asked through it, with the same answer as from the solver itself |
+| 2 | **Tools for agents (MCP)**, on your own computer: check this board, what should I change, what if I change this, show me | An agent that has never seen this repository finds planted faults on a board with them, and more of them than without |
+| 3 | **One picture of the board** where you switch between voltage, current, the way back, fields and heat, and click on what is worst. Signals over time beside it | It opens in any browser and on a phone, and every number in it is the solver's |
+| 4 | **Any project, without homework.** From a bare KiCad file it proposes the supplies and what each part draws, from the circuit and the datasheets ([SheetsData](https://sheetsdata.com)), says what is a guess, and lets you correct it | At least 10 open boards that we never used: for how many it gives a useful answer without help, and how many minutes from nothing to that answer |
+| 5 | **Easy to begin.** One line to install, one example that works | Somebody who doesn't know it has an answer for their own board within 10 minutes |
+
+Then speed again, where people turn out to wait.
 
 ## The exam
 
