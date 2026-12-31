@@ -17,13 +17,18 @@ Made for AI agents and people who design boards: C++ without libraries, no netwo
 
 ## Try it
 
-You need a C++23 compiler (GCC 14, Clang 18, or Xcode 16 and later) on Linux or macOS.
+We build with [FTLC](https://github.com/rysana-os/ftlc), a C++ compiler that makes a solver in about a second: 20 to 40 times faster than Clang or GCC on the same machine. So your agent can change the
+solver, build it and ask again without waiting. On Linux or macOS:
 
 ```sh
-git clone https://github.com/octoco-ltd/board-solvers && cd board-solvers
-mkdir -p build && c++ -std=c++23 -O3 -pthread -o build/dc src/dc.cpp
+git clone https://github.com/octoco-ltd/board-solvers && cd board-solvers && mkdir -p build
+tools/ftlc-latest.sh                     # installs the newest FTLC, only from its official project
+tools/ftlc -O3 -o build/dc src/dc.cpp
 build/dc examples/fan-controller/fan-controller.kicad_pcb examples/fan-controller/question.txt --why J3.1 --against J3.2
 ```
+
+No FTLC for your machine, or would you rather use your own compiler? Any that knows C++23 will do (GCC 14, Clang 18, Xcode 16 and later): `c++ -std=c++23 -O3 -pthread -o build/dc src/dc.cpp`.
+The answers are the same, you only wait longer for the build.
 
 The question says what sits between the pins. This one is a 24 V fan controller with 3 A for the fan and 3 A at 5 V:
 
@@ -72,7 +77,7 @@ These solvers are meant to be changed. Is your board unusual? Change the solver,
 you at once when something that worked is broken. What the exam can't see is in [docs/limits.md](docs/limits.md). [CONTRIBUTING.md](CONTRIBUTING.md) has the rules, [GOAL.md](GOAL.md) what
 comes next and when a solver counts as finished, and [SOLVERS.md](SOLVERS.md) every use case we want to cover.
 
-We build with [FTLC](https://github.com/rysana-os/ftlc), which compiles a solver in 0.3 s, and check every version with GCC, Clang or Apple's compiler as well.
+Every version also goes through the exam with GCC, Clang and Apple's compiler, so that the answers don't hang on one compiler.
 
 ## Licence
 

@@ -23,4 +23,7 @@ answer means at the top of `src/dc.cpp`. Pass on how far off an answer can be, a
 checksum, and uses it only if it still gives our known answers. Run it first
 thing in a session: a new version comes out almost every day.
 
+**Everything in the loop is built with `tools/ftlc`, quick experiments too.** Another compiler only for `exam/run --second`, for the memory and thread checkers that FTLC lacks, or where
+[docs/results.md](docs/results.md) has a measurement that shows why. The point is a short round: change a line, build, measure, within a second or so.
+
 FTLC has no OpenMP, and on a Mac it is still marked experimental. If a new version breaks something, make the smallest program that shows it and add it to `tools/ftlc-check.sh`.

@@ -6,14 +6,16 @@ measured. Use the *Wrong answer* form, or add it to the exam.
 ## Build and test
 
 ```sh
-c++ -std=c++23 -O3 -pthread -o build/dc src/dc.cpp
-exam/run --second --offline     # with your own compiler, and without downloads
-exam/run --second               # everything. The first time it fetches about 300 MB of boards and grids
-exam/run --second "one via"     # only the cases with this in their name
+tools/ftlc-latest.sh                    # installs FTLC, the compiler we work with: a solver in about a second
+tools/ftlc -O3 -o build/dc src/dc.cpp
+exam/run --offline              # without downloads
+exam/run                        # everything. The first time it fetches about 300 MB of boards and grids
+exam/run "one via"              # only the cases with this in their name
 exam/run --broken               # breaks the solver on purpose: does the exam notice? After every change to the exam
+exam/run --second               # with a second compiler, your own: before every pull request
 ```
 
-`exam/run` needs Python 3.11 and nothing else. With FTLC (`tools/ftlc-latest.sh` installs it) leave out `--second`: that builds in 0.1 s.
+`exam/run` needs Python 3.11 and nothing else. Without FTLC it takes your own compiler (`CXX`, or `c++`), and only building takes longer.
 
 ## Rules
 
