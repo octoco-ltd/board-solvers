@@ -52,6 +52,7 @@ public:
     static constexpr double kSmallest = 0.35;  // of the thickness of the copper: no cell is smaller
     std::vector<Cell> cells;
     std::vector<Branch> branches;
+    std::vector<int> piece;           // of each pin: the copper, and what parts join to it, that hangs together
     int unknowns = 0;
     std::complex<double> (*leaning)(double cell, double depths, double lean, double full) = at_leaning_edge;  // exam/slant.cpp, which learns that number, puts its own here
 
@@ -69,12 +70,24 @@ public:
             branches.push_back(q);
         }
         find_edges(t);
+        for (const Share& p : at_pin) piece.push_back(p.empty() ? -1 : t.root(p[0].first));
         number(t);
         join_slivers();
         self.resize(b.layers.size());
         for (const Cell& c : cells) if (Own& o = self[c.layer][c.level]; o.flat == 0) o = {mean_inverse(0, 0, 0, c.side, c.side, c.side, c.side) * c.side * c.side, mean_inverse(0, 0, b.thick[c.layer], c.side, c.side, c.side, c.side) * c.side * c.side};
         for (size_t i = 0; i < branches.size(); i++) if (branches[i].r > 0) pipes.push_back(int(i));
         couple_vias();
+    }
+
+    // Other currents into the same pins: amps[state][pin], counted through all nets. In each piece of copper they have to add up to nothing (piece[pin] says which that is)
+    void drive(const std::vector<std::vector<double>>& amps) {
+        states = amps.size();
+        source.assign(states, std::vector<double>(unknowns, 0));
+        for (size_t s = 0; s < states; s++) {
+            std::map<int, double> sum;
+            for (size_t p = 0; p < at_pin.size(); p++) if (const double a = amps[s].at(p); a != 0) { sum[piece[p]] += a; for (const auto& [i, w] : at_pin[p]) for (const auto& [u, q] : made[i]) source[s][u] += a * w * q; }
+            for (const auto& [g, a] : sum) if (std::abs(a) > 1e-6) throw std::logic_error("these currents don't come back");
+        }
     }
 
     // `certain`: how small a part of the volts may be left over. ohm[s][s] is then off by about the square of that, currents and volts in one place by as much. `ohms`: of each part, at this frequency
@@ -686,7 +699,7 @@ private:
     const Ferrite over, under;
     Team& team;
     const double largest;
-    const size_t states;
+    size_t states;
     int values = 0;
     double w = 0;
     std::vector<double> height;

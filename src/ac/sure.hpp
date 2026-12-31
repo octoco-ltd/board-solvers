@@ -47,7 +47,7 @@ private:
     int column(double x) const { return std::clamp(int((x - low.x) / step), 0, nx - 1); }
     int row(double y) const { return std::clamp(int((y - low.y) / step), 0, ny - 1); }
     size_t place(int layer, Vec at) const { return (size_t(layer) * ny + row(at.y)) * nx + column(at.x); }
-    const double step;
+    double step;
     Vec low{1e30, 1e30};
     int nx = 0, ny = 0;
     std::vector<std::vector<float>> of;
@@ -63,8 +63,11 @@ struct Asked {
 };
 struct Sure {
     using C = std::complex<double>;
+    static constexpr int kMost = 4;           // a block holds at most 2^kMost cells along a side
     struct Off { double ohms, reactance; };   // each ohm[s][s] can be off by so much
     std::unique_ptr<Alternating> solver;      // with the cells of the last round
+    std::shared_ptr<Sizes> sizes;             // and what those were asked to be
+    double base = 0;
     std::vector<Alternating::Answer> at;      // for each frequency
     std::vector<std::vector<Off>> off;        // and each state
     int rounds = 0;
@@ -72,10 +75,13 @@ struct Sure {
 // `certain`: how far off the volts of a state may be, as a part of what drives it. Tried at the lowest and at the highest frequency, in every state.
 inline Sure alternating(const Board& b, const Asked& q, Team& team, double certain = 0.01, double base = 0.5, const std::function<void(Alternating&, const std::vector<Alternating::Answer>&, double)>& look = {}) {
     Sure s;
-    constexpr int kMost = 4, kRounds = 9;
+    constexpr int kMost = Sure::kMost, kRounds = 9;
     const double budget = 100'000 * std::max(1., 0.01 / certain);  // cells. What is unsure then stays in what it says
     constexpr double kTold = 0.25;  // of what the doubts add up to: on tracks over planes the volts were a third to a tenth of that off
-    Sizes sizes(b, q.nets, std::min(base, 0.25), base * (1 << kMost));
+    s.base = base;
+    s.sizes = std::make_shared<Sizes>(b, q.nets, std::min(base, 0.25), base * (1 << kMost));
+    Sizes& sizes = *s.sizes;
+    std::unique_ptr<Sizes> asked;             // for the next round, kept only if that one stands
     const size_t states = q.nets.at(0).amps.size();
     const auto [least, most] = std::minmax_element(q.hertz.begin(), q.hertz.end());
     std::vector<double> probes{*least};
@@ -86,7 +92,7 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
     std::vector<std::vector<Sure::Off>> change(probes.size(), std::vector<Sure::Off>(states, {1, 1}));  // from round to round, as a part of the ohms and of the reactance
     for (s.rounds = 1;; s.rounds++) {
         auto finer = std::make_unique<Alternating>(b, q.nets, base, [&](int net, int layer, Vec at) { return sizes(net, layer, at); }, team, kMost, q.parts, q.material, q.above, q.below);
-        if (s.rounds > 2 && double(finer->cells.size()) > 2 * budget) break;  // it came out larger than it looked
+        if (s.rounds > 2 && double(finer->cells.size()) > 2 * budget) { sizes = *asked; break; }  // it came out larger than it looked
         s.solver = std::move(finer);
         std::vector<Alternating::Answer> now;
         std::vector<double> doubt(s.solver->cells.size(), 0.0);
@@ -135,6 +141,7 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
         for (int i : smaller) next += std::exp2(2 * halvings(i)) - 1;
         if (next > budget && !before.empty()) break;  // (the second round always comes: without it nothing shows how much the first is off)
         before = std::move(now);
+        asked = std::make_unique<Sizes>(sizes);
         for (int i : smaller) {
             const Alternating::Cell& c = s.solver->cells[size_t(i)];
             sizes.at_most(c.net, c.layer, {c.x, c.y}, {c.x + c.side, c.y + c.side}, c.side / std::exp2(halvings(i)));

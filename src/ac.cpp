@@ -1,8 +1,9 @@
 // ac.cpp: alternating current in the copper of a KiCad board: what a loop takes to drive, and where its current flows.
-//   ac board.kicad_pcb question.txt [--certain 1] [--cell 0.5] [--answer a.json] [--threads 6]
+//   ac board.kicad_pcb question.txt [--change] [--certain 1] [--cell 0.5] [--answer a.json] [--threads 6]
 //
 // For boards much smaller than the wavelength: every current goes round in the copper, none through the air. It says so when the pins in the file lie more than a tenth of that apart.
 //
+// --change: which part helps most, and which can go. For what is driven in each state: without each part, and with a second one of the same kind on the same pads, at every frequency.
 // --certain: how far off the volts of what is driven may be, in percent. Cells get smaller where that needs it. From 0.3 to 20.
 // --cell: mm, the size to start with where nothing asks for smaller ones.
 // --answer: a file for everything below as JSON: {"states": [...], "facts": [{"fact": "seen", "from": "U1.3", "to": "U1.4", "hertz": 1e6, "ohms": 0.0123, ...}, ...]}
@@ -25,13 +26,17 @@
 //     back  net GND  state on  hertz 1e+06  half within 0.43 mm of /SCK  90% within 2.1 mm
 // The current of a part enters evenly over its pad, or at the end of its leg, whatever a line with pads says.
 //     pair  TX.1 to TX.2 with RX.1 to RX.2  hertz 1.28e+05  henries 1.664e-05  coupling 0.743  link 73.43%  load 9.746  farads 4.782e-08 and 9.979e-08
+//     change U1.3 to U1.4  state on  hertz 1e+07  without C4.1 to C4.2  size 0.91  128% more
+//     change U1.3 to U1.4  state on  hertz 1e+07  twice C4.1 to C4.2  size 0.29  27% less
+//     spare  C7.1 to C7.2  state on  at most 0.4% more without it, at any of these frequencies
+// change: what is left of the volts at the pins that are driven, for 1 A, when one part goes or gets a second one beside it. The best and the worst for each frequency.
 // pair: two lines with amps, each alone in a state of its own. henries: what the one induces in the other; coupling: as a part of the most there can be. link: how much of the power can come across at best, when
 // both sides resonate, with these farads in a row with each, into a load of so many ohms.
 // ohms and henries are what the copper and all parts together put in the way of that current. When a capacitor wins it says farads instead of henries.
 // degrees: how far it runs ahead of the current that is driven. volts are what a meter shows whose leads leave the board at right angles.
 // back: how close to the wire its current comes back in the large copper: half of it (amps times millimetres) flows no further aside than that.
 // It exits 1, with the reason, when it can't give an answer.
-#include "ac/ask.hpp"
+#include "ac/network.hpp"
 #include "parts/facts.hpp"
 #include "parts/shapes.hpp"
 #include <chrono>
@@ -80,7 +85,7 @@ int main(int argc, char** argv) try {
     int threads = cores();
     std::vector<std::string> files;
     std::string answer_to;
-    bool wrong = false;
+    bool wrong = false, change = false;
     const auto number = [&](const char* w, double from, double to) { char* end; const double v = strtod(w, &end); if (end == w || *end || !(v >= from && v <= to)) wrong = true; return wrong ? from : v; };
     for (int i = 1; i < argc; i++) {
         const std::string w = argv[i];
@@ -88,10 +93,11 @@ int main(int argc, char** argv) try {
         else if (w == "--cell" && i + 1 < argc) cell = number(argv[++i], 0.05, 5);
         else if (w == "--threads" && i + 1 < argc) threads = int(number(argv[++i], 1, 256));
         else if (w == "--answer" && i + 1 < argc) answer_to = argv[++i];
+        else if (w == "--change") change = true;
         else if (w.starts_with("--")) wrong = true;
         else files.push_back(w);
     }
-    if (wrong || files.size() != 2) { fputs("ac board.kicad_pcb question.txt [--certain 1] [--cell 0.5] [--answer a.json] [--threads 6]\n", stderr); return 2; }
+    if (wrong || files.size() != 2) { fputs("ac board.kicad_pcb question.txt [--change] [--certain 1] [--cell 0.5] [--answer a.json] [--threads 6]\n", stderr); return 2; }
     const auto t0 = Clock::now();
     Board b = read_board(read(files[0]));
     const Loads l = read_loads(files[1]);
@@ -149,6 +155,47 @@ int main(int argc, char** argv) try {
             if (!wires.empty()) for (size_t k = 0; k < q.asked.nets.size(); k++) if (const Driven& d = q.asked.nets[k]; d.net >= 0 && planes.contains(d.net)) {
                 const std::vector<double> at = aside(b, *got.solver, a, s, int(k), wires, {0.5, 0.9});
                 facts.add("back").s("  net ", "net", b.nets[size_t(d.net)]).s("  state ", "state", state).n("  hertz ", "hertz", l.hertz[f], "%.4g").n("  half within ", "half within mm", at[0], "%.3g").s(" mm of ", "of", names).n("  90% within ", "90% within mm", at[1], "%.3g").text(" mm").say();
+            }
+        }
+        if (change) {  // from the network of the copper: what each part does is then a few dozen equations
+            const Network net(b, q, got, team);
+            for (size_t s = 0; s < states; s++) {
+                std::vector<double> amps;
+                int driven = -1;
+                for (size_t d = 0; d < q.drives.size(); d++) { amps.push_back(l.parts[q.drives[d].part].value[q.states[s]]); if (amps.back() != 0) driven = driven == -1 ? int(d) : -2; }
+                if (driven < 0 || !l.rows.empty()) { facts.add("note").s("  ", "text", "state " + l.states[q.states[s]] + ": --change needs one line with amps that aren't 0, and no other currents").say(); continue; }
+                const Posed::Way& at = q.drives[size_t(driven)];
+                const Part& of = l.parts[at.part];
+                std::vector<double> most(q.parts.size(), 0);  // how much more there is without each part, at any frequency
+                for (size_t f = 0; f < l.hertz.size(); f++) {
+                    const std::vector<C> ohms = q.asked.ohms(l.hertz[f]);
+                    const auto size = [&](const std::vector<C>& z) { const auto c = net.with(f, q.parts, z, q.drives, amps); return std::abs((c.volts[size_t(at.from)] - c.volts[size_t(at.to)]) / of.value[q.states[s]]); };
+                    const double now = size(ohms);
+                    struct Try { double size; size_t part; bool twice; };
+                    std::vector<Try> tries;
+                    for (size_t k = 0; k < q.parts.size(); k++) if (q.parts[k].part != Posed::npos) {
+                        std::vector<C> z = ohms;
+                        z[k] = ohms[k] / 2.; tries.push_back({size(z), k, true});
+                        z[k] = {INFINITY, 0};
+                        double without;
+                        try { without = size(z); } catch (const std::exception&) { without = INFINITY; }  // the current has no other way
+                        tries.push_back({without, k, false});
+                        most[k] = std::max(most[k], without / now - 1);
+                    }
+                    std::sort(tries.begin(), tries.end(), [](const Try& x, const Try& y) { return x.size < y.size; });
+                    const auto say = [&](const Try& t) {
+                        const Part& p = l.parts[q.parts[t.part].part];
+                        auto fact = facts.add("change");
+                        fact.s(" ", "from", of.from).s(" to ", "to", of.to).s("  state ", "state", l.states[q.states[s]]).n("  hertz ", "hertz", l.hertz[f], "%.4g").s(t.twice ? "  twice " : "  without ", t.twice ? "twice" : "without", p.from).s(" to ", "and", p.to);
+                        if (std::isfinite(t.size)) fact.n("  size ", "size", t.size, "%.4g").n("  ", t.size < now ? "% less" : "% more", 100 * std::abs(t.size / now - 1), "%.3g").text(t.size < now ? "% less" : "% more").say();
+                        else fact.text("  the current can't come back").only("size", "null").say();
+                    };
+                    if (!tries.empty()) { say(tries.front()); if (tries.size() > 1) say(tries.back()); }
+                }
+                for (size_t k = 0; k < q.parts.size(); k++) if (q.parts[k].part != Posed::npos && most[k] < 0.02) {
+                    const Part& p = l.parts[q.parts[k].part];
+                    facts.add("spare").s("  ", "from", p.from).s(" to ", "to", p.to).s("  state ", "state", l.states[q.states[s]]).n("  at most ", "% more", 100 * std::max(0.0, most[k]), "%.2g").text("% more without it, at any of these frequencies").say();
+                }
             }
         }
         // Two lines with amps, each alone in a state of its own: what comes across from the one to the other
