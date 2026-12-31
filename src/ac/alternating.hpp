@@ -17,6 +17,7 @@
 #include "../parts/cells.hpp"
 #include "../parts/coupling.hpp"
 #include "posts.hpp"
+#include <unordered_map>
 #include "edge.hpp"
 #include "ferrite.hpp"
 #include "../parts/sparse.hpp"
@@ -295,6 +296,44 @@ public:
             double few = (edges > 0.5 && one < 0.5 * edges) || (q.full < kSliver && !joined[i]) ? 0.3 - std::log(q.full) : 0;
             if (!few && one > 0.1) for (int c : q.corner) for (Vec o : {first[size_t(c)], facing[size_t(c)]}) if (q.out.x * o.x + q.out.y * o.y < -0.3 * one * one) few = 0.2;
             if (few > 0) all[i] += omega * mu / (2 * pi) * few * square * q.full * q.full * q.side * q.side * q.side;
+        }
+        const std::vector<double> hidden = unseen(k, a.values);
+        for (size_t i = 0; i < cells.size(); i++) all[i] += omega * mu / (2 * pi) * kUnseen * hidden[i];
+        return all;
+    }
+    // What the smaller cells on the other layers carry changes within a larger one: under a track the current of a plane comes back in a strip as wide as the track. A cell wider than that can't show it, and
+    // its neighbours carry about the same, so nothing else tells. In A^2 mm: how much that current differs from its mean over the cell, squared, times the width over which it could be answered.
+    // Layers add up as they are seen from there, for behind a plane that carries the current back there is nothing left to answer.
+    std::vector<double> unseen(const std::vector<C>& k, int values) const {
+        if (!looked) {
+            looked = true;
+            struct Hash { size_t operator()(uint64_t v) const { return size_t(v * 0x9E3779B97F4A7C15ull >> 13); } };
+            const auto key = [](int layer, int level, int64_t x, int64_t y) { return uint64_t(layer) << 58 ^ uint64_t(level) << 53 ^ uint64_t(x & 0x3ffffff) << 26 ^ uint64_t(y & 0x3ffffff); };
+            std::unordered_map<uint64_t, int, Hash> at;
+            std::vector<unsigned> levels(board.layers.size(), 0);
+            for (size_t i = 0; i < cells.size(); i++) { const Cell& c = cells[i]; at[key(c.layer, c.level, std::lround(c.x / c.side), std::lround(c.y / c.side))] = int(i); levels[size_t(c.layer)] |= 1u << c.level; }
+            for (size_t j = 0; j < cells.size(); j++) for (size_t l = 0; l < levels.size(); l++) if (const Cell& c = cells[j]; levels[l] && int(l) != c.layer) {
+                const int64_t x = std::lround(c.x / c.side), y = std::lround(c.y / c.side);
+                for (int up = 1; up <= c.level; up++) if (levels[l] >> (c.level - up) & 1) if (const auto f = at.find(key(int(l), c.level - up, x >> up, y >> up)); f != at.end()) {
+                    const double side = cells[size_t(f->second)].side, seen = std::exp(-pi * std::abs(height[l] - height[size_t(c.layer)]) / side);
+                    if (seen > 0.02) behind.push_back({f->second, int(j), float(seen)});
+                    break;
+                }
+            }
+            std::sort(behind.begin(), behind.end(), [](const Over& a, const Over& b) { return a.larger < b.larger; });
+        }
+        std::vector<double> all(cells.size(), 0);
+        for (size_t from = 0, to; from < behind.size(); from = to) {
+            const Cell& q = cells[size_t(behind[from].larger)];
+            const double part = q.side / 4;
+            C has[16][2] = {};
+            for (to = from; to < behind.size() && behind[to].larger == behind[from].larger; to++) {
+                const Cell& c = cells[size_t(behind[to].smaller)];
+                const int x = std::clamp(int((c.x + c.side * 1e-6 - q.x) / part), 0, 3), y = std::clamp(int((c.y + c.side * 1e-6 - q.y) / part), 0, 3), wide = c.side > 1.5 * part ? 2 : 1;
+                const double much = behind[to].seen * (wide > 1 ? c.full : c.full * c.side * c.side / (part * part));
+                for (int v = y; v < std::min(4, y + wide); v++) for (int u = x; u < std::min(4, x + wide); u++) for (int d : {0, 1}) has[4 * v + u][d] += k[size_t(behind[to].smaller) * values + d] * much;
+            }
+            for (int d : {0, 1}) { C mean = 0; double square = 0; for (const auto& h : has) { mean += h[d] / 16.; square += std::norm(h[d]); } all[size_t(behind[from].larger)] += std::max(0., square - 16 * std::norm(mean)) * part * part * q.side * q.full; }
         }
         return all;
     }
@@ -1019,8 +1058,9 @@ private:
         return all;
     }
 
-    static constexpr double kTwoFaces = 1.2;  // skin depths in the copper from which its two faces count apart
+    static constexpr double kTwoFaces = 0.5;  // skin depths in the copper from which its two faces count apart. Between planes the current moves to the inner ones: at 0.5 that adds 0.6% to the ohms, at 1.2 it would be 18%
     static constexpr double kFacing = 0.7;    // of the heat at an edge: how much it is unsure for each cell in a gap to another edge
+    static constexpr double kUnseen = 1;    // how much of that the answer of the plane would take away
     static constexpr double kSliver = 0.5;    // less copper than this in a cell can't have an edge on its own
     static constexpr int kMost = 300;
     static constexpr double kLeast = 1e-7;    // ohms: what counts as nothing for the equations
@@ -1050,6 +1090,9 @@ private:
     std::vector<char> joined;                             // of each cell: is it a sliver in one of those
     std::vector<Share> ties;                       // every corner as a mixture of those that count
     mutable std::vector<std::pair<int, double>> facing;
+    struct Over { int larger, smaller; float seen; };
+    mutable std::vector<Over> behind;               // of cells on different layers, one within the other
+    mutable bool looked = false;
     std::vector<char> steady, bends;               // of each corner: whether no edge touches it; of each cell: whether none of its corners has one
     std::vector<std::array<int, 4>> corner_of;     // of each cell, and how much its mean says about each
     std::vector<std::array<double, 4>> part_of;

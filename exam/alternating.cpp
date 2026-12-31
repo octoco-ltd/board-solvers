@@ -379,25 +379,53 @@ static void loops(Team& team) {
         }
         line("volts between two places of one track", cells, worst, 0.02, now() - t0, text("%d of them, worst: %s", count, where.c_str()));
     }
-    if (asked("current that spreads between planes")) {  // from one round pad to another, on two large planes, and back on the other plane. Where it spreads out it changes most from cell to cell
+    // From one round pad to another, on two large planes, and back on the other plane. Where it spreads out it changes most from cell to cell
+    struct Spread { double high, r, apart, part; };
+    const Spread shapes[] = {{0.4, 0.5, 6, 4}, {0.2, 0.3, 4, 6}, {1.5, 0.8, 5, 5}};
+    const auto bench = [](const Spread& s) {
+        Bench q(2, {s.high}, 20);
+        const auto disc = [&](Vec at) { std::vector<Vec> p; for (int i = 0; i < 64; i++) p.push_back(q.at(at + Vec{std::cos(i * known::pi / 32), std::sin(i * known::pi / 32)} * s.r)); return kicad::polygon(p); };
+        const double far = 40;
+        const Vec a{-s.apart / 2, 0}, b{s.apart / 2, 0};
+        for (int n : {1, 2}) { q.copper(n, n - 1, q.box(-far, -far, far, far)); q.pin(n, n - 1, disc(a), n == 1 ? 1 : -1); q.pin(n, n - 1, disc(b), n == 1 ? -1 : 1); }
+        return q;
+    };
+    const auto formula = [](const Spread& s, double f) { return known::spreading(s.r * 1e-3, s.apart * 1e-3, 35e-6, s.high * 1e-3, kRho, f); };
+    if (asked("current that spreads between planes")) {  // on small cells, and on ones four times as large
         const double t0 = now();
         double worst = 0; std::string where; size_t cells = 0; int count = 0;
-        for (const auto& [high, r, apart, part] : {std::array{0.4, 0.5, 6., 4.}, std::array{0.2, 0.3, 4., 6.}, std::array{1.5, 0.8, 5., 5.}}) {
-            Bench q(2, {high}, 20);
-            const auto disc = [&](Vec at) { std::vector<Vec> p; for (int i = 0; i < 64; i++) p.push_back(q.at(at + Vec{std::cos(i * known::pi / 32), std::sin(i * known::pi / 32)} * r)); return kicad::polygon(p); };
-            const double far = 40;
-            const Vec a{-apart / 2, 0}, b{apart / 2, 0};
-            for (int n : {1, 2}) { q.copper(n, n - 1, q.box(-far, -far, far, far)); q.pin(n, n - 1, disc(a), n == 1 ? 1 : -1); q.pin(n, n - 1, disc(b), n == 1 ? -1 : 1); }
-            Alternating s(q.b, q.nets, 1, [&, r = r, part = part](int, int, Vec at) { return std::max(r, std::min(length(at - q.at(a)), length(at - q.at(b)))) / part; }, team);
+        for (double larger : {1, 4}) for (const Spread& p : shapes) {
+            const Bench q = bench(p);
+            const Vec a = q.at({-p.apart / 2, 0}), b = q.at({p.apart / 2, 0});
+            Alternating s(q.b, q.nets, 1, [&](int, int, Vec at) { return larger * std::max(p.r, std::min(length(at - a), length(at - b))) / p.part; }, team);
             cells = std::max(cells, s.cells.size());
             for (double f : {1e5, 3e6, 1e8}) {
-                const C got = s.at(f, 1e-4).ohm[0], want = known::spreading(r * 1e-3, apart * 1e-3, 35e-6, high * 1e-3, kRho, f);
+                const C got = s.at(f, 1e-4).ohm[0], want = formula(p, f);
                 const double off = std::abs(got - want) / std::abs(want);
-                if (getenv("EACH")) printf("  %g high, pads of %g, %g apart, %g Hz: %.5g%+.5gj mohm, by formula %.5g%+.5gj, %zu cells\n", high, 2 * r, apart, f, got.real() * 1e3, got.imag() * 1e3, want.real() * 1e3, want.imag() * 1e3, s.cells.size());
-                count++; if (!(off <= worst)) { worst = off; where = text("%g mm high, pads of %g, %g apart, %g Hz: %.4g%+.4gj mohm, by formula %.4g%+.4gj", high, 2 * r, apart, f, got.real() * 1e3, got.imag() * 1e3, want.real() * 1e3, want.imag() * 1e3); }
+                count++; if (!(off <= worst)) { worst = off; where = text("%g mm high, pads of %g, %g apart, %g Hz: %.4g%+.4gj mohm, by formula %.4g%+.4gj, %zu cells", p.high, 2 * p.r, p.apart, f, got.real() * 1e3, got.imag() * 1e3, want.real() * 1e3, want.imag() * 1e3, s.cells.size()); }
             }
         }
         line("current that spreads between planes", cells, worst, 0.01, now() - t0, text("%d of them, worst: %s", count, where.c_str()));
+    }
+    if (asked("what it says of current that spreads")) {  // the same as somebody would ask it: ohms and henries each on their own, against how far off it says they can be
+        const double t0 = now();
+        double worst = 0; std::string where; size_t cells = 0; int count = 0, outside = 0;
+        const std::vector<double> hertz = {1e5, 1e6, 2e6, 5e6, 1e7, 1e8};
+        for (const Spread& p : shapes) {
+            const Bench q = bench(p);
+            const Sure s = alternating(q.b, {q.nets, {}, [](double) { return std::vector<C>(); }, hertz}, team);
+            cells = std::max(cells, s.solver->cells.size());
+            for (size_t f = 0; f < hertz.size(); f++) {
+                const C got = s.at[f].ohm[0], want = formula(p, hertz[f]);
+                for (const auto& [g, w, says, what] : {std::tuple(got.real(), want.real(), s.off[f][0].ohms, "ohms"), std::tuple(got.imag(), want.imag(), s.off[f][0].reactance, "henries")}) {
+                    const double off = std::abs(g / w - 1);
+                    count++; outside += std::abs(g - w) > says;
+                    if (getenv("EACH")) printf("  %g high, %g Hz, %s: %.4g, by formula %.4g, %.2f%% off, says %.2f%%\n", p.high, hertz[f], what, g * 1e3, w * 1e3, 100 * off, 100 * says / std::abs(g));
+                    if (!(off <= worst)) { worst = off; where = text("%s, %g mm high, pads of %g, %g apart, %g Hz: %.4g mohm, by formula %.4g, says %.2g%%", what, p.high, 2 * p.r, p.apart, hertz[f], g * 1e3, w * 1e3, 100 * says / std::abs(g)); }
+                }
+            }
+        }
+        line("what it says of current that spreads", cells, outside ? 1 : worst, 0.05, now() - t0, text("%d numbers, %d outside what it says; worst: %s", count, outside, where.c_str()));
     }
     if (asked("two vias between planes")) {  // down the one and up the other. The drive sits in a ring-shaped slit round the first
         const double t0 = now();
