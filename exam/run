@@ -62,7 +62,7 @@ COUPLING = ["the mean of 1/r between two rectangles", "squares of one size", "sq
 KNOWN = ["the known answers for alternating current"]
 EDGE = ["what happens at an edge", "what happens at an edge in a cell"]
 SLANTED = ["what happens at a slanted edge"]
-ALTERNATING = ["a track over a plane", "a wire over a large sheet", "parts between nets", "what one ring induces in another", "a ring over a copper sheet", "a rectangle of track", "two vias between planes", "made-up loops", "a leg and a via as the frequency rises", "two tracks side by side", "what it says between two edges", "current that spreads between planes", "volts between two places of one track", "coils from their measures", "coils that somebody measured", "frequencies between two that were solved", "what it says of current that spreads", "what it says of a track over a large plane"]
+ALTERNATING = ["a track over a plane", "a wire over a large sheet", "parts between nets", "what one ring induces in another", "a ring over a copper sheet", "a rectangle of track", "two vias between planes", "made-up loops", "a leg and a via as the frequency rises", "two tracks side by side", "what it says between two edges", "current that spreads between planes", "volts between two places of one track", "coils from their measures", "coils that somebody measured", "frequencies between two that were solved", "what it says of current that spreads", "what it says of a track over a large plane", "what it says where it begins with large cells"]
 GANDER = ["the return current on gander"]
 ASKED = ["a loop of track with a capacitor in it", "alternating current, states and supplies", "alternating current, what makes no sense", "two coils that charge without a wire", "shapes that make no sense", "which capacitor or via helps most", "the copper as a network", "a coil for so many henries", "capacitance between nets"]  # src/ac.cpp, as people use it
 WHY = {"what a row of tracks takes": 5e-3, "a second via": 5e-3, "nothing helps more": 5e-3, "volts that pass zero": 0.05, "twice the copper": 5e-3, "room for a second via": 0.5}  # what takes the voltage by formula; the best change against every change there is
@@ -1044,20 +1044,23 @@ def asked(program, name):
     if far not in answer("pin on\nhertz 2e9\nU1.1 U1.2 amps 1\nC1.1 C1.2 ohms 0\n").stdout:
         return False, None, None, 0, "it doesn't say that this is too large for its frequency"
     if name == ASKED[3]:
-        # What it says comes across at best, with its own capacitors and its own load put in as parts: all of what goes in is lost in the coils or arrives.
-        # The two questions get cells of their own, and the ohms of the coils differ by up to 2% between those unless they are small
+        # What it says comes across at best, with its own capacitors and its own load put in as parts: all of what goes in is lost in the coils or arrives
+        # Both on small cells: each question gets cells of its own, and 0.2% is less than what large ones leave open in the ohms
+        small = "--cell", "0.25"
         shape = "stack 0.07 0.2 0.07  5  0.07 0.2 0.07\ncoil TX round turns 8 outer 40 wide 1 gap 0.3 layers 1 2\ncoil RX square turns 6 outer 36 wide 1 gap 0.4 layers 3 4 at 4 2\n"
         sheets = "ferrite below 0.2 thick 0.5 mu 200\nferrite above 0.3 thick 1 mu 100\n"
         board.write_text(shape)
-        pair = facts("pin tx rx\nhertz 1.28e5\nTX.1 TX.2 amps 1 0\nRX.1 RX.2 amps 0 1\n" + sheets, "pair", "--certain", "0.3")[0]
-        loads.write_text(f"pin on\nhertz 1.28e5\n@in TX.2 amps 1\n@in TX.1 farads {pair['farads']}\nRX.1 @out farads {pair['farads of the other']}\n@out RX.2 ohms {pair['load']}\n" + sheets)
-        run(program, board, loads, "--answer", file, "--certain", "0.3")
-        all = json.loads(file.read_text())["facts"]
-        seen, load = next(f for f in all if f["fact"] == "seen"), next(f for f in all if f["fact"] == "part" and f["from"] == "@out")
-        arrives = 100 * load["amps"] ** 2 * pair["load"] / seen["ohms"]
+        pair = facts("pin tx rx\nhertz 1.28e5\nTX.1 TX.2 amps 1 0\nRX.1 RX.2 amps 0 1\n" + sheets, "pair", *small)[0]
+        def built(ohms):
+            loads.write_text(f"pin on\nhertz 1.28e5\n@in TX.2 amps 1\n@in TX.1 farads {pair['farads']}\nRX.1 @out farads {pair['farads of the other']}\n@out RX.2 ohms {ohms}\n" + sheets)
+            run(program, board, loads, "--answer", file, *small)
+            all = json.loads(file.read_text())["facts"]
+            seen, load = next(f for f in all if f["fact"] == "seen"), next(f for f in all if f["fact"] == "part" and f["from"] == "@out")
+            return 100 * load["amps"] * load["volts"] / seen["ohms"], seen["degrees"]
+        (arrives, turned), *others = [built(pair["load"] * more) for more in (1, 1.25, 0.8)]  # with another load less arrives
         worst = abs(arrives / pair["link %"] - 1)
         # and both resonate: hardly more than ohms are left
-        return within(worst, 2e-3) and abs(seen["degrees"]) < 10, worst, 2e-3, 1e3 * (time.monotonic() - start), f"coupling {pair['coupling']}, {pair['link %']}% at best; built from parts {arrives:.2f}%"
+        return within(worst, 2e-3) and abs(turned) < 10 and max(o for o, _ in others) < arrives, worst, 2e-3, 1e3 * (time.monotonic() - start), f"coupling {pair['coupling']}, {pair['link %']}% at best; built from parts {arrives:.2f}%"
     if name == ASKED[4]:
         loads.write_text("pin on\nhertz 1e6\nL1.1 L1.2 amps 1\n")
         stack = "stack 0.035 1.5 0.035\n"
@@ -1107,9 +1110,9 @@ def asked(program, name):
     if name == ASKED[8]:
         def farads(copper, er, *nets):
             board.write_text(copper)
-            run(program, board, "--farads", *nets, "--laminate", er, "--answer", file)
+            cells.append(int(re.search(r"(\d+) cells", run(program, board, "--farads", *nets, "--laminate", er, "--answer", file).stderr)[1]))
             return {(f["from"], f["to"]): (f["farads"], f["off farads"]) for f in json.loads(file.read_text())["facts"] if f["fact"] == "farads"}
-        e0, tried = 8.8541878128e-12, []
+        e0, tried, cells = 8.8541878128e-12, [], []
         # Two square plates with the field at their rim (Nishiyama and Nakamura 1994, within 0.3% for plates this close)
         plates = farads("stack 0.002 0.198 0.002\narea A layer 1 -10 -10 10 -10 10 10 -10 10\narea B layer 2 -10 -10 10 -10 10 10 -10 10\n", 1, "A", "B")["A", "B"]
         tried.append(("two plates", plates[0] / (e0 * 0.02 * 0.02 / 0.0002 * (1 + 2.343 * 0.01 ** 0.891)) - 1, 0.01))
@@ -1134,7 +1137,8 @@ def asked(program, name):
         k = 1 / math.cosh(math.pi * 0.4 / 2)
         tried.append(("a track between two planes", ((two["S", "A"][0] + two["S", "B"][0]) - (one["S", "A"][0] + one["S", "B"][0])) / 0.01 / (4 * e0 * 4.3 * quarter(math.sqrt(1 - k * k)) / quarter(k)) - 1, 0.02))
         worst = max(tried, key=lambda a: abs(a[1]) / a[2])
-        return not any(abs(off) > limit for _, off, limit in tried), abs(worst[1]), worst[2], 1e3 * (time.monotonic() - start), f"{len(tried)} of them, worst: {worst[0]}"
+        # Without what it knows of charge at an edge it gets there as well, with four times as many cells
+        return max(cells) < 50_000 and not any(abs(off) > limit for _, off, limit in tried), abs(worst[1]), worst[2], 1e3 * (time.monotonic() - start), f"{len(tried)} of them, worst: {worst[0]}; {max(cells):,} cells at most"
     if name == ASKED[7]:
         # Bars that all feel each other give 5 turns of 0.5 mm, 30 mm across, 1.265 uH (the case "coils from their measures"). So whoever asks for that gets those 5 turns, and what else fits. Each put in again
         want, drive = 1.265e-6, "pin on\nhertz 2e3\nL1.1 L1.2 amps 1\n"
@@ -1267,7 +1271,7 @@ def broken(only):
                 shutil.copy(HERE / file, copy / "exam")
         program = copy / pathlib.Path(source).stem
         subprocess.run([str(ROOT / "tools/ftlc"), "-O3", "-o", str(program), str(copy / source)], check=True, cwd=ROOT)
-        judge = {"exam/every_net.cpp": lambda n: complex_board(program, n) if n in COMPLEX else bars(program, n), "src/dc.cpp": lambda n: noticed(fooled, program, n) if n in FOOLED else noticed(changes, program, n) if n in CHANGES else noticed(promises, program, n) if n in PROMISES else noticed(followed, program, n) if n in FOLLOWED else noticed(used, program, n) if n in USE else noticed(picture_by_formula, program, n) if n in PICTURE else noticed(picture_beside_slit, program, n) if n in SLIT else noticed(picture_of_board, program, n) if n in PICTURES else board_text(program, *BOARDS[n]), "src/ac.cpp": lambda n: noticed(picture_of_alternating, program, n)}.get(source)
+        judge = {"exam/every_net.cpp": lambda n: complex_board(program, n) if n in COMPLEX else bars(program, n), "src/dc.cpp": lambda n: noticed(fooled, program, n) if n in FOOLED else noticed(changes, program, n) if n in CHANGES else noticed(promises, program, n) if n in PROMISES else noticed(followed, program, n) if n in FOLLOWED else noticed(used, program, n) if n in USE else noticed(picture_by_formula, program, n) if n in PICTURE else noticed(picture_beside_slit, program, n) if n in SLIT else noticed(picture_of_board, program, n) if n in PICTURES else board_text(program, *BOARDS[n]), "src/ac.cpp": lambda n: noticed(picture_of_alternating if n in ALTERNATING_PICTURE else asked, program, n)}.get(source)
         try:
             results = [(n, judge(n)) for n in notice] if judge else [(n, r) for _, n, r in ({"exam/copper.cpp": copper, **dict.fromkeys(["exam/coupling.cpp", "exam/edge.cpp", "exam/slant.cpp", "exam/alternating.cpp"], limited), "exam/equations.cpp": equations, "exam/currents.cpp": currents, "exam/why.cpp": why, "exam/circuit.cpp": lambda p: currents(p, CIRCUITS)}[source](program, *(notice if source in ("exam/copper.cpp", "exam/alternating.cpp") else ()))) if n in notice]
         except RuntimeError as e:  # it stopped
@@ -1303,14 +1307,14 @@ def broken(only):
             ("gives every part half of its ohms", (("ohms_of[i] = impedance[i - first_link];", "ohms_of[i] = 0.5 * impedance[i - first_link];"),), "exam/alternating.cpp", ALTERNATING[2:3]),
             ("lets copper that nobody drives lie still", (("    void add(const Driven& d, int k, double h, const Size& size, int most, Together& t) {\n", "    void add(const Driven& d, int k, double h, const Size& size, int most, Together& t) {\n        if (d.pins.empty()) return;\n"),), "exam/alternating.cpp", ALTERNATING[4:5]),
             ("forgets that a via is a coil", (("out[pipes[i]] += C(0, w) * along[i];", "out[pipes[i]] += C(0, 0) * along[i];"),), "exam/alternating.cpp", ALTERNATING[6:7]),
-            ("claims a tenth of its doubt", (("{(of(&Sure::Off::ohms) + 0.025) * std::abs(z.real()), (of(&Sure::Off::reactance) + 0.01) *", "{0.1 * (of(&Sure::Off::ohms) + 0.025) * std::abs(z.real()), 0.1 * (of(&Sure::Off::reactance) + 0.01) *"),), "exam/alternating.cpp", ALTERNATING[7:8]),
+            ("claims a tenth of its doubt", (("{(of(&Sure::Off::ohms) + 0.025) * std::abs(z.real()), (of(&Sure::Off::reactance) + 0.01) *", "{0.1 * (of(&Sure::Off::ohms) + 0.025) * std::abs(z.real()), 0.1 * (of(&Sure::Off::reactance) + 0.01) *"),), "exam/alternating.cpp", ["what it says between two edges"]),
             ("trusts the first cells it makes", (("if ((worst <= certain && !before.empty() && moved <= certain) ||", "if (true ||"), ("return change[p][k].*which + unsure[p][k].*which;", "return 0.0;")), "exam/alternating.cpp", ALTERNATING[7:8]),
             ("winds the second layer of a coil back",  (("                        else if (size[0] == size.back()) v = {v.y, v.x};\n", ""), ("if (round) { const double t = 2 * (v.x * e.x + v.y * e.y) / l2; v = e * t - v; }\n                        else v = {-v.x, v.y};", "(void)l2;")), "exam/alternating.cpp", ["coils from their measures"]),
             ("lets current fill a leg at any frequency", (("return z / 2. / tail;", "return 1;"),), "exam/alternating.cpp", ALTERNATING[8:9]),
             ("stops before it is done", (("while (std::abs(left[k]) > certain * whole) {", "while (std::abs(left[k]) > 300 * certain * whole) {"),), "exam/alternating.cpp", ALTERNATING[1:2]),
             ("lets the bend of a current give way", (("q.bend = q.even + jw * k * flat * 10.;", "q.bend = q.even + jw * k * flat * 0.1;"),), "exam/alternating.cpp", ["what it says of current that spreads"]),
             ("takes both faces of the copper for one at a few MHz", (("kTwoFaces = 0.5;", "kTwoFaces = 1.2;"),), "exam/alternating.cpp", ["what it says of current that spreads"]),
-            ("doesn't see what small cells do over a large one", (("kUnseen = 1;", "kUnseen = 0;"),), "exam/alternating.cpp", ["what it says of a track over a large plane"]),
+            ("doesn't see what small cells do over a large one", (("kUnseen = 1;", "kUnseen = 0;"),), "exam/alternating.cpp", ["what it says where it begins with large cells"]),
             ("forgets what changes within a cell", (("            const double part = cells[i].full * cells[i].side * cells[i].side / 12;\n            for (int c : corner_of[i])", "            const double part = 0;\n            for (int c : corner_of[i])"),), "exam/alternating.cpp", ["current that spreads between planes"]),
             ("doesn't look across a gap", (("if (const auto& [other, away] = across_gap(i); other >= 0)", "if (const auto& [other, away] = across_gap(i); other >= 0 && false)"),), "exam/alternating.cpp", ["what it says between two edges"]),
             ("thinks that a part changes nothing else", (("return first * x / (1. + x * second / first);", "return first * x;"),), "src/ac.cpp", ["which capacitor or via helps most"]),

@@ -143,6 +143,6 @@ int main(int argc, char** argv) {
     for (int k = 0; k < kTries; k++) { const Try& q = all[k]; if (q.off.real() > ohms) { ohms = q.off.real(); worst = k; } henries = std::max(henries, q.off.imag()); mean += q.off.real() / kTries; before += q.before.real() / kTries; }
     if (getenv("EACH")) for (const Try& q : all) printf("%5.1f degrees, shift %.2f, cell %.2f, depths %.2f, %.0f across: ohms %.3f (without %.3f) henries %.4f (without %.4f)\n", q.degrees, q.shift, q.s.cell, q.s.depths, q.s.across, q.off.real(), q.before.real(), q.off.imag(), q.before.imag());
     const Try& w = all[worst];
-    printf("what happens at a slanted edge | %d | %.3e | 1.5e-1 | %.1f | ohms; on average %.1f%%, without the table %.1f%%; henries %.2f%%; worst: %.0f degrees, a cell of %.2g thicknesses, %.2g skin depths\n", kTries, ohms,
+    printf("what happens at a slanted edge | %d | %.3e | 1.5e-1 | %.1f | ohms; on average %.1f%% (1 allowed), without the table %.1f%%; henries %.2f%%; worst: %.0f degrees, a cell of %.2g thicknesses, %.2g skin depths\n", kTries, mean > 0.01 ? 1 : ohms,
            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), 100 * mean, 100 * before, 100 * henries, w.degrees, w.s.cell, w.s.depths);
 }

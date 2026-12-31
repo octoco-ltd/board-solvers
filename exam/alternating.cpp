@@ -136,6 +136,40 @@ static void asked_over_a_plane(Team& team) {
     line(name, cells, outside ? 1 : worst, 0.05, now() - t0, text("%d numbers, %d outside what it says; worst: %s", count, outside, where.c_str()));
 }
 
+// The same with first cells of 2 mm, as on a large board: a track over a plane, and one between two areas of a net on its own layer, which then share a cell with it. The current comes back in their
+// edges, and nothing in those large cells shows that. Against small cells from the start.
+static void large_cells_first(Team& team) {
+    const std::string name = "what it says where it begins with large cells";
+    if (!asked(name)) return;
+    const double t0 = now();
+    double worst = 0; std::string where; size_t cells = 0; int count = 0, outside = 0;
+    const std::vector<double> hertz{1e5, 1e7, 1e8};
+    for (bool beside : {false, true}) for (double wide : {0.2, 1.}) {
+        const double gap = beside ? wide : 0, edge = wide / 2 + gap, l = 30, far = 12;
+        Bench q(2, {0.235}, 0);
+        q.middle = {0.013, 0.031};
+        const auto track = [&](double x0, double x1) { return q.box(x0, -wide / 2, x1, wide / 2); };
+        q.copper(1, 0, track(0, l));
+        if (beside) { q.copper(2, 0, q.box(-1, edge, l + 1, edge + far)); q.copper(2, 0, q.box(-1, -edge - far, l + 1, -edge)); for (double x : {-2., l + 1}) q.copper(2, 0, q.box(x, -edge - far, x + 1, edge + far)); }
+        else q.copper(2, 1, q.box(-1, -far, l + 1, far));
+        for (double x : {0., l - 0.2}) { q.pin(1, 0, track(x, x + 0.2), x == 0 ? 1 : -1); q.pin(2, beside ? 0 : 1, beside ? q.box(x, edge, x + 0.2, edge + 0.2) : track(x, x + 0.2), x == 0 ? -1 : 1); }
+        const Alternating::Size small = [&](int net, int, Vec v) { const double y = std::max(0., std::abs(v.y - q.middle.y) - edge); return net == 0 ? wide / 6 : beside ? std::max(wide / 6, y / 5) : std::max(0.125, std::abs(v.y) / 6); };
+        Alternating fine(q.b, q.nets, 0.5, small, team);
+        const Sure s = alternating(q.b, {q.nets, {}, [](double) { return std::vector<C>(); }, hertz}, team, 0.01, 2);
+        cells = std::max(cells, s.solver->cells.size());
+        for (size_t f = 0; f < hertz.size(); f++) {
+            const C is = s.at[f].ohm[0], want = fine.at(hertz[f], 1e-3).ohm[0];
+            for (const auto& [v, w, says, what] : {std::tuple(is.real(), want.real(), s.off[f][0].ohms, "ohms"), std::tuple(is.imag(), want.imag(), s.off[f][0].reactance, "henries")}) {
+                const double off = std::abs(v / w - 1);
+                count++; outside += std::abs(v - w) > says;
+                if (getenv("EACH")) printf("  %g wide %s, %g Hz, %s: %.2f%% off, says %.2f%%\n", wide, beside ? "between two areas" : "over a plane", hertz[f], what, 100 * off, 100 * says / v);
+                if (!(off <= worst)) { worst = off; where = text("%g wide %s, %s at %g Hz, says %.1f%%", wide, beside ? "between two areas" : "over a plane", what, hertz[f], 100 * says / v); }
+            }
+        }
+    }
+    line(name, cells, outside ? 1 : worst, 0.05, now() - t0, text("%d numbers, %d outside what it says; worst: %s", count, outside, where.c_str()));
+}
+
 // Parts between nets, against the laws they obey. A track over a plane, driven at the one end and closed at the other: by a pin's current of its own, by a part, or by two parts side by side.
 static void parts(Team& team) {
     const std::string name = "parts between nets";
@@ -322,7 +356,7 @@ static void facing_edges(Team& team) {
     const double t0 = now();
     double worst = 0; std::string where; size_t cells = 0; int count = 0, outside = 0;
     const std::vector<double> hertz{1e5, 1e6, 1e7, 1e8};
-    for (const auto& [wide, gap, degrees] : {std::array{1., 0.3, 45.}, std::array{0.5, 0.2, 0.}, std::array{0.2, 0.15, 10.}, std::array{1., 0.3, 30.}}) {
+    for (const auto& [wide, gap, degrees] : {std::array{1., 0.3, 45.}, std::array{0.5, 0.2, 0.}, std::array{0.2, 0.15, 10.}, std::array{1., 0.3, 30.}, std::array{0.8, 0.125, 22.}, std::array{1.95, 0.125, 7.}}) {
         const double l = 10 * (wide + gap);
         std::vector<C> z[2], want;
         for (int k : {0, 1}) { const Bench q = two_tracks(wide, gap, degrees, -1, (k + 1) * l / 2, 0.0125); Alternating s(q.b, q.nets, 0.5, [&, wide = wide, gap = gap](int, int, Vec) { return std::min(gap, wide) / 12; }, team); for (double f : hertz) z[k].push_back(s.at(f, 1e-5).ohm[0]); }
@@ -684,6 +718,7 @@ int main(int argc, char** argv) {
     Team team(std::max(1, std::min(8, int(std::thread::hardware_concurrency()))));
     over_a_plane(team);
     asked_over_a_plane(team);
+    large_cells_first(team);
     over_a_sheet(team);
     parts(team);
     in_between(team);

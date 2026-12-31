@@ -94,6 +94,16 @@ static std::vector<double> aside(const Board& b, const Alternating& s, const Alt
     return at;
 }
 
+// The best that can come across between two coils, whatever is put behind the second: which part of what goes in, the load for that, and what the first one then sees. `across`: volts at the one for 1 A in
+// the other; its ohms are the heat that both currents make together in the same copper. With i the current of the second for 1 A in the first, what arrives is -Re(across i*) - Re(other) |i|^2 and
+// what goes in Re(own + across i). At the best i neither gains on the other. (The usual formula, coupling squared times both Q, leaves the ohms of `across` out.)
+struct Best { double arrives; C load, seen; };
+static Best best_link(C own, C other, C across) {
+    const double kq2 = std::norm(across) / (own.real() * other.real() - across.real() * across.real()), root = std::sqrt(1 + kq2), arrives = kq2 / ((1 + root) * (1 + root));
+    const C i = C(-across.real() * (1 + arrives), -across.imag() * (1 - arrives)) / (2 * other.real());
+    return {arrives, -across / i - other, own + across * i};
+}
+
 static void write(const std::string& to, const std::string& all) {
     std::ofstream f(to, std::ios::binary);
     if (!f.write(all.data(), std::streamsize(all.size())).flush()) throw std::runtime_error("can't write " + to);
@@ -330,9 +340,9 @@ int main(int argc, char** argv) try {
             auto fact = facts.add("pair");
             fact.s("  ", "from", one.from).s(" to ", "to", one.to).s(" with ", "with", two.from).s(" to ", "and", two.to).n("  hertz ", "hertz", l.hertz[f], "%.4g").n("  henries ", "henries", across.imag() / w, "%.4g");
             if (own.imag() > 0 && other.imag() > 0) {
-                const double u2 = std::norm(across) / (own.real() * other.real()), root = std::sqrt(1 + u2);  // coupling squared times both Q
-                fact.n("  coupling ", "coupling", std::abs(across.imag()) / std::sqrt(own.imag() * other.imag()), "%.3g").n("  link ", "link %", 100 * u2 / ((1 + root) * (1 + root)), "%.4g").text("%")
-                    .n("  load ", "load", other.real() * root, "%.4g").n("  farads ", "farads", 1 / (w * own.imag()), "%.4g").n(" and ", "farads of the other", 1 / (w * other.imag()), "%.4g");
+                const Best best = best_link(own, other, across);
+                fact.n("  coupling ", "coupling", std::abs(across.imag()) / std::sqrt(own.imag() * other.imag()), "%.3g").n("  link ", "link %", 100 * best.arrives, "%.4g").text("%")
+                    .n("  load ", "load", best.load.real(), "%.4g").n("  farads ", "farads", 1 / (w * best.seen.imag()), "%.4g").n(" and ", "farads of the other", -1 / (w * best.load.imag()), "%.4g");
             }
             fact.say();
         }

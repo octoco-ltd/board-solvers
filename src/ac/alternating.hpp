@@ -291,6 +291,8 @@ public:
             const double square = std::norm(k[i * a.values]) + std::norm(k[i * a.values + 1]), skins = board.thick[q.layer] * std::sqrt(omega * mu * material.copper / 2);
             if (q.edge[0] + q.edge[2] > 0.1) {
                 double near = 0.1 * std::min(3., q.side / clear[size_t(q.layer)]);
+                // An edge almost along the lattice crosses a cell's border only once in many cells, and between two such places each cell sees another strip of copper: strips at 2 to 5 degrees were up to 5% off
+                if (q.lean > 0.01 && q.lean < 0.2) near += 0.15;
                 // Another edge across a gap: the current of both crowds there, as far as both have any. With five cells in the gap the ohms were up to 7% off, with ten 1%
                 if (const auto& [other, away] = across_gap(i); other >= 0) { const C* const o = &k[size_t(other) * a.values]; near += kFacing * std::min(1., q.side / away) * std::min(1., std::sqrt((std::norm(o[0]) + std::norm(o[1])) / std::max(square, 1e-300))); }
                 of_heat[i] = q.full * q.side * q.side * sheet[size_t(q.layer)] * square * near * std::min(1., skins);
