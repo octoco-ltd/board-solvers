@@ -590,8 +590,6 @@ private:
         for (const Group& g : groups) for (int i : g.member) for (int k : cells[size_t(i)].corner) steady[size_t(k)] = 0;
         const std::vector<char> own = steady;
         for (size_t c = 0; c < ties.size(); c++) for (const auto& [j, w] : ties[c]) if (!own[size_t(j)]) steady[c] = 0;
-        bends.assign(cells.size(), 1);
-        for (size_t i = 0; i < cells.size(); i++) for (int c : cells[i].corner) if (!steady[size_t(c)]) bends[i] = 0;
     }
 
     // Of a full cell: the sides with nothing beyond them. Scan lines don't meet a level edge that lies right on the border of two cells.
@@ -719,7 +717,9 @@ private:
                 const auto& [flat, apart] = self[c.layer].at(c.level);
                 const double k = mu / (4 * pi), t = board.thick[c.layer];
                 q.even = plate[c.layer].first; q.odd = plate[c.layer].second;
-                q.bend = q.even + jw * k * flat * 0.1;
+                // The bend lets the volts at four corners differ in every way. It is stiff, 100 times what its own field would make it: the current changes across a cell by far less, and that is in
+                // sharpened(). As soft as its field it gave way to the small errors of all others where large cells meet small ones, and the ohms of two planes came out up to 7% too high
+                q.bend = q.even + jw * k * flat * 10.;
                 if (c.edge[0] + c.edge[2] > 1e-6 && !joined[i]) {
                     const double depths = t * std::sqrt(w * mu * material.copper / 2);
                     const C more = ((c.full < kSliver ? at_edge(c.side * std::max(c.full, .1) / t, depths) : at_edge(c.side / t, depths, c.full)) + leaning(c.side / t, depths, c.lean, c.full)) * (w * mu * c.slant) * c.full * c.side;
@@ -829,17 +829,12 @@ private:
         const size_t n = cells.size();
         const bool two = values == 5;
         Values r(v.size());
-        // The bend of the current in a cell also makes a field further away, as if the cells round it had a little more and a little less
         const std::vector<C> sharp = sharpened([&](size_t i, size_t d) { return v[i * values + d]; });
-        std::vector<C> bent(2 * ties.size()), first(2 * ties.size());
-        for (size_t i = 0; i < n; i++) if (bends[i]) { const C b = v[i * values + 2] * (area[i * values + 2] / 4); for (int c = 0; c < 4; c++) { C* const to = &first[2 * size_t(corner_of[i][size_t(c)])]; to[0] += c > 1 ? b : -b; to[1] += c & 1 ? b : -b; } }
-        for (size_t c = 0; c < ties.size(); c++) for (const auto& [j, w] : ties[c]) for (size_t d : {0, 1}) bent[2 * size_t(j) + d] += first[2 * c + d] * w;
         team.split(int64_t(n), 4096, [&](int64_t from, int64_t to) {
             for (int64_t i = from; i < to; i++) {
                 const double k = cells[i].full * cells[i].side * cells[i].side;
                 for (int d : {0, 1}) {
-                    C all = v[i * values + d] * k + sharp[size_t(i) * 2 + size_t(d)];
-                    for (size_t c = 0; c < 4; c++) all += bent[2 * size_t(corner_of[size_t(i)][c]) + size_t(d)] * part_of[size_t(i)][c];
+                    const C all = v[i * values + d] * k + sharp[size_t(i) * 2 + size_t(d)];
                     const C more = two ? v[i * values + 3 + d] * k : 0, low = two ? (all - more) / 2. : all, high = (all + more) / 2.;
                     double* const p = &amps4[size_t(i) * 4 + 2 * d];
                     p[0] = low.real(); p[1] = low.imag();
@@ -867,17 +862,11 @@ private:
                 if (two) for (int d : {0, 1}) r[i * values + 3 + d] = less[d] + c.odd * v[i * values + 3 + d];
             }
         });
-        const std::vector<C> at = at_corners([&](size_t i, size_t d) {
-            const double* const p = &volts4[i * 4 + 2 * d];
-            const C low(p[0], p[1]);
-            return k * (two ? low + C(p[4 * n], p[4 * n + 1]) : 2. * low) / 2.;
-        });
         const std::vector<C> clear = sharpened([&](size_t i, size_t d) {
             const double* const p = &volts4[i * 4 + 2 * d];
             return k * (two ? C(p[0], p[1]) + C(p[4 * n], p[4 * n + 1]) : 2. * C(p[0], p[1])) / 2. + own[i].even * v[i * values + d];
         });
         for (size_t i = 0; i < n; i++) for (size_t d : {0, 1}) r[i * values + d] += clear[2 * i + d] / area[i * values + d];
-        for (size_t i = 0; i < n; i++) if (bends[i]) for (size_t c = 0; c < 4; c++) { const C* const f = &at[2 * size_t(corner_of[i][c])]; r[i * values + 2] += ((c > 1 ? f[0] : -f[0]) + (c & 1 ? f[1] : -f[1])) / 4.; }
         for (const Group& g : groups) {
             const C* const a = &v[size_t(g.member[0]) * values];
             const C more = (a[0] * g.along.x + a[1] * g.along.y) * g.volts;
@@ -1093,7 +1082,7 @@ private:
     struct Over { int larger, smaller; float seen; };
     mutable std::vector<Over> behind;               // of cells on different layers, one within the other
     mutable bool looked = false;
-    std::vector<char> steady, bends;               // of each corner: whether no edge touches it; of each cell: whether none of its corners has one
+    std::vector<char> steady;                      // of each corner: whether no edge touches it
     std::vector<std::array<int, 4>> corner_of;     // of each cell, and how much its mean says about each
     std::vector<std::array<double, 4>> part_of;
     std::vector<double> area, weight, count, amps4, volts4;

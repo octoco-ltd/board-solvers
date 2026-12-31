@@ -22,7 +22,7 @@ static double flat_log(double x, double h, double a, double b) {
     return (twice(x + (a + b) / 2) + twice(x - (a + b) / 2) - twice(x + (a - b) / 2) - twice(x - (a - b) / 2)) / (a * b);
 }
 using Edge = std::function<C(double)>;  // extra volts per metre for each ampere in the cell (or two) at an edge whose last square is so full, both faces together
-// One strip from lo to hi, t thick, on a lattice of squares s wide, as src/ac/alternating.hpp sees it: of each square the current in both faces and how it bends within the square, and the field with
+// One strip from lo to hi, t thick, on a lattice of squares s wide, as src/ac/alternating.hpp sees it: of each square the current in both faces, and the field with
 // what changes within squares (Alternating::sharpened)
 class Lattice {
 public:
@@ -33,52 +33,44 @@ public:
         full[0] = from + 1 - lo / s; full[n - 1] = hi / s - (from + n - 1);
         const double omega = 2 * pi * f;
         const C g = std::sqrt(C(0, omega * mu0 / rho)), eta = g * rho, x = g * t / 2., ev = eta / std::tanh(x), od = 1. / (1. / std::tanh(x) / eta - 2. / C(0, omega * mu0 * t));
-        const int m = 2 * n, u = 3 * n;  // squares in each face; unknown: A/m in each face, then the bend
+        const int m = 2 * n;  // squares in each face; unknown: A/m in each
         // The current at the border of two squares is the mean of both, each by how full it is
-        std::vector<double> within(size_t(n) * n), slope(size_t(n) * n);  // slope: of what squares have, how much it grows across a square, in half
+        std::vector<double> within(size_t(n) * n);
         for (int i = 0; i < n; i++) for (int side : {-1, 1}) {
             const int j = i + side;
-            const bool calm = i > 0 && i < n - 1 && !open(i) && !open(i - 1) && !open(i + 1);  // no edge touches it
-            const double other = j >= 0 && j < n ? full[j] / (full[i] + full[j]) : 0;
-            if (calm) slope[size_t(i) * n + i] += side * (1 - other) / 2;
-            if (other == 0) continue;
-            if (calm) slope[size_t(i) * n + j] += side * other / 2;
-            if (open(i) || open(j)) continue;
-            const double w = full[i] * s / 6 * other * other;
+            if (j < 0 || j >= n || open(i) || open(j)) continue;
+            const double other = full[j] / (full[i] + full[j]), w = full[i] * s / 6 * other * other;
             within[size_t(i) * n + i] += w; within[size_t(j) * n + j] += w; within[size_t(i) * n + j] -= w; within[size_t(j) * n + i] -= w;
         }
-        std::vector<double> spread, flow(size_t(m) * u);  // amps in each face of each square, for each unknown
-        for (int i = 0; i < n; i++) spread.push_back(s * full[i] * (1 + full[i] * full[i]) / 12);
-        for (int i = 0; i < m; i++) for (int j = 0; j < m; j++) flow[size_t(i) * u + j] = (i == j ? full[i % n] * s : 0) + within[size_t(i % n) * n + j % n] / 2;
-        for (int i = 0; i < m; i++) for (int j = 0; j < n; j++) flow[size_t(i) * u + m + j] = spread[j] * slope[size_t(j) * n + i % n] / 2;
+        std::vector<double> flow(size_t(m) * m);  // amps in each face of each square, for each unknown
+        for (int i = 0; i < m; i++) for (int j = 0; j < m; j++) flow[size_t(i) * m + j] = (i == j ? full[i % n] * s : 0) + within[size_t(i % n) * n + j % n] / 2;
         std::vector<double> near(n), far(n);
         for (int d = 0; d < n; d++) { near[d] = flat_log(d * s, 0, s, s); far[d] = flat_log(d * s, t, s, s); }
-        std::vector<double> half(size_t(m) * u);
-        for (int i = 0; i < m; i++) for (int l = 0; l < m; l++) { const double z = -f * mu0 * (i / n == l / n ? near : far)[std::abs(i % n - l % n)]; for (int j = 0; j < u; j++) half[size_t(i) * u + j] += z * flow[size_t(l) * u + j]; }
-        std::vector<double> field(size_t(u) * u);
-        for (int l = 0; l < m; l++) for (int i = 0; i < u; i++) if (const double w = flow[size_t(l) * u + i]; w != 0) for (int j = 0; j < u; j++) field[size_t(i) * u + j] += w * half[size_t(l) * u + j];
-        all.resize(size_t(u) * u);
-        for (int i = 0; i < u; i++) for (int j = 0; j < u; j++) {
-            C z = C(0, field[size_t(i) * u + j]);
-            if (i < m && j < m) { z += ev / 2. * within[size_t(i % n) * n + j % n]; if (i % n == j % n) z += (i == j ? ev + od : ev - od) / 2. * full[i % n] * s; }
-            else if (i == j) z += (ev / 2. + C(0, omega * mu0 / (4 * pi) * 0.1 * 8 * (std::asinh(1.) - (std::sqrt(2.) - 1) / 3) * s)) * spread[i - m];
-            all[size_t(i) * u + j] = z;
+        std::vector<double> half(size_t(m) * m);
+        for (int i = 0; i < m; i++) for (int l = 0; l < m; l++) { const double z = -f * mu0 * (i / n == l / n ? near : far)[std::abs(i % n - l % n)]; for (int j = 0; j < m; j++) half[size_t(i) * m + j] += z * flow[size_t(l) * m + j]; }
+        std::vector<double> field(size_t(m) * m);
+        for (int l = 0; l < m; l++) for (int i = 0; i < m; i++) if (const double w = flow[size_t(l) * m + i]; w != 0) for (int j = 0; j < m; j++) field[size_t(i) * m + j] += w * half[size_t(l) * m + j];
+        all.resize(size_t(m) * m);
+        for (int i = 0; i < m; i++) for (int j = 0; j < m; j++) {
+            C z = C(0, field[size_t(i) * m + j]) + ev / 2. * within[size_t(i % n) * n + j % n];
+            if (i % n == j % n) z += (i == j ? ev + od : ev - od) / 2. * full[i % n] * s;
+            all[size_t(i) * m + j] = z;
         }
     }
     // Volts per metre for 1 A
     C volts(const Edge& edge) const {
-        const int m = 2 * n, u = 3 * n, k = u + 1;
-        std::vector<C> a(size_t(u) * k);
-        const auto place = [&](int i) { return i < m ? (i / n) * n + group(i % n) : i; };
-        for (int i = 0; i < u; i++) for (int j = 0; j < u; j++) {
-            C z = all[size_t(i) * u + j];
-            if (i < m && j < m && group(i % n) == group(j % n)) for (int e : {0, n - 1}) if (group(i % n) == group(e)) z += full[i % n] * s * edge(full[e]) * full[j % n] * s;
+        const int m = 2 * n, k = m + 1;
+        std::vector<C> a(size_t(m) * k);
+        const auto place = [&](int i) { return (i / n) * n + group(i % n); };
+        for (int i = 0; i < m; i++) for (int j = 0; j < m; j++) {
+            C z = all[size_t(i) * m + j];
+            if (group(i % n) == group(j % n)) for (int e : {0, n - 1}) if (group(i % n) == group(e)) z += full[i % n] * s * edge(full[e]) * full[j % n] * s;
             a[size_t(place(i)) * k + place(j)] += z;
         }
-        for (int i = 0; i < m; i++) { a[size_t(place(i)) * k + u] += full[i % n] * s; if (place(i) != i) a[size_t(i) * k + i] = 1; }
-        eliminate(a, u, 1);
+        for (int i = 0; i < m; i++) { a[size_t(place(i)) * k + m] += full[i % n] * s; if (place(i) != i) a[size_t(i) * k + i] = 1; }
+        eliminate(a, m, 1);
         C sum = 0;
-        for (int i = 0; i < m; i++) sum += a[size_t(place(i)) * k + u] * full[i % n] * s;
+        for (int i = 0; i < m; i++) sum += a[size_t(place(i)) * k + m] * full[i % n] * s;
         return 1. / sum;
     }
 private:
