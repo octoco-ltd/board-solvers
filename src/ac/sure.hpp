@@ -88,6 +88,7 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
     };
     for (double size = base > 0 ? base : 2;; size /= 2) { start(size); if (base > 0 || size <= 0.5 || double(first->cells.size()) > kFirst) break; }
     Sizes& sizes = *s.sizes;
+    const auto large_one = [&] { return s.solver->cells.size() > 40'000; };  // there each solve takes long, and may leave a little more over: the ohms are off by the square of that
     std::unique_ptr<Sizes> asked;             // for the next round, kept only if that one stands
     const size_t states = q.nets.at(0).amps.size();
     const auto [least, most] = std::minmax_element(q.hertz.begin(), q.hertz.end());
@@ -106,7 +107,7 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
         std::vector<double> doubt(s.solver->cells.size(), 0.0);
         double worst = 0, moved = 0, kept = 0;
         for (size_t p = 0; p < probes.size(); p++) {
-            now.push_back(s.solver->at(probes[p], 1e-2, q.ohms(probes[p]), nullptr, true));
+            now.push_back(s.solver->at(probes[p], large_one() ? 2e-2 : 1e-2, q.ohms(probes[p]), nullptr, true));
             kept += double(now.back().rounds + int(states)) * double(s.solver->unknown_values()) * 16;
             if (kept > kKeep) for (auto& a : now) a.search.reset();
             for (size_t k = 0; k < states; k++) {
@@ -161,7 +162,7 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
     }
     for (double f : q.hertz) {
         const auto same = std::find(probes.begin(), probes.end(), f);  // that one was solved already, less exactly
-        s.at.push_back(s.solver->at(f, 3e-3, q.ohms(f), same == probes.end() ? nullptr : &last_ones[size_t(same - probes.begin())]));
+        s.at.push_back(s.solver->at(f, large_one() ? 5e-3 : 3e-3, q.ohms(f), same == probes.end() ? nullptr : &last_ones[size_t(same - probes.begin())]));
         s.off.push_back({});
         const double part = probes.size() < 2 ? 0 : std::log(f / probes[0]) / std::log(probes[1] / probes[0]);
         for (size_t k = 0; k < states; k++) {
