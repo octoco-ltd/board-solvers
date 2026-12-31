@@ -64,7 +64,7 @@ EDGE = ["what happens at an edge", "what happens at an edge in a cell"]
 SLANTED = ["what happens at a slanted edge"]
 ALTERNATING = ["a track over a plane", "a wire over a large sheet", "parts between nets", "what one ring induces in another", "a ring over a copper sheet", "a rectangle of track", "two vias between planes", "made-up loops", "a leg and a via as the frequency rises", "two tracks side by side", "volts between two places of one track", "coils from their measures", "coils that somebody measured"]
 GANDER = ["the return current on gander"]
-ASKED = ["a loop of track with a capacitor in it", "alternating current, states and supplies", "alternating current, what makes no sense", "two coils that charge without a wire", "shapes that make no sense", "which capacitor or via helps most"]  # src/ac.cpp, as people use it
+ASKED = ["a loop of track with a capacitor in it", "alternating current, states and supplies", "alternating current, what makes no sense", "two coils that charge without a wire", "shapes that make no sense", "which capacitor or via helps most", "the copper as a network", "a coil for so many henries"]  # src/ac.cpp, as people use it
 WHY = {"what a row of tracks takes": 5e-3, "a second via": 5e-3, "nothing helps more": 5e-3, "volts that pass zero": 0.05, "twice the copper": 5e-3, "room for a second via": 0.5}  # what takes the voltage by formula; the best change against every change there is
 CIRCUITS = {"pins that share a current": (5e-3, 5e-3), "every law of the circuit": (5e-3, 1e-2), "diodes on one pin": (5e-3, 1e-2), "meters beside a large current": (5e-3, 1e-2), "what a sense pin sees": (5e-3, 1e-2)}  # as CURRENTS, against all current or the largest voltage in the copper
 FOLLOWED = {f"from source to load on {name}": name for name in ("fan-controller", "bitaxe", "jetson-nano", "openesc")}
@@ -876,6 +876,56 @@ def loop_board(wide=0.3, a=30, b=20, gap=0.4):
             + track(100 + gap / 2, top, right, top, 2) + track(right, top, right, low, 2) + track(right, low, 100 + gap / 2, low, 2) + ")")
 
 
+def chip_and_capacitors():
+    """A chip between two planes with three capacitors: its ground side on an island of its own, which two vias join to the plane below."""
+    one = lambda ref, x, y: f"pad {ref}.1 VCC layer 1 {x} {y} size 0.8 0.8\npad {ref}.2 GND layer 2 {x} {y + 1.5} size 0.8 0.8\n"
+    return ("stack 0.035 0.4 0.035\narea VCC layer 1 -8 -10 15 -10 15 10 -8 10\narea GND layer 1 -15 -5 -9 -5 -9 5 -15 5\narea GND layer 2 -15 -10 15 -10 15 10 -15 10\n"
+            "via GND -10 3 drill 0.3 layers 1 2\nvia GND -14 -4 drill 0.3 layers 1 2\npad U1.1 VCC layer 1 -7 0 size 0.8 0.8\npad U1.2 GND layer 1 -10 0 size 0.8 0.8\n"
+            + one("C1", -5, 0) + one("C2", 10, 5) + one("C3", 12, -6))
+
+
+def subcircuit(text, w, parts, drive):
+    """Volts for 1 A from the first to the second pin of `drive`, by the equations of every node: what a circuit program does with R, L, E, F and V at one frequency. `parts`: ohms between pins."""
+    nodes, rows = {"0": -1, drive[1]: -1}, []
+    node = lambda n: nodes.setdefault(n, sum(v >= 0 for v in nodes.values()))
+    amps, more = {}, []  # sources whose current is unknown
+    for line in text.splitlines():
+        if not line or line[0] in "*.": continue
+        t = line.split()
+        if t[0][0] in "VE": amps[t[0]] = len(amps)
+        for n in t[1:3] + (t[3:5] if t[0][0] == "E" else []): node(n)
+        rows.append(t)
+    for a, b in parts: node(a), node(b)
+    many = sum(v >= 0 for v in nodes.values())
+    size = many + len(amps)
+    m = [[0j] * (size + 1) for _ in range(size)]
+    def add(i, j, v):
+        if i >= 0 and j >= 0: m[i][j] += v
+    def branch(a, b, siemens):
+        for p, q, v in ((a, a, siemens), (b, b, siemens), (a, b, -siemens), (b, a, -siemens)): add(p, q, v)
+    for t in rows:
+        a, b = nodes[t[1]], nodes[t[2]]
+        if t[0][0] == "R": branch(a, b, 1 / float(t[3]))
+        elif t[0][0] == "L": branch(a, b, 1 / (1j * w * float(t[3])))
+        elif t[0][0] == "F":
+            k = many + amps[t[3]]
+            add(a, k, float(t[4])); add(b, k, -float(t[4]))
+        else:
+            k = many + amps[t[0]]
+            add(a, k, 1); add(b, k, -1); add(k, a, 1); add(k, b, -1)
+            if t[0][0] == "E": add(k, nodes[t[3]], -float(t[5])); add(k, nodes[t[4]], float(t[5]))
+    for (a, b), z in parts.items(): branch(nodes[a], nodes[b], 1 / z)
+    m[nodes[drive[0]]][size] = 1
+    for p in range(size):
+        best = max(range(p, size), key=lambda i: abs(m[i][p]))
+        m[p], m[best] = m[best], m[p]
+        for i in range(size):
+            if i != p and m[i][p]:
+                q = m[i][p] / m[p][p]
+                m[i] = [x - q * y if y else x for x, y in zip(m[i], m[p])]
+    return m[nodes[drive[0]]][size] / m[nodes[drive[0]]][nodes[drive[0]]]
+
+
 def asked(program, name):
     """What the program for alternating current makes of a question file."""
     board, loads, file = (program.parent / f"asked.{x}" for x in ("kicad_pcb", "txt", "json"))
@@ -964,6 +1014,40 @@ def asked(program, name):
         spare = [f["from"][:2] for f in told if f["fact"] == "spare"]
         good = first == {3e5: "C2", 1e7: "C1"} and spare == ["C3"]
         return within(worst, 5e-3) and good, worst, 5e-3, 1e3 * (time.monotonic() - start), f"{len(told)} changes solved again; the best one is {first[3e5]} at 300 kHz and {first[1e7]} at 10 MHz, {' and '.join(spare)} can go"
+    if name == ASKED[7]:
+        # Bars that all feel each other give 5 turns of 0.5 mm, 30 mm across, 1.265 uH (the case "coils from their measures"). So whoever asks for that gets those 5 turns, and what else fits. Each put in again
+        want, drive = 1.265e-6, "pin on\nhertz 2e3\nL1.1 L1.2 amps 1\n"
+        shape = "stack 0.035 1 0.035\ncoil L1 square turns ? outer 30 wide ? gap 0.5 layers 1 inner 8\n"
+        board.write_text(shape)
+        answer(drive, "--want", want, "--answer", file)
+        choices = json.loads(file.read_text())["facts"]
+        five = next((c for c in choices if c["turns"] == 5), None)
+        worst, bad = abs(five["wide"] / 0.5 - 1) if five else 1, []
+        for c in choices:
+            board.write_text("stack 0.035 1 0.035\n" + c["line"] + "\n")
+            is_ = facts(drive, "seen")[0]["henries"]
+            if abs(is_ / c["henries"] - 1) > 0.005 or abs(is_ / want - 1) > 0.01 or 30 - 2 * (c["turns"] * c["wide"] + (c["turns"] - 1) * 0.5) < 8: bad.append(c["line"])
+        if [c["ohms"] for c in choices] != sorted(c["ohms"] for c in choices): bad.append("not the least ohms first")
+        # What can't be had is refused with the reason
+        for text, extra, says in ((shape, 1e-3, "no number of turns"), ("stack 0.035 1 0.035\ncoil L1 square turns 5 outer 30 wide 0.5 gap 0.5\n", want, "question mark"), (shape.replace("gap 0.5", "gap ?"), want, "can stand for turns and for wide")):
+            board.write_text(text)
+            p = answer(drive, "--want", extra, ok=None)
+            if p.returncode != 1 or says not in p.stderr: bad.append(f"{says}: {p.stderr.strip()[-80:]}")
+        return within(worst, 0.05) and not bad, worst, 0.05, 1e3 * (time.monotonic() - start), bad[0] if bad else f"{len(choices)} coils, 5 turns are {five['wide']} mm wide; all give it when put in again"
+    if name == ASKED[6]:
+        # The subcircuit worked out here, with the parts of the question between its pins, against what the program says of the board with those parts: at frequencies between those it was made from, too
+        board.write_text(chip_and_capacitors())
+        parts = {"C1": (1e-7, .02, 6e-10), "C2": (1e-5, .005, 1.5e-9), "C3": (1e-9, .05, 6e-10)}
+        lines = "".join(f"{k}.1 {k}.2 farads {c} ohms {r} henries {l}\n" for k, (c, r, l) in parts.items())
+        sub = program.parent / "asked.sub"
+        answer("pin on\nhertz 3e5 to 3e7\nU1.1 U1.2 amps 1\n" + lines, "--network", sub, "--certain", "2")
+        worst, where = 0, ""
+        for f in facts("pin on\nhertz 3e5 1.7e6 1e7 3e7\nU1.1 U1.2 amps 1\n" + lines, "seen"):
+            w = 2 * pi * f["hertz"]
+            z = subcircuit(sub.read_text(), w, {(f"{k}_1", f"{k}_2"): complex(r, w * l - 1 / (w * c)) for k, (c, r, l) in parts.items()}, ("U1_1", "U1_2"))
+            want = f["size"] * complex(math.cos(math.radians(f["degrees"])), math.sin(math.radians(f["degrees"])))
+            if (off := abs(z / want - 1)) > worst: worst, where = off, f"at {f['hertz']:g} Hz: {abs(z):.4g} ohms, the board {f['size']:.4g}"
+        return within(worst, 0.01), worst, 0.01, 1e3 * (time.monotonic() - start), f"8 pins, {sub.read_text().count(chr(10))} lines; worst {where}"
     odd = {"pin on\nU1.1 U1.2 amps 1\nC1.1 C1.2 ohms 0\n": "a line with its frequencies", "pin on\nhertz 1e6\nU1.1 U1.2 amps 1\nC1.1 C1.2 drop 0.5\n": "a diode bends", "pin on\nhertz 1e6\nU1.1 U1.2 amps 1\n": "currents at U1.1 don't add up to zero",
            "pin on\nhertz 0\nU1.1 U1.2 amps 1\n": "hertz from 1", "pin on\nhertz 1e6 to 1e3\nU1.1 U1.2 amps 1\n": "the higher one", "pin on\nhertz\nU1.1 U1.2 amps 1\n": "hertz 1e5 to 1e8", "pin on\nhertz 1e6\nU1.1 U9.2 amps 1\n": "no pin U9.2",
            "pin on\nhertz 1e6\nU1.1 U1.2 amps 1\nC1.1 C1.2 farads 0\n": "farads needs a number above 0", "pin on\nhertz 1e6\nU1.1 U1.2 amps 1\nC1.1 C1.2 farads 1e-9 volts 3\n": "not volts", "pin on\nhertz 1e6\nC1.1 C1.2 ohms 1\n": "nothing is driven"}

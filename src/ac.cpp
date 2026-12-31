@@ -1,9 +1,12 @@
 // ac.cpp: alternating current in the copper of a KiCad board: what a loop takes to drive, and where its current flows.
-//   ac board.kicad_pcb question.txt [--change] [--certain 1] [--cell 0.5] [--answer a.json] [--threads 6]
+//   ac board.kicad_pcb question.txt [--change] [--network board.sub] [--certain 1] [--cell 0.5] [--answer a.json] [--threads 6]
+//   ac coil.txt question.txt --want 1e-5       which turns and width give a coil so many henries: the file has a question mark for them, coil L1 round turns ? outer 40 wide ? gap 0.2
 //
 // For boards much smaller than the wavelength: every current goes round in the copper, none through the air. It says so when the pins in the file lie more than a tenth of that apart.
 //
 // --change: which capacitor or via helps most, and which can go. Works when each state drives one line with amps.
+// --network: a file for the copper between all pins of the question, as a subcircuit of resistors, coils and sources for any circuit program that reads SPICE. For the whole range of hertz, and at rest.
+//   The parts of the question aren't in it: they are for the circuit to add. No capacitance yet.
 // --certain: how far off the volts of what is driven may be, in percent. Cells get smaller where that needs it. From 0.3 to 20.
 // --cell: mm, the size to start with where nothing asks for smaller ones.
 // --answer: a file for everything below as JSON: {"states": [...], "facts": [{"fact": "seen", "from": "U1.3", "to": "U1.4", "hertz": 1e6, "ohms": 0.0123, ...}, ...]}
@@ -29,6 +32,8 @@
 //     change U1.3 to U1.4  state on  hertz 1e+07  part C4.1 to C4.2  size 0.3995  with two 0.349 (-12.6%)  without 0.864 (+116%)
 //     change U1.3 to U1.4  state on  hertz 1e+07  via of GND at 12.4 8.1  size 0.3995  with two 0.391 (-2.1%)  without 0.44 (+10.1%)
 //     spare  C7.1 to C7.2  state on  hertz 1e+07  size 0.3995  without 0.401 (+0.4%), and less at the other frequencies
+//     choice turns 9  wide 0.83  henries 1.003e-05  off by at most 1.4e-07  ohms 0.112  hertz 1e+05  q 56.2  coil L1 round turns 9 outer 40 wide 0.83 gap 0.2      the least ohms first
+//     network board.sub  pins 8  of 2 pieces of copper  hertz 3e+05 to 1e+07  lines 550  the network itself off by at most 0.074%  volts off by at most 1.4%
 // change: the size of what is driven when a part, or a via, gets a second one of its kind beside it, or is taken away. For each frequency the three parts and the via that matter most, the best first.
 // A second via is one that lies three drills away, and 0.6 mm at least. Near a resonance a capacitor less can be better.
 // pair: two lines with amps, each alone in a state of its own. henries: what the one induces in the other; coupling: as a part of the most there can be. link: how much of the power can come across at best, when
@@ -37,7 +42,8 @@
 // degrees: how far it runs ahead of the current that is driven. volts are what a meter shows whose leads leave the board at right angles.
 // back: how close to the wire its current comes back in the large copper: half of it (amps times millimetres) flows no further aside than that.
 // It exits 1, with the reason, when it can't give an answer.
-#include "ac/ask.hpp"
+#include "ac/network.hpp"
+#include "ac/wanted.hpp"
 #include "parts/facts.hpp"
 #include "parts/shapes.hpp"
 #include <chrono>
@@ -81,11 +87,23 @@ static std::vector<double> aside(const Board& b, const Alternating& s, const Alt
     return at;
 }
 
+static void write_answer(const std::string& answer_to, const Loads& l, const Facts& facts) {
+    if (answer_to.empty()) return;
+    std::string all = "{\"states\":[", more;
+    for (size_t s = 0; s < l.states.size(); s++) all += (s ? "," : "") + in_quotes(l.states[s]);
+    all += "],\"facts\":[";
+    for (size_t i = 0; i < facts.all.size(); i++) all += (i ? ",\n" : "\n") + facts.all[i];
+    all += "\n]}\n";
+    std::ofstream f(answer_to, std::ios::binary);
+    if (!f.write(all.data(), std::streamsize(all.size())).flush()) throw std::runtime_error("can't write " + answer_to);
+}
+
 int main(int argc, char** argv) try {
     double certain = 0.01, cell = 0.5;
     int threads = cores();
     std::vector<std::string> files;
-    std::string answer_to;
+    std::string answer_to, network_to;
+    double want = 0;
     bool wrong = false, change = false;
     const auto number = [&](const char* w, double from, double to) { char* end; const double v = strtod(w, &end); if (end == w || *end || !(v >= from && v <= to)) wrong = true; return wrong ? from : v; };
     for (int i = 1; i < argc; i++) {
@@ -95,13 +113,24 @@ int main(int argc, char** argv) try {
         else if (w == "--threads" && i + 1 < argc) threads = int(number(argv[++i], 1, 256));
         else if (w == "--answer" && i + 1 < argc) answer_to = argv[++i];
         else if (w == "--change") change = true;
+        else if (w == "--network" && i + 1 < argc) network_to = argv[++i];
+        else if (w == "--want" && i + 1 < argc) want = number(argv[++i], 1e-12, 1);
         else if (w.starts_with("--")) wrong = true;
         else files.push_back(w);
     }
-    if (wrong || files.size() != 2) { fputs("ac board.kicad_pcb question.txt [--change] [--certain 1] [--cell 0.5] [--answer a.json] [--threads 6]\n", stderr); return 2; }
+    if (wrong || files.size() != 2) { fputs("ac board.kicad_pcb question.txt [--change] [--network board.sub] [--certain 1] [--cell 0.5] [--answer a.json] [--threads 6]\n", stderr); return 2; }
     const auto t0 = Clock::now();
-    Board b = read_board(read(files[0]));
     const Loads l = read_loads(files[1]);
+    if (want > 0) {
+        Team team(threads);
+        Facts facts;
+        for (const Choice& c : Wanted(read(files[0]), l, team).all(want, certain))
+            facts.add("choice").n(" turns ", "turns", c.turns, "%.6g").n("  wide ", "wide", c.wide, "%.6g").n("  henries ", "henries", c.henries, "%.4g").off("off henries", c.off).n("  ohms ", "ohms", c.ohms, "%.4g").n("  hertz ", "hertz", c.hertz, "%.4g").n("  q ", "q", 2 * pi * c.hertz * c.henries / c.ohms, "%.3g").s("  ", "line", c.line).say();
+        write_answer(answer_to, l, facts);
+        fprintf(stderr, "all %.1f ms\n", ms(t0, Clock::now()));
+        return 0;
+    }
+    Board b = read_board(read(files[0]));
     if (l.plating > 0) b.plating = l.plating;
     if (l.legs > 0) b.legs = l.legs;
     // The metal of a part on its pad has a field of its own, like any copper. So the current enters evenly over the pad, and not at its near edge as for direct current
@@ -115,6 +144,17 @@ int main(int argc, char** argv) try {
     if (const double top = *std::max_element(l.hertz.begin(), l.hertz.end()), waves = length(high - low) * top / 1.5e11; waves > 0.1)
         facts.add("note").n("  at ", "hertz", top, "%.4g").n(" Hz these pins lie ", "wavelengths", waves, "%.2g").text(" of a wavelength apart: more than a tenth, so part of the current goes through the laminate and the air, and that isn't in this answer").say();
     size_t cells = 0;
+    if (!network_to.empty()) {
+        const Network net(b, questions[0], team, certain, cell);
+        std::string name;
+        for (char c : network_to.substr(network_to.find_last_of('/') + 1)) { if (c == '.') break; name += isalnum((unsigned char)c) ? c : '_'; }
+        const std::string all = net.spice(name.empty() || !isalpha((unsigned char)name[0]) ? "board" + name : name);
+        std::ofstream f(network_to, std::ios::binary);
+        if (!f.write(all.data(), std::streamsize(all.size())).flush()) throw std::runtime_error("can't write " + network_to);
+        facts.add("network").s(" ", "file", network_to).n("  pins ", "pins", double(net.pins.size())).n("  of ", "pieces", net.pieces).text(" pieces of copper").n("  hertz ", "from hertz", net.hertz.front(), "%.4g").n(" to ", "to hertz", net.hertz.back(), "%.4g")
+            .n("  lines ", "lines", double(std::count(all.begin(), all.end(), '\n'))).n("  the network itself off by at most ", "network off by at most %", std::max(0.01, 100 * net.off), "%.2g").text("%").n("  volts off by at most ", "volts off by at most %", 100 * net.unsure, "%.2g").text("%").say();
+        cells += net.cells;
+    }
     std::set<int> planes;  // nets with an area
     for (const Copper& c : b.copper) if (large(c.shape)) planes.insert(c.net);
     for (const Posed& q : questions) {
@@ -237,15 +277,7 @@ int main(int argc, char** argv) try {
             fact.say();
         }
     }
-    if (!answer_to.empty()) {
-        std::string all = "{\"states\":[", more;
-        for (size_t s = 0; s < l.states.size(); s++) all += (s ? "," : "") + in_quotes(l.states[s]);
-        all += "],\"facts\":[";
-        for (size_t i = 0; i < facts.all.size(); i++) all += (i ? ",\n" : "\n") + facts.all[i];
-        all += "\n]}\n";
-        std::ofstream f(answer_to, std::ios::binary);
-        if (!f.write(all.data(), std::streamsize(all.size())).flush()) throw std::runtime_error("can't write " + answer_to);
-    }
+    write_answer(answer_to, l, facts);
     fprintf(stderr, "all %.1f ms | %zu cells\n", ms(t0, Clock::now()), cells);
 } catch (const std::exception& e) {
     fprintf(stderr, "can't: %s\n", e.what());

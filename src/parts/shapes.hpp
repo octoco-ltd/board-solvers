@@ -10,7 +10,7 @@
 //
 // A coil L1 has the pins L1.1, at its outer end on the first of its layers, and L1.2 at its other end. On several layers it goes in on the first, through a via, out on the second, and so on, always
 // round the same way, so that all of them help each other. turns: on each layer. outer: over the copper; of a round coil the mean over all directions, as it gets narrower all along. The inner size follows:
-// outer - 2 (turns wide + (turns - 1) gap).
+// outer - 2 (turns wide + (turns - 1) gap). inner 12: at least so much has to stay free in the middle, or it is refused.
 #pragma once
 #include "board.hpp"
 #include <algorithm>
@@ -79,12 +79,12 @@ inline Board read(const std::string& text) {
             b.stackup = true;
         } else if (w[0] == "coil") {
             if (w.size() < 3 || (w[2] != "round" && w[2] != "square")) throw wrong("coil, its name, and round or square");
-            take(3, {"turns", "outer", "wide", "gap", "layers", "at"});
+            take(3, {"turns", "outer", "wide", "gap", "layers", "at", "inner"});
             const bool round = w[2] == "round";
             const double turns = one("turns", 1e-9), wide = one("wide", 1e-9), gap = turns >= 1 ? one("gap", 1e-9) : 0;
             const auto& size = of["outer"];
             if (size.empty() || size.size() > (round ? 1u : 2u) || !(size[0] > 0) || !(size.back() > 0)) throw wrong("coil needs outer with its size over the copper" + std::string(round ? "" : ", or two for a rectangle"));
-            if (const double inner = std::min(size[0], size.back()) - 2 * (std::ceil(turns) * wide + (std::ceil(turns) - 1) * gap); !(inner > 0)) throw wrong("that many turns don't fit into its outer size");
+            if (const double inner = std::min(size[0], size.back()) - 2 * (std::ceil(turns) * wide + (std::ceil(turns) - 1) * gap); !(inner > 0) || (!of["inner"].empty() && inner < of["inner"][0] - 1e-9)) throw wrong("that many turns don't fit into its outer size" + std::string(of["inner"].empty() ? "" : " and leave the middle free"));
             const auto& at = of["at"];
             if (at.size() != 0 && at.size() != 2) throw wrong("at needs two numbers");
             const Vec middle = at.empty() ? Vec{0, 0} : Vec{at[0], at[1]};

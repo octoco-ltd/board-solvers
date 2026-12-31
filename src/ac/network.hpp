@@ -8,6 +8,7 @@
 // can never start to ring by itself. The rates w_k are fixed beforehand, close enough together for any copper; the matrices come from least squares.
 #pragma once
 #include "ask.hpp"
+#include "../parts/facts.hpp"
 
 // Symmetric matrices, row by row: the values that belong to directions of their own (by Jacobi's turns). Of a: on its diagonal; v: the directions, one in each row
 inline void directions(std::vector<double>& a, std::vector<double>& v, int n) {
@@ -33,33 +34,61 @@ inline void directions(std::vector<double>& a, std::vector<double>& v, int n) {
 class Network {
 public:
     using C = std::complex<double>;
-    std::vector<std::string> pins;             // of all nets, in their order; those outside of the board too
-    std::vector<int> piece, star;              // of each pin: its piece of copper, and its current in the matrix (-1: the middle of a star, where that comes out)
+    std::vector<std::string> pins;             // of all nets, in their order
+    std::vector<int> piece, star, node;        // of each pin: its piece of copper; its current in the matrix (-1: the middle of a star, where that comes out); the first pin of the same name
+    size_t cells = 0;
     std::vector<double> hertz;
     std::vector<std::vector<C>> ohm;           // for each frequency: volts in star i for 1 A in star j
     int stars = 0, pieces = 0;
 
-    // On the cells that the question itself needed. `certain`: how small a part of the volts may be left over
-    Network(const Board& b, const Posed& q, const Sure& s, Team& team, double certain = 3e-3) : pins(q.pins), hertz(q.asked.hertz) {
+    double unsure = 0;                         // how far off ohm can be, as a part of the volts for currents through all pins at once
+
+    // All parts of the question are left out: they are the circuit's. `certain`: how far off the volts may be, `leave`: how small a part of them the equations may leave over
+    Network(const Board& b, const Posed& q, Team& team, double certain = 0.01, double base = 0.5, double leave = 1e-3) : hertz(q.asked.hertz) {
+        if (hertz.size() < 2 || hertz.back() / hertz.front() < 3) throw std::runtime_error("a network needs a range of frequencies: hertz 1e5 to 1e8");
+        const double from = *std::min_element(hertz.begin(), hertz.end()), to = *std::max_element(hertz.begin(), hertz.end());
+        hertz.clear();
+        const int many = 1 + int(std::ceil(3 * std::log10(to / from) - 1e-9));
+        for (int k = 0; k < many; k++) hertz.push_back(from * std::pow(to / from, double(k) / (many - 1)));
         Asked open = q.asked;
+        open.parts.clear(); open.ohms = [](double) { return std::vector<C>(); }; open.hertz = {from, to};
+        // Points outside of the board are the circuit's too
+        std::vector<int> number;  // of each pin of the question: here, or -1
+        std::erase_if(open.nets, [&](const Driven& d) { for (const Terminal& t : d.pins) number.push_back(d.net < 0 ? -1 : (pins.push_back(t.name), int(pins.size()) - 1)); return d.net < 0; });
+        node.resize(pins.size());
+        for (size_t p = 0; p < pins.size(); p++) node[p] = int(p);
+        // Pads of one name hang on one point outside: to the circuit they are one pin
+        std::map<int, int> meets;
+        for (const Posed::Way& w : q.parts) if (w.part == Posed::npos) { const int here = number[size_t(w.from)] < 0 ? number[size_t(w.to)] : number[size_t(w.from)], there = number[size_t(w.from)] < 0 ? w.from : w.to; node[size_t(here)] = meets.try_emplace(there, here).first->second; }
         for (Driven& d : open.nets) d.amps.assign(1, std::vector<double>(d.pins.size(), 0.0));
-        Alternating solver(b, open.nets, s.base, [&](int net, int layer, Vec at) { return (*s.sizes)(net, layer, at); }, team, Sure::kMost, {}, open.material, open.above, open.below);
-        std::map<int, int> number, middle;
-        for (size_t p = 0; p < pins.size(); p++) {
-            const auto [at, is_new] = number.try_emplace(solver.piece[p], pieces);
-            if (is_new) { pieces++; middle[at->second] = int(p); }
-            piece.push_back(at->second);
-            star.push_back(is_new ? -1 : stars++);
+        {   // which pins hang together
+            const Alternating rough(b, open.nets, 2, [](int, int, Vec) { return 16.; }, team);
+            std::map<int, int> which;
+            for (int g : rough.piece) { const auto [at, is_new] = which.try_emplace(g, pieces); if (is_new) pieces++; piece.push_back(at->second); star.push_back(is_new ? -1 : stars++); }
         }
-        if (!stars) { ohm.assign(hertz.size(), {}); return; }
-        std::vector<std::vector<double>> amps;
-        for (size_t p = 0; p < pins.size(); p++) if (star[p] >= 0) { amps.emplace_back(pins.size(), 0.0); amps.back()[p] = 1; amps.back()[size_t(middle[piece[p]])] = -1; }
-        solver.drive(amps);
+        if (!stars) throw std::runtime_error("no copper joins two of these pins");
+        // Cells that suit currents through all pins at once, in two ways that have nothing to do with one another
+        std::vector<std::vector<double>> amps(2, std::vector<double>(pins.size(), 0.0));
+        for (size_t way = 0; way < 2; way++) for (int g = 0; g < pieces; g++) {
+            double sum = 0; int count = 0, middle = -1;
+            for (size_t p = 0; p < pins.size(); p++) if (piece[p] == g) { if (star[p] < 0) { middle = int(p); continue; } amps[way][p] = (way ? (count / 2) % 2 : count % 2) ? -1 : 1; count++; sum += amps[way][p]; }
+            amps[way][size_t(middle)] = -sum;
+        }
+        for (Driven& d : open.nets) d.amps.assign(2, {});
+        size_t p = 0;
+        for (Driven& d : open.nets) for (size_t k = 0; k < d.pins.size(); k++, p++) for (size_t way = 0; way < 2; way++) d.amps[way].push_back(amps[way][p]);
+        Sure s = alternating(b, open, team, certain, base);
+        for (size_t f = 0; f < 2; f++) for (size_t way = 0; way < 2; way++) if (const double size = std::abs(s.at[f].ohm[3 * way]); size > 0) unsure = std::max(unsure, std::hypot(s.off[f][way].ohms, s.off[f][way].reactance) / size);
+        cells = s.solver->cells.size();
+        std::vector<std::vector<double>> each;
+        for (size_t i = 0; i < pins.size(); i++) if (star[i] >= 0) { each.emplace_back(pins.size(), 0.0); each.back()[i] = 1; for (size_t m = 0; m < pins.size(); m++) if (star[m] < 0 && piece[m] == piece[i]) each.back()[m] = -1; }
+        s.solver->drive(each);
         for (double f : hertz) {
-            ohm.push_back(solver.at(f, certain).ohm);
+            ohm.push_back(s.solver->at(f, leave).ohm);
             std::vector<C>& z = ohm.back();  // what i does to j and j to i is the same
             for (int i = 0; i < stars; i++) for (int j = 0; j < i; j++) { C &u = z[size_t(i) * stars + j], &v = z[size_t(j) * stars + i]; u = v = (u + v) / 2.; }
         }
+        fit();
     }
 
     // R, L and all A of the sum above, each stars x stars
@@ -130,6 +159,48 @@ public:
         for (size_t k = 0; k < kinds; k++) for (size_t i = 0; i < n; i++) for (size_t j = 0; j < n; j++) terms[k][i * n + j] = kept[k][i * n + j] * unit[k] / (scale[i] * scale[j]);
         off = 0;
         for (size_t f = 0; f < hertz.size(); f++) for (int i = 0; i < stars; i++) for (int j = 0; j < stars; j++) off = std::max(off, std::abs(sum(hertz[f], i, j) - ohm[f][size_t(i) * n + size_t(j)]) * scale[size_t(i)] * scale[size_t(j)] * weigh[f]);
+    }
+
+    // As a subcircuit for SPICE. Each term is resistors and coils to a node of its own, one for each of its directions, and what they see and give goes through sources that only pass it on
+    std::string spice(const std::string& name) const {
+        std::string all;
+        const auto say = [&](const char* format, auto... v) { char t[400]; snprintf(t, sizeof t, format, v...); all += t; };
+        const auto called = [&](size_t p) { std::string n = pins[size_t(node[p])]; for (char& c : n) if (!isalnum((unsigned char)c)) c = '_'; return n; };
+        say("* The copper between %zu pins as a network that gives the same volts for the same currents, from %.3g to %.3g Hz and at rest: within %.2g%%.\n", pins.size(), hertz.front(), hertz.back(), std::max(0.01, 100 * off));
+        say("* That comes on top of what the solver itself can be off: %.2g%% of the volts. Pins that no copper joins only feel each other's currents. No capacitance in it.\n.subckt %s", 100 * unsure, name.c_str());
+        for (size_t p = 0; p < pins.size(); p++) if (node[p] == int(p)) say(" %s", called(p).c_str());
+        all += "\n";
+        std::vector<std::string> middle(static_cast<size_t>(pieces)), into(static_cast<size_t>(stars)), end(static_cast<size_t>(stars));
+        for (size_t p = 0; p < pins.size(); p++) if (star[p] < 0) middle[size_t(piece[p])] = called(p);
+        for (size_t p = 0; p < pins.size(); p++) if (const int i = star[p]; i >= 0) {
+            into[size_t(i)] = "s" + std::to_string(i) + "_0"; end[size_t(i)] = middle[size_t(piece[p])];
+            say("V%d %s %s 0\n", i, called(p).c_str(), into[size_t(i)].c_str());
+        }
+        std::vector<int> count(static_cast<size_t>(stars));
+        std::vector<std::string> chain;
+        int modes = 0;
+        for (size_t k = 0; k < terms.size(); k++) {
+            std::vector<double> d = terms[k], v;
+            directions(d, v, stars);
+            for (int m = 0; m < stars; m++) {
+                const double x = d[size_t(m) * stars + m], s = k == 1 ? 6.283185 * hertz.back() : 1;
+                double worth = 0;
+                for (int i = 0; i < stars; i++) worth = std::max(worth, x * s * std::pow(v[size_t(m) * stars + i], 2) / std::abs(ohm[k == 0 ? 0 : hertz.size() - 1][size_t(i) * stars + i]));
+                if (!(x > 0) || worth < 1e-5) continue;
+                const int n = modes++;
+                if (k == 1) say("L%d m%d 0 %.8g\n", n, n, x);
+                else { say("R%d m%d 0 %.8g\n", n, n, x); if (k > 1) say("L%d m%d 0 %.8g\n", n, n, x / rates[k - 2]); }
+                for (int i = 0; i < stars; i++) if (const double u = v[size_t(m) * stars + i]; std::abs(u) > 1e-9) {
+                    say("F%d_%d 0 m%d V%d %.8g\n", n, i, n, i, u);
+                    int& c = count[size_t(i)];
+                    chain.push_back("E" + std::to_string(n) + "_" + std::to_string(i) + " s" + std::to_string(i) + "_" + std::to_string(c) + " s" + std::to_string(i) + "_" + std::to_string(c + 1) + " m" + std::to_string(n) + " 0 " + printed("%.8g", u) + "\n");
+                    c++;
+                }
+            }
+        }
+        for (const std::string& e : chain) all += e;
+        for (int i = 0; i < stars; i++) say("V%dend s%d_%d %s 0\n", i, i, count[size_t(i)], end[size_t(i)].c_str());
+        return all + ".ends\n";
     }
 
 private:
