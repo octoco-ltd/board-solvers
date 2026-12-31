@@ -47,6 +47,7 @@ public:
         std::vector<std::vector<C>> volts;    // of each state, at each pin: against one place of all the copper and parts that hang together, as a meter sees it whose leads leave the board at right angles
         std::vector<std::vector<C>> through;  // of each state: A in each part, from its first pin to its second one
         int values = 3, rounds = 0;
+        std::vector<C> parts;                 // the ohms of each part that it was worked out with
         double hertz = 0, ms_begin = 0, ms_rounds = 0;
     };
     static constexpr double kSmallest = 0.35;  // of the thickness of the copper: no cell is smaller
@@ -94,10 +95,10 @@ public:
     Answer at(double hertz, double certain = 1e-3, const std::vector<C>& ohms = {}) {
         if (!(hertz > 0)) throw std::runtime_error("alternating current needs a frequency above 0");
         if (ohms.size() != branches.size() - first_link) throw std::logic_error("not one impedance for each part");
-        impedance = ohms;
         const double t0 = now();
-        begin(hertz);
+        begin(hertz, ohms);
         Answer a;
+        a.parts = ohms;
         a.hertz = hertz; a.values = values; a.ms_begin = now() - t0;
         const double t1 = now();
         std::vector<Values> volts;
@@ -173,6 +174,47 @@ public:
         C tail = 0;  // Bessel's J1/J0 as a continued fraction
         for (int n = 60 + int(2 * std::abs(z)); n >= 1; n--) tail = 1. / (2. * n / z - tail);
         return z / 2. / tail;
+    }
+
+    // What a part, or a via as a chain of branches, does in a state, and what the state's ohms become when it changes. From one more try, without solving again.
+    struct Hand {
+        C first, second;  // the volts it takes itself (as ohm[state][state] counts them), and what those would drive through itself and everything else
+        // How much there is more when its own ohms grow by `x` of what they are. For one branch that is exact, for a chain nearly so
+        C more(C x) const { return first * x / (1. + x * second / first); }
+        C gone() const { return first * first / second; }
+        bool only_way = false;  // without it the current can't come back
+    };
+    std::vector<int> link(size_t part) const { return {int(first_link + part)}; }
+    std::vector<int> tubes(const Via& v) const {
+        std::vector<int> all;
+        for (int i : pipes) if (!branches[size_t(i)].solid && length(branches[size_t(i)].at - v.at) < 1e-6) all.push_back(i);
+        return all;
+    }
+    C first_of(const Answer& a, size_t state, const std::vector<int>& chain) const {
+        C sum = 0;
+        for (int i : chain) { const C k = a.amps[state][cells.size() * size_t(a.values) + size_t(i)]; sum += k * k * own_ohms(a, i); }
+        return sum;
+    }
+    Hand hand(const Answer& a, size_t state, const std::vector<int>& chain, double certain = 3e-3) {
+        if (w != 2 * pi * a.hertz || impedance != a.parts) begin(a.hertz, a.parts);
+        Values volts(count.size());
+        const size_t at = cells.size() * size_t(values);
+        for (int i : chain) volts[at + size_t(i)] = a.amps[state][at + size_t(i)] * own_ohms(a, i);
+        Hand h{first_of(a, state, chain), 0};
+        double all = 0;
+        for (int i : chain) all += std::norm(volts[at + size_t(i)]) / weight[at + size_t(i)] * area[at + size_t(i)];
+        int rounds = 0;
+        const Values start = project(volts);
+        if (!(dot(start, start).real() > 1e-12 * all)) { h.only_way = true; return h; }
+        const Values amps = improve(Values(count.size()), certain, rounds, &start);
+        for (int i : chain) h.second += amps[at + size_t(i)] * volts[at + size_t(i)];
+        return h;
+    }
+    // A second via `apart` mm beside it takes half of the current: how much its own ohms grow, below 0
+    C beside(const Answer& a, const std::vector<int>& chain, double apart) const {
+        C own = 0, both = 0;
+        for (int i : chain) { own += own_ohms(a, i); both += C(0, 2 * pi * a.hertz * induced(apart, height[branches[size_t(i)].from], height[branches[size_t(i)].to], height[branches[size_t(i)].from], height[branches[size_t(i)].to])); }
+        return (both / own - 1.) / 2.;
     }
 
     // Volts times amps in each cell, then in each branch: which part of ohm[state][state] lies where. (With the state as at() left it.)
@@ -371,18 +413,27 @@ private:
         for (Group& g : groups) for (int i : g.member) g.full += cells[i].full;
     }
 
+    static double induced(double d, double a0, double a1, double b0, double b1) {  // henries between two wires along z, d apart, from a0 to a1 and from b0 to b1
+        const auto f = [&](double u) { return u * std::asinh(u / d) - std::sqrt(u * u + d * d); };
+        return mu / (4 * pi) * (f(a1 - b0) - f(a1 - b1) - f(a0 - b0) + f(a0 - b1));
+    }
+    // What a branch puts in the way of its own current, without what others induce in it
+    C own_ohms(const Answer& a, int i) const {
+        const Branch& b = branches[size_t(i)];
+        if (size_t(i) >= first_link) return a.parts[size_t(i) - first_link];
+        C z = 1 / b.siemens;
+        if (b.r > 0) { const double w1 = 2 * pi * a.hertz; z = z * (b.solid ? in_a_wire(b.r, board.legs * material.copper, w1) : in_a_tube(board.plating, material.copper, w1)) + C(0, w1 * induced(b.r, height[b.from], height[b.to], height[b.from], height[b.to])); }
+        return z;
+    }
+
     // Straight tubes from layer to layer, all along z: what each induces in the others, by the formula of Neumann, and in itself
     void couple_vias() {
         const size_t n = pipes.size();
         henry.assign(n * n, 0);
-        const auto both = [](double d, double a0, double a1, double b0, double b1) {
-            const auto f = [&](double u) { return u * std::asinh(u / d) - std::sqrt(u * u + d * d); };
-            return f(a1 - b0) - f(a1 - b1) - f(a0 - b0) + f(a0 - b1);
-        };
         team.split(int64_t(n), 16, [&](int64_t from, int64_t to) {
             for (int64_t i = from; i < to; i++) for (size_t j = 0; j < n; j++) {
                 const Branch &a = branches[pipes[i]], &b = branches[pipes[j]];
-                henry[size_t(i) * n + j] = mu / (4 * pi) * both(std::max(length(a.at - b.at), a.r), height[a.from], height[a.to], height[b.from], height[b.to]);
+                henry[size_t(i) * n + j] = induced(std::max(length(a.at - b.at), a.r), height[a.from], height[a.to], height[b.from], height[b.to]);
             }
         });
     }
@@ -409,8 +460,9 @@ private:
     }
 
     // What a frequency changes: the volts of each cell for its own current, and the equations that make currents add up
-    void begin(double hertz) {
+    void begin(double hertz, const std::vector<C>& ohms) {
         w = 2 * pi * hertz;
+        impedance = ohms;
         double skins = 0;  // of the thickest copper
         for (double t : board.thick) skins = std::max(skins, t * std::sqrt(w * mu * material.copper / 2));
         lay_sheets(skins > kTwoFaces);
@@ -653,9 +705,10 @@ private:
     }
 
     // From currents that add up to those whose volts round every loop are nothing (GMRES, among currents that add up to nothing)
-    Values improve(Values v, double certain, int& rounds) {
-        Values r = project(field_of(v));
-        for (C& q : r) q = -q;
+    // `driven`: volts / weight of a source of its own
+    Values improve(Values v, double certain, int& rounds, const Values* driven = nullptr) {
+        Values r = driven ? *driven : project(field_of(v));
+        if (!driven) for (C& q : r) q = -q;
         const double whole = std::sqrt(dot(v, v).real()), first = std::sqrt(dot(r, r).real());
         if (!(first > certain * whole)) return v;
         std::vector<Values> way;

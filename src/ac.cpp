@@ -36,7 +36,7 @@
 // degrees: how far it runs ahead of the current that is driven. volts are what a meter shows whose leads leave the board at right angles.
 // back: how close to the wire its current comes back in the large copper: half of it (amps times millimetres) flows no further aside than that.
 // It exits 1, with the reason, when it can't give an answer.
-#include "ac/network.hpp"
+#include "ac/ask.hpp"
 #include "parts/facts.hpp"
 #include "parts/shapes.hpp"
 #include <chrono>
@@ -157,45 +157,61 @@ int main(int argc, char** argv) try {
                 facts.add("back").s("  net ", "net", b.nets[size_t(d.net)]).s("  state ", "state", state).n("  hertz ", "hertz", l.hertz[f], "%.4g").n("  half within ", "half within mm", at[0], "%.3g").s(" mm of ", "of", names).n("  90% within ", "90% within mm", at[1], "%.3g").text(" mm").say();
             }
         }
-        if (change) {  // from the network of the copper: what each part does is then a few dozen equations
-            const Network net(b, q, got, team);
-            for (size_t s = 0; s < states; s++) {
-                std::vector<double> amps;
-                int driven = -1;
-                for (size_t d = 0; d < q.drives.size(); d++) { amps.push_back(l.parts[q.drives[d].part].value[q.states[s]]); if (amps.back() != 0) driven = driven == -1 ? int(d) : -2; }
-                if (driven < 0 || !l.rows.empty()) { facts.add("note").s("  ", "text", "state " + l.states[q.states[s]] + ": --change needs one line with amps that aren't 0, and no other currents").say(); continue; }
-                const Posed::Way& at = q.drives[size_t(driven)];
-                const Part& of = l.parts[at.part];
-                std::vector<double> most(q.parts.size(), 0);  // how much more there is without each part, at any frequency
-                for (size_t f = 0; f < l.hertz.size(); f++) {
-                    const std::vector<C> ohms = q.asked.ohms(l.hertz[f]);
-                    const auto size = [&](const std::vector<C>& z) { const auto c = net.with(f, q.parts, z, q.drives, amps); return std::abs((c.volts[size_t(at.from)] - c.volts[size_t(at.to)]) / of.value[q.states[s]]); };
-                    const double now = size(ohms);
-                    struct Try { double size; size_t part; bool twice; };
-                    std::vector<Try> tries;
-                    for (size_t k = 0; k < q.parts.size(); k++) if (q.parts[k].part != Posed::npos) {
-                        std::vector<C> z = ohms;
-                        z[k] = ohms[k] / 2.; tries.push_back({size(z), k, true});
-                        z[k] = {INFINITY, 0};
-                        double without;
-                        try { without = size(z); } catch (const std::exception&) { without = INFINITY; }  // the current has no other way
-                        tries.push_back({without, k, false});
-                        most[k] = std::max(most[k], without / now - 1);
+        if (change) for (size_t s = 0; s < states; s++) {
+            int driven = -1;
+            for (size_t d = 0; d < q.drives.size(); d++) if (l.parts[q.drives[d].part].value[q.states[s]] != 0) driven = driven == -1 ? int(d) : -2;
+            const std::string& state = l.states[q.states[s]];
+            if (driven < 0 || !l.rows.empty()) { facts.add("note").s("  ", "text", "state " + state + ": --change needs one line with amps that aren't 0, and no other currents").say(); continue; }
+            const Part& of = l.parts[q.drives[size_t(driven)].part];
+            struct One { std::vector<int> chain; std::string from, to; bool via, can_go; Vec at; double apart; };
+            std::vector<One> ones;
+            for (size_t k = 0; k < q.parts.size(); k++) if (q.parts[k].part != Posed::npos) { const Part& p = l.parts[q.parts[k].part]; if (p.kind != Part::volts) ones.push_back({got.solver->link(k), p.from, p.to, false, true, {}, 0}); }
+            for (const Via& v : b.vias) if (const std::vector<int> chain = got.solver->tubes(v); !chain.empty()) ones.push_back({chain, b.nets[size_t(v.net)], "", true, false, v.at, std::max(0.6, 6 * v.r)});
+            std::vector<std::pair<double, size_t>> least(ones.size());  // of each: about how much more there is without it, at the frequency where that is most
+            for (size_t f = 0; f < l.hertz.size(); f++) {
+                const Alternating::Answer& a = got.at[f];
+                const C whole = a.ohm[s * states + s];
+                const auto twice = [&](const One& o) { return o.via ? got.solver->beside(a, o.chain, o.apart) : C(-0.5); };
+                const auto percent = [&](C more) { return 100 * (std::abs(whole + more) / std::abs(whole) - 1); };
+                // The current that each has now tells about how much it helps. The best of those get a try of their own
+                std::vector<std::pair<double, size_t>> best[2];
+                for (size_t k = 0; k < ones.size(); k++) {
+                    const One& o = ones[k];
+                    const C first = got.solver->first_of(a, s, o.chain);
+                    best[o.via].push_back({percent(first * twice(o)), k});
+                    if (const double rest = std::abs(a.through.empty() || o.via ? C(1) : (1. + whole / std::norm(of.value[q.states[s]]) / a.parts[size_t(o.chain[0]) - size_t(got.solver->link(0)[0])]) * first / whole); !o.via && rest > least[k].first) least[k] = {rest, f};
+                }
+                struct Told { double twice, gone; size_t which; };
+                std::vector<Told> told;
+                for (int kind : {0, 1}) {
+                    std::sort(best[kind].begin(), best[kind].end());
+                    for (size_t i = 0; i < std::min<size_t>(best[kind].size(), kind ? 1 : 3) && best[kind][i].first < -0.5; i++) {
+                        const One& o = ones[best[kind][i].second];
+                        const auto h = got.solver->hand(a, s, o.chain);
+                        told.push_back({h.only_way ? percent(h.first * twice(o)) : percent(h.more(twice(o))), h.only_way ? INFINITY : percent(h.gone()), best[kind][i].second});
                     }
-                    std::sort(tries.begin(), tries.end(), [](const Try& x, const Try& y) { return x.size < y.size; });
-                    const auto say = [&](const Try& t) {
-                        const Part& p = l.parts[q.parts[t.part].part];
-                        auto fact = facts.add("change");
-                        fact.s(" ", "from", of.from).s(" to ", "to", of.to).s("  state ", "state", l.states[q.states[s]]).n("  hertz ", "hertz", l.hertz[f], "%.4g").s(t.twice ? "  twice " : "  without ", t.twice ? "twice" : "without", p.from).s(" to ", "and", p.to);
-                        if (std::isfinite(t.size)) fact.n("  size ", "size", t.size, "%.4g").n("  ", t.size < now ? "% less" : "% more", 100 * std::abs(t.size / now - 1), "%.3g").text(t.size < now ? "% less" : "% more").say();
-                        else fact.text("  the current can't come back").only("size", "null").say();
-                    };
-                    if (!tries.empty()) { say(tries.front()); if (tries.size() > 1) say(tries.back()); }
                 }
-                for (size_t k = 0; k < q.parts.size(); k++) if (q.parts[k].part != Posed::npos && most[k] < 0.02) {
-                    const Part& p = l.parts[q.parts[k].part];
-                    facts.add("spare").s("  ", "from", p.from).s(" to ", "to", p.to).s("  state ", "state", l.states[q.states[s]]).n("  at most ", "% more", 100 * std::max(0.0, most[k]), "%.2g").text("% more without it, at any of these frequencies").say();
+                std::sort(told.begin(), told.end(), [](const Told& x, const Told& y) { return x.twice < y.twice; });
+                for (const Told& t : told) {
+                    const One& o = ones[t.which];
+                    auto fact = facts.add("change");
+                    fact.s(" ", "from", of.from).s(" to ", "to", of.to).s("  state ", "state", state).n("  hertz ", "hertz", l.hertz[f], "%.4g");
+                    if (o.via) fact.s("  via of ", "via of", o.from).n(" at ", "x", o.at.x, "%.6g").n(" ", "y", o.at.y, "%.6g"); else fact.s("  part ", "part", o.from).s(" to ", "part to", o.to);
+                    fact.n(o.via ? "  a second one beside it: about " : "  a second one beside it: ", "percent with a second", t.twice, "%+.3g").text("%");
+                    if (std::isfinite(t.gone)) fact.n("  without it: ", "percent without", t.gone, "%+.3g").text("%").say();
+                    else fact.text("  without it: no way back").only("percent without", "null").say();
                 }
+            }
+            std::vector<size_t> order;
+            for (size_t k = 0; k < ones.size(); k++) if (ones[k].can_go && least[k].first < 0.1) order.push_back(k);
+            std::sort(order.begin(), order.end(), [&](size_t x, size_t y) { return least[x].first < least[y].first; });
+            for (size_t i = 0; i < std::min<size_t>(order.size(), 3); i++) {
+                const One& o = ones[order[i]];
+                const size_t f = least[order[i]].second;
+                const auto h = got.solver->hand(got.at[f], s, o.chain);
+                const C whole = got.at[f].ohm[s * states + s];
+                const double more = h.only_way ? INFINITY : 100 * (std::abs(whole + h.gone()) / std::abs(whole) - 1);
+                if (std::abs(more) < 2) facts.add("spare").s("  ", "from", o.from).s(" to ", "to", o.to).s("  state ", "state", state).n("  without it: ", "percent without", more, "%+.2g").n("% at ", "hertz", l.hertz[f], "%.4g").text(" Hz, where it does the most").say();
             }
         }
         // Two lines with amps, each alone in a state of its own: what comes across from the one to the other
