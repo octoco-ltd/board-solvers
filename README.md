@@ -3,6 +3,8 @@
 Ask what a circuit board will do before it is made. You give a KiCad board and a few lines that say what draws current. You get the
 voltage at every pin, the current in every track and via, **what to change first**, and how far off each of those numbers can be.
 
+Built by [Octoco](https://octoco.ltd), who build software, hardware and IoT products.
+
 Made for AI agents and people who design boards: C++ without libraries, no network, and an answer in 0.2 to 2 seconds for most boards, up to 14 for the largest we know.
 
 | Solver | Answers | State |
