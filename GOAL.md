@@ -42,6 +42,15 @@ program per question would be wrong too often. So:
 - **An answer that knows its own error.** Every result is solved on two cell sizes, and the currents or heat must add up. If
   they don't, it says so instead of guessing.
 
+**Made for agents first.** People get the picture, agents do the asking, hundreds of times a day. So every program:
+
+- **looks before it solves.** `--check` takes under a second: what it read, what it takes for granted, what is missing, and about how long the real run will take. A slow surprise costs an agent more than a wrong comma;
+- **is short first.** The answer to one question fits on a screen. The rest is in the JSON, or comes when asked for. The help comes in pieces too;
+- **judges, if you give it a limit.** Not only "3.21 V" but "0.02 V too low", with an exit code of its own, so that a script can stop on it;
+- **compares two versions of a board**: what got better, what got worse, by pin and by part;
+- **remembers what you accepted, and why.** A place that somebody looked at and found good stays quiet until it changes;
+- **never touches your board.** A proposal goes into a copy.
+
 **What it can't do.** An answer is as good as what goes in: copper thickness, laminate, a chip's inner circuit and the air around
 the board are often guesses. For an EMC test it can say how much room there is, give or take how much, and where the trouble
 comes from. It doesn't replace the test house.
@@ -68,7 +77,7 @@ Then we go on to the next one, straight away. Five solvers that work are worth m
 2. Its answers can be trusted, by the rule below.
 3. It says what to change first, with the effect of each change.
 4. One of our [public skills](https://github.com/octoco-ltd/hardware-agent-skills) uses it.
-5. Its answer comes as text, as JSON and as a picture. What it has in common with another solver is a shared part, by the rules in [SOLVERS.md](SOLVERS.md#what-they-share). Then what we build on top has to be made only once.
+5. Its answer comes as text, as JSON and as a picture, and it does what "Made for agents first" says. (The parts for that are made with solver 2, and direct current gets them then. It stays finished meanwhile.) What it has in common with another solver is a shared part, by the rules in [SOLVERS.md](SOLVERS.md#what-they-share). Then what we build on top has to be made only once.
 6. It isn't too slow to use: the column "Fast enough to go on".
 
 | Solver | Known answers it has to give | Fast enough to go on | Wanted later, when all five work |
@@ -114,13 +123,13 @@ This is what it is all for. It starts when the fifth solver is done, and it has 
 | # | What | It works when |
 |---|---|---|
 | 1 | **One program for all five.** One file with the question, one kind of answer | Every use case can be asked through it, with the same answer as from the solver itself. Of [100 questions that engineers really asked](SOLVERS.md#what-people-need-and-which-solver-takes-it) it answers at least 80 right, and none wrong without a warning |
-| 2 | **Tools for agents (MCP)**, on your own computer: check this board, what should I change, what if I change this, show me | An agent that has never seen this repository finds planted faults on a board with them, and more of them than without |
+| 2 | **Tools for agents (MCP)**, on your own computer: check this board, what should I change, what if I change this, what got worse since the last version, show me. Each gives exactly what the program gives, works only in the folder you name, and a long one shows how far it is and can be stopped | An agent that has never seen this repository finds planted faults on a board with them, and more of them than without |
 | 3 | **One picture of the board** where you switch between voltage, current, the way back, fields and heat, and click on what is worst. Signals over time beside it | It opens in any browser and on a phone, and every number in it is the solver's |
 | 4 | **Will it pass the EMC test?** All five together: noise in the cable, what radiates, discharges ([SOLVERS.md](SOLVERS.md#6-all-of-them-together-will-it-pass-the-emc-test)) | Its use cases have a case in the exam. On boards that somebody measured, the measured curve lies within what it says, and of two layouts it picks the better one |
 | 5 | **Any project, without homework.** From a bare KiCad file it proposes the supplies and what each part draws, from the circuit and the datasheets ([SheetsData](https://sheetsdata.com)), says what is a guess, and lets you correct it | At least 10 open boards that we never used: for how many it gives a useful answer without help, and how many minutes from nothing to that answer |
 | 6 | **Easy to begin.** One line to install, one example that works | Somebody who doesn't know it has an answer for their own board within 10 minutes |
 
-Then speed again, where people turn out to wait.
+Then speed again, where people turn out to wait. And after that the next field: [designing a radio](SOLVERS.md#7-later-designing-a-radio), from the front end to how far it reaches.
 
 ## The exam
 
@@ -128,7 +137,7 @@ Every solver has one, from simple to very hard. It gives three numbers: **how ma
 and how often it said "I can't" instead of being wrong**. A wrong answer without a warning is the worst result there is.
 
 1. **Formulas.** A strip, a ring, a wire over a plate: the exact answer is known.
-2. **Other solvers.** The same case in ngspice, Xyce or openEMS.
+2. **Other solvers.** The same case in ngspice, Xyce, openEMS or circuitRF: how far apart, and how long each takes.
 3. **Published answers.** Problems with a known solution, up to millions of points (below).
 4. **Real boards.** Ours, then open-hardware boards from GitHub, from two layers to very dense. No known answer, so: it
    must finish, add up, and agree on two cell sizes.
@@ -142,6 +151,7 @@ Keep a fifth of the cases aside, and look at those only before a release. Otherw
 | [Xyce's own tests](https://github.com/Xyce/Xyce_Regression) | 3 | That repository has 201 folders of expected results. Not opened yet |
 | ngspice | 3 | To run beside ours. Not installed yet |
 | [openEMS](https://github.com/thliebig/openEMS) | 2, 4 | To run beside ours. Not installed yet |
+| [circuitRF](https://github.com/potatobeanradio/circuitRF) (MIT), which reads KiCad boards and runs without a window | 2, 4, 5 | To run beside ours on the same boards: supply impedance, impedance of tracks, heat. Not installed yet. Its test data names published formulas and examples: we go to those, not to its numbers |
 | [scikit-rf](https://github.com/scikit-rf/scikit-rf) and [IEEE 370](https://opensource.ieee.org/elec-char/ieee-370) | 4 | To check for measured boards that come with their layout |
 | [A master's thesis from Chalmers](https://odr.chalmers.se/bitstreams/feaba1a8-7ebe-425c-ac44-2707e5485e9a/download), 2026: boards built and measured, voltage drop and temperature | 1, 5 | Found, not read. See whether it gives the layouts |
 | Thermal resistance in datasheets, measured on standard test boards | 5 | Which boards they used has to be checked for each part |

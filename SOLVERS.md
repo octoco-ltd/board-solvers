@@ -9,13 +9,13 @@
 | Power on the board | Is this track wide enough? Does the chip still get its voltage? Which capacitors? | 1, 2 | |
 | Converters and batteries | Does it start, is it stable, how much ripple, what gets lost in the switch? How long does the battery last? | 3, with 1, 2 and 5 | A coil round a core: saturation and losses. Hours of battery life in one run |
 | Signals | Which width gives 90 ohm? Does this line ring? Is there time enough? | 4, with 3 | Eye diagrams with the makers' own models of a pin (IBIS) |
-| Analog and sensors | Noise, filters, settling, worst case over tolerances. A touch pad, a coil or a bridge as a sensor | 3, with 2 | Whether a crystal starts. The field of a magnet |
-| Radio and wireless power | Antenna, matching, a hand or a case close by, charging coils, NFC | 4, 2, 3 | How far it reaches |
+| Analog and sensors | Noise, filters, settling, worst case over tolerances. A touch pad, a coil or a bridge as a sensor | 3, with 2 | The field of a magnet |
+| Radio and wireless power | Antenna, matching, a hand or a case close by, charging coils, NFC | 4, 2, 3 | How far it reaches, and designing the radio itself: [later](#7-later-designing-a-radio) |
 | Heat | How warm, how much current, does it need a heat sink, a case with or without air | 5, with 1 | |
 | EMC and rough handling | Emissions, discharges, surges, a radio next to it | All five | |
 | High voltage | Where is the electric field strongest? | 2 (what gives capacitance gives this too) | All of it |
 
-**Not here:** strength, vibration and drop, sound, flowing water or air in detail, and what the firmware does. Other tools are made for those.
+**Not here:** strength, vibration and drop, sound, flowing water or air in detail, what the firmware does, and drawing boards. Other tools are made for those.
 
 **How we know that it is most of it.** We collect 100 questions that engineers really asked, from public forums, makers' application notes and our own boards: in our own words, with a link, spread over the areas as they come.
 Whoever builds the solvers doesn't choose them, and a third is kept aside. Questions that fall under "not here" are counted apart, so that we see what we leave out. After each solver we count: answered right,
@@ -29,7 +29,8 @@ transistor switch. So circuits come right after alternating current. These quest
 says yes**, each with a case in the exam, and GOAL.md's six points hold. Where the lines come from: what our
 [public skills](https://github.com/octoco-ltd/hardware-agent-skills) ask an agent to check, and what our own boards needed.
 
-A new use case is a new line: send one with the form *Something it can't do yet*.
+A new use case is a new line: send one with the form *Something it can't do yet*. Several came from looking at what others can do, such as [circuitRF](https://github.com/potatobeanradio/circuitRF), an open program
+for designing radio circuits and boards by hand and with agents. We took ideas from it, no code.
 
 ## 1. Direct current in copper
 
@@ -69,6 +70,7 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 | Wireless charging: which capacitors make both coils resonate, and how much of the power can come across | Resonance and the best possible link, by formula; worked examples in the makers' datasheets |
 | The other way round: which turns and widths give this inductance in this space | Put the answer in again |
 | The board as a small network of R, L and C, for the circuit solver | The network gives the same answer as the board |
+| Is the supply good enough when the load jumps: how many ohms are allowed, how much room is left at each frequency, which two parts make each peak, and does a converter's frequency or a multiple of it fall on one | The allowed ohms are the allowed dip over the jump; the peak of two capacitors side by side, by formula |
 
 ## 3. Circuits
 
@@ -78,8 +80,10 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 | Start-up, inrush, ripple, a load that jumps, a short | The same; IBM's grids over time |
 | Is a converter stable, and by how much | Known loops; the maker's example |
 | Diodes, transistors and amplifiers with the makers' own models | ngspice with the same model |
-| Worst case over all tolerances: thousands of variants | Every corner of a small circuit |
-| The other way round: which resistor, capacitor or coil gives what I want, from the values that one can buy | Put the answer in again; the maker's worked example |
+| Worst case over all tolerances, supplies and temperatures: thousands of variants. How many of a hundred boards will work, how sure that number is, which tolerance decides it, and the worst one to look at again | Every corner of a small circuit; a divider, by formula; parts that vary together |
+| The other way round: which resistor, capacitor, coil or whole filter gives what I want, from the values that one can buy, with their losses and tolerances | Put the answer in again; the maker's worked example; published tables of filters |
+| Does any part get more than it can take: volts, amps, watts and for how long, also at start-up and in a short | Charging a capacitor through a resistor, by formula; the safe area in a MOSFET's datasheet |
+| Does the crystal start, and with how much to spare | The amplifier's negative resistance, by formula; makers' worked examples |
 | A part without a model, from the numbers in its datasheet: LED, optocoupler, MOSFET, regulator | The curves in that same datasheet |
 | The board as part of the circuit: R, L, C from 1 and 2; S-parameters from a file, and from 4 once that is there | The parts one by one |
 
@@ -93,6 +97,7 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 | Differential pairs: both impedances | Between two planes: exact |
 | The other way round: which width and gap give 90 ohm on this stackup | Put the answer in again |
 | Delay and losses over frequency, rough copper included | Formulas; measured lines |
+| Every fast track of a board in one go: where it leaves its target, where the plane under it stops or changes, and which width repairs it | Boards with planted faults; the same places one by one |
 | Delay from pin to pin, and the difference within a pair or a bus | Lengths that are known |
 | Crosstalk between neighbours | Coupled lines, by formula |
 | A whole connection as S-parameters | Measured boards that come with their layout (IEEE 370, scikit-rf) |
@@ -122,6 +127,7 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 | A sensor that gets warm from its neighbours; a slot between them | Fern, our plant monitor ([boards/](boards/README.md)), and boards like it, measured |
 | In a case, with or without a fan | One measured case |
 | Warm copper loses more, so it gets warmer: together with 1 | A track, by formula |
+| The board as a small network of heat, for the circuit solver: how much each part warms the others, how fast, and whether one runs away | The network gives the same answer as the board; two sources on a slab, and the point where it runs away, by formula |
 
 ## 6. All of them together: will it pass the EMC test?
 
@@ -139,6 +145,26 @@ No new physics: the circuit makes the noise (3), the copper and its loops carry 
 
 **What it says, and what it doesn't.** Not "passes", but for example "14 dB of room, give or take 8: likely to pass", "too close to call" or "likely to fail, because of this loop at 78 MHz". The give or take comes from boards that were
 measured, and it stays wide until we have enough of them. A test house decides. This is for getting there once instead of three times.
+
+## 7. Later: designing a radio
+
+This comes when the five and what people use them through are done. It isn't part of that finish line. It gets known answers, limits and an order of its own then; this is the list to start from.
+
+| Use case | How we could know it is right |
+|---|---|
+| A whole front end from the makers' files: amplifier, filter, switch, antenna. Gain, match, and whether it can start to oscillate | scikit-rf; the stability of a two-port, by formula |
+| Noise from the antenna to the receiver, and the weakest signal it still hears | A chain of stages, by formula |
+| Strong signals: when an amplifier runs out, its harmonics, and what two tones make of each other | A curve of three terms, by formula; ngspice, run for a long time |
+| Power amplifiers: which load gives the most power, and which the most efficiency | Ideal classes, by formula; makers' measurements |
+| Oscillators and their noise | Published circuits |
+| Filters, couplers and dividers drawn in copper, and matching for several bands | Published designs with their measurements |
+| Several antennas together, and where they point | The pattern of a row of them, by formula |
+| How far it reaches: over ground, through walls, in a building | The examples that ITU publishes with its models |
+| How much of the field a body beside it takes up (SAR) | The published values for a dipole beside a flat phantom |
+| Modulated signals: how many errors arrive | Noise alone, by formula |
+
+**What has to stay open for it now,** and costs nothing extra: a part's model says only which amps and which charge go with which volts, so that steps in time, small signals and, later, a steady state worked out in
+harmonics all use the same one. S-parameters go in and out as files (Touchstone). The shared equations can become complex. And fields takes any shape.
 
 ## A question that is in none of the tables
 
@@ -161,6 +187,8 @@ anything mechanical.
 | What to change first | Which track, via or part the answer hangs on | 1, 2, 3, 5 | `src/dc/why.hpp`, for direct current |
 | The question | One file: which pins, currents, parts, frequencies, temperatures | all | `src/parts/question.hpp`: currents, supplies, ohms, diodes and loads, how warm the copper is, plating, legs, the metal on pads |
 | Circuit | What sits between the nets decides the currents, together with the copper | 1, 2, 3, 5 | `src/dc/circuit.hpp`, for direct current: each net is worked out once for 1 A into each of its pins, and the circuit adds those up |
+| Limits | What is allowed at a pin, part or track, from the question or a datasheet: how much room is left, and an exit code of its own when there is none | all | To be made with 2. Volts, ohms, amps and degrees are all just a number against a limit |
+| Two answers side by side | What got better or worse from one version of a board to the next. It pairs pins and parts by name, never by what lies near, and says what it couldn't pair | all | To be made with 2 |
 | Materials | Copper, plating, laminate, over temperature and frequency | all | A few constants |
 | Everything feels everything | Each cell feels every other by one over the distance, without adding up all pairs. The same sum gives magnetic coupling **and** capacitance | 2, 4 | Being made for 2 |
 | Steps in time | | 3, 4, 5 | To be made |
