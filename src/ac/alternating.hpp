@@ -48,8 +48,7 @@ public:
         std::vector<std::vector<C>> volts;    // of each state, at each pin: against one place of all the copper and parts that hang together, as a meter sees it whose leads leave the board at right angles
         std::vector<std::vector<C>> through;  // of each state: A in each part, from its first pin to its second one
         int values = 3, rounds = 0;
-        std::vector<C> left;                  // states x states: how much of ohm comes from what changes within cells, and isn't in `volts`
-        std::vector<std::vector<C>> within;   // of each state: that, cell by cell
+        std::vector<std::vector<C>> within;   // of each state: how much of ohm[state][state] comes from what changes within each cell
         std::vector<C> parts;                 // the ohms of each part that it was worked out with
         double hertz = 0, ms_begin = 0, ms_rounds = 0;
     };
@@ -76,8 +75,8 @@ public:
         find_edges(t);
         for (const Share& p : at_pin) piece.push_back(p.empty() ? -1 : t.root(p[0].first));
         number(t);
-        share_corners(t);
         join_slivers();
+        share_corners(t);
         self.resize(b.layers.size());
         for (const Cell& c : cells) if (Own& o = self[c.layer][c.level]; o.flat == 0) o = {mean_inverse(0, 0, 0, c.side, c.side, c.side, c.side) * c.side * c.side, mean_inverse(0, 0, b.thick[c.layer], c.side, c.side, c.side, c.side) * c.side * c.side};
         for (size_t i = 0; i < branches.size(); i++) if (branches[i].r > 0) pipes.push_back(int(i));
@@ -114,31 +113,18 @@ public:
             for (const Share& pin : at_pin) { C v = 0; for (const auto& [i, w] : pin) for (const auto& [u, q] : made[i]) v += w * q * of[u]; a.volts.back().push_back(v); }
             a.through.emplace_back(a.amps.back().end() - std::ptrdiff_t(ohms.size()), a.amps.back().end());
         }
-        // Within a cell both the current and the volts that drive it change, and the product of their means leaves out what those changes have together: a twelfth of the side squared, times both slopes.
-        // For the field twice that, because a current's changes also make a field. (For the copper's own ohms once where those rule the current; where the field does, the current has already found its way.)
-        std::vector<std::vector<C>> k, e;
-        for (size_t s = 0; s < states; s++) {
-            k.push_back(at_corners([&](size_t i, size_t d) { return a.amps[s][i * values + d]; }));
-            e.push_back(at_corners([&](size_t i, size_t d) { return volts[s][i * values + d]; }));
-        }
         for (size_t s = 0; s < states; s++) for (size_t q = 0; q < states; q++) {
-            C sum = 0, left = 0;
+            C sum = 0;
             for (size_t i = 0; i < count.size(); i++) sum += volts[s][i] * a.amps[q][i] * area[i];
-            if (s == q) a.within.emplace_back(cells.size());
-            for (size_t i = 0; i < cells.size(); i++) {
-                C ohms = 0, all = 0;
-                for (int c : corner_of[i]) for (size_t d : {0, 1}) {
-                    const auto slope = [&](const Values& at, const Values& own) { return at[2 * size_t(c) + d] - own[i * values + d]; };
-                    const C mine = slope(k[q], a.amps[q]);
-                    ohms += own[i].even * slope(k[s], a.amps[s]) * mine; all += slope(e[s], volts[s]) * mine;
-                }
-                const auto size = [&](const Values& v) { return std::sqrt(std::norm(v[i * values]) + std::norm(v[i * values + 1])); };
-                const double rule = std::sqrt(size(volts[s]) * size(volts[q])), part = rule > 0 ? std::min(1., std::abs(own[i].even) * std::sqrt(size(a.amps[s]) * size(a.amps[q])) / rule) : 0;
-                const C more = (2. * (all - ohms) + part * ohms) * (cells[i].full * cells[i].side * cells[i].side / 12);
-                left += more;
-                if (s == q) a.within.back()[i] = more;
+            a.ohm.push_back(sum);
+        }
+        for (size_t s = 0; s < states; s++) {
+            const std::vector<C> k = at_corners([&](size_t i, size_t d) { return a.amps[s][i * values + d]; }), e = at_corners([&](size_t i, size_t d) { return volts[s][i * values + d]; });
+            a.within.emplace_back(cells.size());
+            for (size_t i = 0; i < cells.size(); i++) for (int c : corner_of[i]) for (size_t d : {0, 1}) {
+                const C amps = k[2 * size_t(c) + d] - a.amps[s][i * values + d], drives = e[2 * size_t(c) + d] - volts[s][i * values + d];
+                a.within.back()[i] += amps * (2. * drives - own[i].even * amps) * (cells[i].full * cells[i].side * cells[i].side / 12);
             }
-            a.ohm.push_back(sum + left); a.left.push_back(left);
         }
         a.ms_rounds = now() - t1;
         return a;
@@ -411,6 +397,14 @@ private:
             corner_of[i][size_t(n)] = c;
         }
         ties = t.tied;
+        // Up to an edge the current changes in a way of its own, and what that adds is in the edge's own number
+        steady.assign(ties.size(), 1);
+        if (getenv("INSIDE")) {
+            for (const Cell& c : cells) if (c.edge[0] + c.edge[2] > 0.1) for (int k : c.corner) steady[size_t(k)] = 0;
+            for (const Group& g : groups) for (int i : g.member) for (int k : cells[size_t(i)].corner) steady[size_t(k)] = 0;
+            std::vector<char> own = steady;
+            for (size_t c = 0; c < ties.size(); c++) for (const auto& [j, w] : ties[c]) if (!own[size_t(j)]) steady[c] = 0;
+        }
     }
 
     // Of a full cell: the sides with nothing beyond them. Scan lines don't meet a level edge that lies right on the border of two cells.
@@ -626,12 +620,28 @@ private:
         return at;
     }
 
+    // Within a cell both the current and the volts that drive it change, and the product of their means leaves out what those changes have together: a twelfth of the side squared, times both slopes.
+    // This adds it, from the slopes that the corners show: `to` in each cell, times its copper, for what cells have along x and y (`from`)
+    template <class From> std::vector<C> sharpened(const From& from) const {
+        const std::vector<C> at = at_corners(from);
+        std::vector<C> first(at.size()), there(at.size()), to(2 * cells.size());
+        for (size_t i = 0; i < cells.size(); i++) for (size_t d : {0, 1}) {
+            const C mine = from(i, d);
+            const double part = cells[i].full * cells[i].side * cells[i].side / 12;
+            for (int c : corner_of[i]) if (steady[size_t(c)]) { const C off = (at[2 * size_t(c) + d] - mine) * part; first[2 * size_t(c) + d] += off; to[2 * i + d] -= off; }
+        }
+        for (size_t c = 0; c < ties.size(); c++) for (const auto& [j, w] : ties[c]) for (size_t d : {0, 1}) there[2 * size_t(j) + d] += first[2 * c + d] * w;
+        for (size_t i = 0; i < cells.size(); i++) for (size_t c = 0; c < 4; c++) for (size_t d : {0, 1}) to[2 * i + d] += there[2 * size_t(corner_of[i][c]) + d] * part_of[i][c];
+        return to;
+    }
+
     // Volts along each cell and branch for these currents
     Values field_of(const Values& v) {
         const size_t n = cells.size();
         const bool two = values == 5;
         Values r(v.size());
         // The bend of the current in a cell also makes a field further away, as if the cells round it had a little more and a little less
+        const std::vector<C> sharp = sharpened([&](size_t i, size_t d) { return v[i * values + d]; });
         std::vector<C> bent(2 * ties.size()), first(2 * ties.size());
         for (size_t i = 0; i < n; i++) { const C b = v[i * values + 2] * (area[i * values + 2] / 4); for (int c = 0; c < 4; c++) { C* const to = &first[2 * size_t(corner_of[i][size_t(c)])]; to[0] += c > 1 ? b : -b; to[1] += c & 1 ? b : -b; } }
         for (size_t c = 0; c < ties.size(); c++) for (const auto& [j, w] : ties[c]) for (size_t d : {0, 1}) bent[2 * size_t(j) + d] += first[2 * c + d] * w;
@@ -639,7 +649,7 @@ private:
             for (int64_t i = from; i < to; i++) {
                 const double k = cells[i].full * cells[i].side * cells[i].side;
                 for (int d : {0, 1}) {
-                    C all = v[i * values + d] * k;
+                    C all = v[i * values + d] * k + sharp[size_t(i) * 2 + size_t(d)];
                     for (size_t c = 0; c < 4; c++) all += bent[2 * size_t(corner_of[size_t(i)][c]) + size_t(d)] * part_of[size_t(i)][c];
                     const C more = two ? v[i * values + 3 + d] * k : 0, low = two ? (all - more) / 2. : all, high = (all + more) / 2.;
                     double* const p = &amps4[size_t(i) * 4 + 2 * d];
@@ -672,6 +682,11 @@ private:
             const C low(p[0], p[1]);
             return k * (two ? low + C(p[4 * n], p[4 * n + 1]) : 2. * low) / 2.;
         });
+        const std::vector<C> clear = sharpened([&](size_t i, size_t d) {
+            const double* const p = &volts4[i * 4 + 2 * d];
+            return k * (two ? C(p[0], p[1]) + C(p[4 * n], p[4 * n + 1]) : 2. * C(p[0], p[1])) / 2. + own[i].even * v[i * values + d];
+        });
+        for (size_t i = 0; i < n; i++) for (size_t d : {0, 1}) r[i * values + d] += clear[2 * i + d] / area[i * values + d];
         for (size_t i = 0; i < n; i++) for (size_t c = 0; c < 4; c++) { const C* const f = &at[2 * size_t(corner_of[i][c])]; r[i * values + 2] += ((c > 1 ? f[0] : -f[0]) + (c & 1 ? f[1] : -f[1])) / 4.; }
         for (const Group& g : groups) {
             const C* const a = &v[size_t(g.member[0]) * values];
@@ -836,6 +851,7 @@ private:
     std::vector<Group> groups;
     std::vector<char> joined;                             // of each cell: is it a sliver in one of those
     std::vector<Share> ties;                       // every corner as a mixture of those that count
+    std::vector<char> steady;                      // whether what changes round it counts within cells
     std::vector<std::array<int, 4>> corner_of;     // of each cell, and how much its mean says about each
     std::vector<std::array<double, 4>> part_of;
     std::vector<double> area, weight, count, amps4, volts4;

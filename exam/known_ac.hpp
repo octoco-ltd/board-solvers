@@ -127,6 +127,20 @@ inline double rings(double a, double b, double d, double aside = 0) {
     return mu0 / (4 * pi) * a * b * sum * (2 * pi / n) * (2 * pi / n);
 }
 inline double bessel_1(double x) { return integral([&](double t) { return std::cos(t - x * std::sin(t)); }, 0, pi, 1 + int(x / 8)) / pi; }
+
+// Two endless planes t thick, their middles h apart. 1 A goes into the one evenly over a disc of radius a, spreads out, and leaves it over another such disc d away; in the other plane the same the other
+// way round. Volts for that ampere. Wave by wave, k for each metre: the current of a wave divides over both faces of a plane so that both see the same volts. Between the planes the field of the
+// inner faces is that of tanh(k g / 2) / k, g the clearance, outside of them 1 / k; the copper itself as thick as it is (its own field changes far faster through it than along it).
+inline C spreading(double a, double d, double t, double h, double resistivity, double hertz) {
+    const C jw(0, 2 * pi * hertz * mu0), g = std::sqrt(jw / resistivity), own = g * resistivity / std::tanh(g * t), through = g * resistivity / std::sinh(g * t);
+    const auto bessel_0 = [](double x) { return integral([&](double u) { return std::cos(x * std::sin(u)); }, 0, pi, 1 + int(x / 8)) / pi; };
+    const double end = 60 / a;  // the discs' own waves have died down as (k a)^-3 by then
+    return 2 / pi * integral([&](double k) {
+        const C in = own + jw * std::tanh(k * (h - t) / 2) / k, out = own + jw / k;  // volts for each A/m: at the inner face and at the outer one
+        const double q = k * a, disc = q < 1e-4 ? 1 : 2 * bessel_1(q) / q;
+        return (in * out - through * through) / (in + out - 2. * through) * ((1 - bessel_0(k * d)) * disc * disc / k);
+    }, 0, end, 8 + int(end * d / 3));
+}
 // What an endless sheet at a distance h changes for a thin ring of radius a: ohms, and in the imaginary part w times henries. The sheet answers each wave k of the ring's field with `answer`(k).
 template <class F> C ring_and_sheet(double a, double h, double hertz, F&& answer) {
     const double end = 20 / h;

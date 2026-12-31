@@ -64,7 +64,7 @@ EDGE = ["what happens at an edge", "what happens at an edge in a cell"]
 SLANTED = ["what happens at a slanted edge"]
 ALTERNATING = ["a track over a plane", "a wire over a large sheet", "parts between nets", "what one ring induces in another", "a ring over a copper sheet", "a rectangle of track", "two vias between planes", "made-up loops", "a leg and a via as the frequency rises", "two tracks side by side", "volts between two places of one track", "coils from their measures", "coils that somebody measured"]
 GANDER = ["the return current on gander"]
-ASKED = ["a loop of track with a capacitor in it", "alternating current, states and supplies", "alternating current, what makes no sense", "two coils that charge without a wire", "shapes that make no sense"]  # src/ac.cpp, as people use it
+ASKED = ["a loop of track with a capacitor in it", "alternating current, states and supplies", "alternating current, what makes no sense", "two coils that charge without a wire", "shapes that make no sense", "which capacitor or via helps most"]  # src/ac.cpp, as people use it
 WHY = {"what a row of tracks takes": 5e-3, "a second via": 5e-3, "nothing helps more": 5e-3, "volts that pass zero": 0.05, "twice the copper": 5e-3, "room for a second via": 0.5}  # what takes the voltage by formula; the best change against every change there is
 CIRCUITS = {"pins that share a current": (5e-3, 5e-3), "every law of the circuit": (5e-3, 1e-2), "diodes on one pin": (5e-3, 1e-2), "meters beside a large current": (5e-3, 1e-2), "what a sense pin sees": (5e-3, 1e-2)}  # as CURRENTS, against all current or the largest voltage in the copper
 FOLLOWED = {f"from source to load on {name}": name for name in ("fan-controller", "bitaxe", "jetson-nano", "openesc")}
@@ -938,6 +938,32 @@ def asked(program, name):
             p = run(program, board, loads, ok=None)
             if p.returncode != 1 or says not in p.stderr: wrong.append(f"{text!r}: {(p.stderr or p.stdout).strip()[-80:]}")
         return not wrong, None, None, 0, f"refused with the reason: {len(odd)} files" if not wrong else wrong[0]
+    if name == ASKED[5]:
+        # A chip between two planes with three capacitors. What it says of each part and via against the board with that one left out, or with a second one, solved again
+        chip = "stack 0.035 0.4 0.035\narea VCC layer 1 -15 -10 15 -10 15 10 -15 10\narea GND layer 2 -15 -10 15 -10 15 10 -15 10\n"
+        island = lambda ref, x, y: f"pad {ref}.1 VCC layer 1 {x} {y} size 0.8 0.8\npad {ref}.2 GND layer 2 {x} {y + 1.5} size 0.8 0.8\n"
+        copper = chip + island("U1", -10, 0) + island("C1", -5, 0) + island("C2", 10, 5) + island("C3", 12, -6)
+        parts = {"C1": "C1.1 C1.2 farads 1e-7 ohms 0.02 henries 6e-10\n", "C2": "C2.1 C2.2 farads 1e-5 ohms 0.005 henries 1.5e-9\n", "C3": "C3.1 C3.2 farads 1e-9 ohms 0.05 henries 6e-10\n"}
+        drive = "pin on\nhertz 3e5 1e7\nU1.1 U1.2 amps 1\n"
+        board.write_text(copper)
+        answer(drive + "".join(parts.values()), "--change", "--answer", file)
+        all = json.loads(file.read_text())["facts"]
+        now = {f["hertz"]: f["size"] for f in all if f["fact"] == "seen"}
+        size = lambda text: {f["hertz"]: f["size"] for f in facts(text, "seen")}
+        worst, wrong, told = 0, [], [f for f in all if f["fact"] in ("change", "spare")]
+        again = {}
+        for f in told:
+            ref = (f.get("part") or f["from"])[:2]
+            for key, text in (("with two", "".join(parts.values()) + parts[ref]), ("without", "".join(v for k, v in parts.items() if k != ref))):
+                if key not in f: continue
+                if (ref, key) not in again: again[ref, key] = size(drive + text)
+                then = again[ref, key]
+                off = abs(f[key] / f["size"] / (then[f["hertz"]] / now[f["hertz"]]) - 1)
+                worst = max(worst, off)
+        first = {h: next(f["part"][:2] for f in told if f["fact"] == "change" and f["hertz"] == h) for h in now}
+        spare = [f["from"][:2] for f in told if f["fact"] == "spare"]
+        good = first == {3e5: "C2", 1e7: "C1"} and spare == ["C3"]
+        return within(worst, 5e-3) and good, worst, 5e-3, 1e3 * (time.monotonic() - start), f"{len(told)} changes solved again; the best one is {first[3e5]} at 300 kHz and {first[1e7]} at 10 MHz, {' and '.join(spare)} can go"
     odd = {"pin on\nU1.1 U1.2 amps 1\nC1.1 C1.2 ohms 0\n": "a line with its frequencies", "pin on\nhertz 1e6\nU1.1 U1.2 amps 1\nC1.1 C1.2 drop 0.5\n": "a diode bends", "pin on\nhertz 1e6\nU1.1 U1.2 amps 1\n": "currents at U1.1 don't add up to zero",
            "pin on\nhertz 0\nU1.1 U1.2 amps 1\n": "hertz from 1", "pin on\nhertz 1e6 to 1e3\nU1.1 U1.2 amps 1\n": "the higher one", "pin on\nhertz\nU1.1 U1.2 amps 1\n": "hertz 1e5 to 1e8", "pin on\nhertz 1e6\nU1.1 U9.2 amps 1\n": "no pin U9.2",
            "pin on\nhertz 1e6\nU1.1 U1.2 amps 1\nC1.1 C1.2 farads 0\n": "farads needs a number above 0", "pin on\nhertz 1e6\nU1.1 U1.2 amps 1\nC1.1 C1.2 farads 1e-9 volts 3\n": "not volts", "pin on\nhertz 1e6\nC1.1 C1.2 ohms 1\n": "nothing is driven"}

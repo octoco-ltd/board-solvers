@@ -73,7 +73,7 @@ int main(int argc, char** argv) {
         });
         // Where a skin depth is just as wide as a small cell, both faces of the strip together hardly depend on the number at all: the mean of its neighbours
         for (int row = 0; row < edge::kLeans - 1 + edge::kCuts; row++) all[at(row, 0, 3)] = (all[at(row, 0, 2)] + all[at(row, 0, 4)]) / 2.;
-        for (size_t i = 0; i < all.size(); i++) printf("%s{%.4gf, %.4gf},%s", i % edge::kLeanDepths ? " " : "        ", all[i].real(), all[i].imag(), (i + 1) % edge::kLeanDepths ? "" : "\n");
+        for (size_t i = 0; i < all.size(); i++) printf("%s{%#.4gf, %#.4gf},%s", i % edge::kLeanDepths ? " " : "        ", all[i].real(), all[i].imag(), (i + 1) % edge::kLeanDepths ? "" : "\n");
         return 0;
     }
     // Strips the table has not seen: other angles, cells, depths, widths and places

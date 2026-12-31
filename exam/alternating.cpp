@@ -308,6 +308,26 @@ static void loops(Team& team) {
         }
         line("volts between two places of one track", cells, worst, 0.02, now() - t0, text("%d of them, worst: %s", count, where.c_str()));
     }
+    if (asked("current that spreads between planes")) {  // from one round pad to another, on two large planes, and back on the other plane. Where it spreads out it changes most from cell to cell
+        const double t0 = now();
+        double worst = 0; std::string where; size_t cells = 0; int count = 0;
+        for (const auto& [high, r, apart, part] : {std::array{0.4, 0.5, 6., 4.}, std::array{0.2, 0.3, 4., 6.}, std::array{1.5, 0.8, 5., 5.}}) {
+            Bench q(2, {high}, 20);
+            const auto disc = [&](Vec at) { std::vector<Vec> p; for (int i = 0; i < 64; i++) p.push_back(q.at(at + Vec{std::cos(i * known::pi / 32), std::sin(i * known::pi / 32)} * r)); return kicad::polygon(p); };
+            const double far = 40;
+            const Vec a{-apart / 2, 0}, b{apart / 2, 0};
+            for (int n : {1, 2}) { q.copper(n, n - 1, q.box(-far, -far, far, far)); q.pin(n, n - 1, disc(a), n == 1 ? 1 : -1); q.pin(n, n - 1, disc(b), n == 1 ? -1 : 1); }
+            Alternating s(q.b, q.nets, 1, [&, r = r, part = part](int, int, Vec at) { return std::max(r, std::min(length(at - q.at(a)), length(at - q.at(b)))) / part; }, team);
+            cells = std::max(cells, s.cells.size());
+            for (double f : {1e5, 3e6, 1e8}) {
+                const C got = s.at(f, 1e-4).ohm[0], want = known::spreading(r * 1e-3, apart * 1e-3, 35e-6, high * 1e-3, kRho, f);
+                const double off = std::abs(got - want) / std::abs(want);
+                if (getenv("EACH")) printf("  %g high, pads of %g, %g apart, %g Hz: %.5g%+.5gj mohm, by formula %.5g%+.5gj, %zu cells\n", high, 2 * r, apart, f, got.real() * 1e3, got.imag() * 1e3, want.real() * 1e3, want.imag() * 1e3, s.cells.size());
+                count++; if (!(off <= worst)) { worst = off; where = text("%g mm high, pads of %g, %g apart, %g Hz: %.4g%+.4gj mohm, by formula %.4g%+.4gj", high, 2 * r, apart, f, got.real() * 1e3, got.imag() * 1e3, want.real() * 1e3, want.imag() * 1e3); }
+            }
+        }
+        line("current that spreads between planes", cells, worst, 0.01, now() - t0, text("%d of them, worst: %s", count, where.c_str()));
+    }
     if (asked("two vias between planes")) {  // down the one and up the other. The drive sits in a ring-shaped slit round the first
         const double t0 = now();
         double worst = 0; std::string where; size_t cells = 0; int count = 0;

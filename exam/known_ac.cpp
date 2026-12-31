@@ -64,6 +64,13 @@ int main() {
     same("a narrow track between planes", between_planes(1e-6, 1e-3), mu0 / (2 * pi) * std::log(4 * 1e-3 / (pi * 2 * 0.25e-6)), 1e-5);
     same("two vias far apart: evenly or not is the same", via_pair(1e-4, 0.05, 1e-3, true), via_pair(1e-4, 0.05, 1e-3, false), 1e-5);
 
+    // Between endless planes: thin and slow, far apart, it is the logarithm of small discs (a e^(-1/4) for one with itself); thick copper at high frequency is a sheet at its inner face
+    {   const double a = 1e-4, d = 0.02, h = 1e-5, f = 1e3; const C z = spreading(a, d, 1e-9, h, 1e-12, f);
+        same("current that spreads between two planes close together", z.imag() / (2 * pi * f), mu0 * h / pi * (std::log(d / a) + 0.25), 2e-3);
+        same("and its ohms", spreading(a, d, 35e-6, 1e-3, 1 / 58e6, 1).real(), 1 / 58e6 / 35e-6 / pi * (std::log(d / a) + 0.25), 1e-4);
+        same("with copper of many skin depths, only the clearance counts", spreading(1e-3, 6e-3, 1e-3, 1.5e-3, 1e-12, 1e3).imag(), spreading(1e-3, 6e-3, 1e-7, 0.5e-3 + 1e-7, 1e-16, 1e3).imag(), 2e-2);
+    }
+
     // Wires and strips, against their double integrals
     same("two wires side by side", wires(0.03, 0.004), mu0 / (4 * pi) * integral([&](double a) { return integral([&](double b) { return 1 / std::hypot(a - b, 0.004); }, 0, 0.03, 12); }, 0, 0.03, 12), 1e-8);
     for (double l : {1e-3, 5e-3, 30e-3}) {  // over the distance across, with weight 2(w-d)/w^2
