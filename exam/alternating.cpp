@@ -101,6 +101,41 @@ static void over_a_sheet(Team& team) {
     line(name, cells, worst, 0.02, ms, where);
 }
 
+// The same as somebody would ask it: on a large plane the solver starts with large cells, and has to find out by itself that the current comes back in a strip under the track. Against small cells
+// there from the start, which the case above holds against the cross-section. A hole or a drill far away must not change what it finds.
+static void asked_over_a_plane(Team& team) {
+    const std::string name = "what it says of a track over a large plane";
+    if (!asked(name)) return;
+    const double t0 = now();
+    double worst = 0; std::string where; size_t cells = 0; int count = 0, outside = 0;
+    const std::vector<double> hertz{1e5, 1e6, 3e7};
+    struct Try { const char* what; double wide, high, aside; bool hole; };
+    for (const Try& t : {Try{"with a hole in it", 1, 0.2, 0, true}, Try{"without a hole", 1, 0.2, 0, false}, Try{"off the lattice", 1, 0.2, 0.7, true}, Try{"a narrow track far above", 0.2, 0.8, 0.3, true}}) {
+        Bench q(2, {t.high + 0.035}, 0);
+        q.middle = {0, 0};
+        const auto box = [&](double x0, double x1) { return q.box(x0, t.aside - t.wide / 2, x1, t.aside + t.wide / 2); };
+        q.copper(1, 0, box(0, 40));
+        Shape plane = q.box(-1, -20, 41, 20);
+        if (t.hole) { plane = kicad::polygon({{-1, -20}, {41, -20}, {41, 20}, {-1, 20}, {-1, -20}, {30, 6}, {30, 10}, {34, 10}, {34, 6}, {30, 6}}); q.b.vias.push_back({2, 0, 1, {34, -8}, 0.5}); }
+        q.copper(2, 1, plane);
+        for (int n : {1, 2}) { q.pin(n, n - 1, box(0, 0.5), n == 1 ? 1 : -1); q.pin(n, n - 1, box(39.5, 40), n == 1 ? -1 : 1); }
+        const Alternating::Size small = [&](int net, int, Vec v) { return net == 0 ? t.wide / 8 : std::abs(v.y - t.aside) < 4 ? 0.25 : 4.; };
+        Alternating fine(q.b, q.nets, 0.5, small, team);
+        const Sure s = alternating(q.b, {q.nets, {}, [](double) { return std::vector<C>(); }, hertz}, team);
+        cells = std::max(cells, s.solver->cells.size());
+        for (size_t f = 0; f < hertz.size(); f++) {
+            const C is = s.at[f].ohm[0], want = fine.at(hertz[f], 1e-3).ohm[0];
+            for (const auto& [v, w, says, what] : {std::tuple(is.real(), want.real(), s.off[f][0].ohms, "ohms"), std::tuple(is.imag(), want.imag(), s.off[f][0].reactance, "henries")}) {
+                const double off = std::abs(v / w - 1);
+                count++; outside += std::abs(v - w) > says;
+                if (getenv("EACH")) printf("  %s, %g Hz, %s: %.2f%% off, says %.2f%%\n", t.what, hertz[f], what, 100 * off, 100 * says / v);
+                if (!(off <= worst)) { worst = off; where = text("%s, %s at %g Hz, says %.1f%%", t.what, what, hertz[f], 100 * says / v); }
+            }
+        }
+    }
+    line(name, cells, outside ? 1 : worst, 0.05, now() - t0, text("%d numbers, %d outside what it says; worst: %s", count, outside, where.c_str()));
+}
+
 // Parts between nets, against the laws they obey. A track over a plane, driven at the one end and closed at the other: by a pin's current of its own, by a part, or by two parts side by side.
 static void parts(Team& team) {
     const std::string name = "parts between nets";
@@ -648,6 +683,7 @@ int main(int argc, char** argv) {
     only.assign(argv + 1, argv + argc);
     Team team(std::max(1, std::min(8, int(std::thread::hardware_concurrency()))));
     over_a_plane(team);
+    asked_over_a_plane(team);
     over_a_sheet(team);
     parts(team);
     in_between(team);

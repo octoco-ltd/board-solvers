@@ -276,6 +276,12 @@ public:
             const C g = std::sqrt(C(0, omega) * mu * material.copper);
             sheet.push_back((g / material.copper / std::tanh(g * board.thick[l] / 2.) / 2.).real());
         }
+        // One cell that shares its current with slivers on both of its sides: too little room between the two edges for what an edge adds
+        std::vector<char> narrow(cells.size(), 0);
+        for (const Group& g : groups) for (size_t m = 1; m < g.member.size(); m++) for (size_t o = 1; o < m; o++) {
+            const Vec a = cells[size_t(g.member[m])].out, c = cells[size_t(g.member[o])].out;
+            if (a.x * c.x + a.y * c.y < -0.3 * length(a) * length(c)) for (int i : g.member) narrow[size_t(i)] = 1;
+        }
         std::vector<double> all(cells.size());
         of_heat.assign(cells.size(), 0);
         for (size_t i = 0; i < cells.size(); i++) {
@@ -289,11 +295,13 @@ public:
                 if (const auto& [other, away] = across_gap(i); other >= 0) { const C* const o = &k[size_t(other) * a.values]; near += kFacing * std::min(1., q.side / away) * std::min(1., std::sqrt((std::norm(o[0]) + std::norm(o[1])) / std::max(square, 1e-300))); }
                 of_heat[i] = q.full * q.side * q.side * sheet[size_t(q.layer)] * square * near * std::min(1., skins);
             }
+            if (narrow[i]) of_heat[i] += 0.2 * q.full * q.side * q.side * sheet[size_t(q.layer)] * square * std::min(1., skins);  // three cells across a track were 15% off
             all[i] = apart * q.full * q.side * q.side / (material.copper * board.thick[q.layer]) + std::abs(a.within[state][i]);
             // Copper narrower than the cell, with an edge on both sides or in two cells that are both mostly empty: its current is taken as spread over the whole square. And copper of
             // two cells wide: what an edge adds was learnt with more of them between the two edges
             const double edges = q.edge[0] + q.edge[2], one = length(q.out);
             double few = (edges > 0.5 && one < 0.5 * edges) || (q.full < kSliver && !joined[i]) ? 0.3 - std::log(q.full) : 0;
+            if (narrow[i]) few = 0.2;
             if (!few && one > 0.1) for (int c : q.corner) for (Vec o : {first[size_t(c)], facing[size_t(c)]}) if (q.out.x * o.x + q.out.y * o.y < -0.3 * one * one) few = 0.2;
             if (few > 0) all[i] += omega * mu / (2 * pi) * few * square * q.full * q.full * q.side * q.side * q.side;
         }
