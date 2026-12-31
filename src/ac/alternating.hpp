@@ -8,6 +8,8 @@
 // in which a cell counts for the size of its volts per ampere. So it takes 10 to 30 rounds, at any frequency and with cells of any size.
 #pragma once
 #include <array>
+#include <cstdint>
+#include <unordered_map>
 #include <complex>
 #include <functional>
 #include <map>
@@ -166,7 +168,12 @@ public:
             double apart = 0;
             for (int c : q.corner) for (int d : {0, 1}) apart += std::norm(mean[2 * size_t(c) + d] / weigh[size_t(c)] - k[i * a.values + d]) / 4;
             const double square = std::norm(k[i * a.values]) + std::norm(k[i * a.values + 1]), skins = board.thick[q.layer] * std::sqrt(omega * mu * material.copper / 2);
-            if (q.edge[0] + q.edge[2] > 0.1) of_heat[i] = q.full * q.side * q.side * sheet[size_t(q.layer)] * 0.1 * square * std::min(3., q.side / clear[size_t(q.layer)]) * std::min(1., skins);
+            if (q.edge[0] + q.edge[2] > 0.1) {
+                double near = 0.1 * std::min(3., q.side / clear[size_t(q.layer)]);
+                // Another edge across a gap: the current of both crowds there, as far as both have any. With five cells in the gap the ohms were up to 7% off, with ten 1%
+                if (const auto& [other, away] = across_gap(i); other >= 0) { const C* const o = &k[size_t(other) * a.values]; near += kFacing * std::min(1., q.side / away) * std::min(1., std::sqrt((std::norm(o[0]) + std::norm(o[1])) / std::max(square, 1e-300))); }
+                of_heat[i] = q.full * q.side * q.side * sheet[size_t(q.layer)] * square * near * std::min(1., skins);
+            }
             all[i] = apart * q.full * q.side * q.side / (material.copper * board.thick[q.layer]) + std::abs(a.within[state][i]);
             // Copper narrower than the cell, with an edge on both sides or in two cells that are both mostly empty: its current is taken as spread over the whole square. And copper of
             // two cells wide: what an edge adds was learnt with more of them between the two edges
@@ -176,6 +183,32 @@ public:
             if (few > 0) all[i] += omega * mu / (2 * pi) * few * square * q.full * q.full * q.side * q.side * q.side;
         }
         return all;
+    }
+
+    // Across the gap from this edge, within ten cells: the cell of copper there on the same layer, and how far away it is
+    std::pair<int, double> across_gap(size_t i) const {
+        if (facing.empty()) {
+            std::map<int, std::unordered_map<uint64_t, int>> of;  // of each level, by layer and place
+            const auto key = [](int layer, int64_t x, int64_t y) { return uint64_t(layer) << 58 | (uint64_t(x) & 0x1fffffff) << 29 | (uint64_t(y) & 0x1fffffff); };
+            for (size_t k = 0; k < cells.size(); k++) { const Cell& c = cells[k]; of[c.level][key(c.layer, std::llround(c.x / c.side), std::llround(c.y / c.side))] = int(k); }
+            facing.assign(cells.size(), {-1, 0});
+            team.split(int64_t(cells.size()), 256, [&](int64_t from, int64_t to) {
+                for (int64_t k = from; k < to; k++) {
+                    const Cell& c = cells[size_t(k)];
+                    if (!(length(c.out) > 0.1)) continue;
+                    const Vec n = c.out * (1 / length(c.out)), start{c.x + c.side / 2, c.y + c.side / 2};
+                    bool left = false;  // out of the own copper
+                    for (double far = c.side / 2; far < 10.5 * c.side; far += c.side / 2) {
+                        const Vec p = start + n * far;
+                        int hit = -1;
+                        for (const auto& [level, at] : of) { const double side = largest / std::exp2(level); if (const auto f = at.find(key(c.layer, std::int64_t(std::floor(p.x / side)), std::int64_t(std::floor(p.y / side)))); f != at.end()) { hit = f->second; break; } }
+                        if (hit < 0) left = true;
+                        else if (left || cells[size_t(hit)].net != c.net) { if (cells[size_t(hit)].full > 0.3) { facing[size_t(k)] = {hit, std::max(far - c.side * c.full / 2, c.side / 2)}; break; } }
+                    }
+                }
+            });
+        }
+        return facing[i];
     }
 
     // How many times its steady ohms the wall of a tube has, with the field outside of it and none inside, and a round wire. With the henries of the field in the copper. mm, siemens/mm, 2 pi hertz
@@ -397,14 +430,6 @@ private:
             corner_of[i][size_t(n)] = c;
         }
         ties = t.tied;
-        // Up to an edge the current changes in a way of its own, and what that adds is in the edge's own number
-        steady.assign(ties.size(), 1);
-        if (getenv("INSIDE")) {
-            for (const Cell& c : cells) if (c.edge[0] + c.edge[2] > 0.1) for (int k : c.corner) steady[size_t(k)] = 0;
-            for (const Group& g : groups) for (int i : g.member) for (int k : cells[size_t(i)].corner) steady[size_t(k)] = 0;
-            std::vector<char> own = steady;
-            for (size_t c = 0; c < ties.size(); c++) for (const auto& [j, w] : ties[c]) if (!own[size_t(j)]) steady[c] = 0;
-        }
     }
 
     // Of a full cell: the sides with nothing beyond them. Scan lines don't meet a level edge that lies right on the border of two cells.
@@ -628,7 +653,7 @@ private:
         for (size_t i = 0; i < cells.size(); i++) for (size_t d : {0, 1}) {
             const C mine = from(i, d);
             const double part = cells[i].full * cells[i].side * cells[i].side / 12;
-            for (int c : corner_of[i]) if (steady[size_t(c)]) { const C off = (at[2 * size_t(c) + d] - mine) * part; first[2 * size_t(c) + d] += off; to[2 * i + d] -= off; }
+            for (int c : corner_of[i]) { const C off = (at[2 * size_t(c) + d] - mine) * part; first[2 * size_t(c) + d] += off; to[2 * i + d] -= off; }
         }
         for (size_t c = 0; c < ties.size(); c++) for (const auto& [j, w] : ties[c]) for (size_t d : {0, 1}) there[2 * size_t(j) + d] += first[2 * c + d] * w;
         for (size_t i = 0; i < cells.size(); i++) for (size_t c = 0; c < 4; c++) for (size_t d : {0, 1}) to[2 * i + d] += there[2 * size_t(corner_of[i][c]) + d] * part_of[i][c];
@@ -822,6 +847,7 @@ private:
     }
 
     static constexpr double kTwoFaces = 1.2;  // skin depths in the copper from which its two faces count apart
+    static constexpr double kFacing = 0.7;    // of the heat at an edge: how much it is unsure for each cell in a gap to another edge
     static constexpr double kSliver = 0.5;    // less copper than this in a cell can't have an edge on its own
     static constexpr int kMost = 150;
     static constexpr double kLeast = 1e-7;    // ohms: what counts as nothing for the equations
@@ -851,7 +877,7 @@ private:
     std::vector<Group> groups;
     std::vector<char> joined;                             // of each cell: is it a sliver in one of those
     std::vector<Share> ties;                       // every corner as a mixture of those that count
-    std::vector<char> steady;                      // whether what changes round it counts within cells
+    mutable std::vector<std::pair<int, double>> facing;
     std::vector<std::array<int, 4>> corner_of;     // of each cell, and how much its mean says about each
     std::vector<std::array<double, 4>> part_of;
     std::vector<double> area, weight, count, amps4, volts4;

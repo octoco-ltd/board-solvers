@@ -206,35 +206,78 @@ static void rings(Team& team) {
     }
 }
 
-// Two tracks side by side on one layer, their currents the same way or against each other, against their cross-section: it crowds to the far or to the near edges
+// Two tracks side by side on one layer, their currents the same way or against each other
+static Bench two_tracks(double wide, double gap, double degrees, double way, double l, double moved) {
+    Bench q(2, {1.5}, degrees);
+    q.middle = q.middle + kicad::turned({0, moved}, degrees);
+    for (int n : {1, 2}) {
+        const double y = (n == 1 ? -1 : 1) * (wide + gap) / 2, i = n == 1 ? 1 : way, e = wide / 4;
+        q.copper(n, 0, q.box(0, y - wide / 2, l, y + wide / 2)); q.pin(n, 0, q.box(0, y - wide / 2, e, y + wide / 2), i); q.pin(n, 0, q.box(l - e, y - wide / 2, l, y + wide / 2), -i);
+    }
+    return q;
+}
+static C two_bars(double wide, double gap, double way, double hertz) {  // volts for each metre, by their cross-section
+    const auto v = bars({{0, 0, wide * 1e-3, 35e-6, 60, 9, 1.}, {(wide + gap) * 1e-3, 0, wide * 1e-3, 35e-6, 60, 9, way}}, kRho, hertz);
+    return v[0].volts + way * v[1].volts;
+}
+
+// Against their cross-section: the current crowds to the far or to the near edges. At 45 degrees a lot hangs on where an edge cuts the cells, up to 7% of the ohms for a single place: there the mean of four
 static void side_by_side(Team& team) {
     const std::string name = "two tracks side by side";
     if (!asked(name)) return;
     const double t0 = now();
     double worst = 0; std::string where; size_t cells = 0; int count = 0;
     for (const auto& [wide, gap, degrees] : {std::array{0.5, 0.2, 0.}, std::array{0.2, 0.15, 30.}, std::array{1., 0.3, 45.}}) for (double way : {-1., 1.}) {
-        const double apart = wide + gap, l0 = 10 * apart;
-        std::vector<C> z[2];
+        const double l0 = 10 * (wide + gap), side = 0.5 / std::exp2(std::ceil(std::log2(5 / wide)));
         const std::vector<double> hertz{1e5, 1e6, 1e7, 1e8};
-        for (int k : {0, 1}) {
-            const double l = (k + 1) * l0;
-            Bench q(2, {1.5}, degrees);
-            for (int n : {1, 2}) {
-                const double y = (n == 1 ? -1 : 1) * apart / 2, i = n == 1 ? 1 : way, e = wide / 4;
-                q.copper(n, 0, q.box(0, y - wide / 2, l, y + wide / 2)); q.pin(n, 0, q.box(0, y - wide / 2, e, y + wide / 2), i); q.pin(n, 0, q.box(l - e, y - wide / 2, l, y + wide / 2), -i);
+        std::vector<C> each(hertz.size());
+        const int places = degrees == 45 && way < 0 ? 4 : 1;
+        for (int p = 0; p < places; p++) {
+            std::vector<C> z[2];
+            for (int k : {0, 1}) {
+                const Bench q = two_tracks(wide, gap, degrees, way, (k + 1) * l0, p * side * std::sqrt(0.5) / places);
+                Alternating s(q.b, q.nets, 0.5, [&, wide = wide](int, int, Vec) { return wide / 10; }, team);
+                cells = std::max(cells, s.cells.size());
+                for (double f : hertz) z[k].push_back(s.at(f, 1e-5).ohm[0]);
             }
-            Alternating s(q.b, q.nets, 0.5, [&, wide = wide](int, int, Vec) { return wide / 10; }, team);
-            cells = std::max(cells, s.cells.size());
-            for (double f : hertz) z[k].push_back(s.at(f, 1e-5).ohm[0]);
+            for (size_t f = 0; f < hertz.size(); f++) each[f] += (z[1][f] - z[0][f]) / (l0 * 1e-3) / double(places);
         }
         for (size_t f = 0; f < hertz.size(); f++) {
-            const auto v = bars({{0, 0, wide * 1e-3, 35e-6, 60, 9, 1.}, {apart * 1e-3, 0, wide * 1e-3, 35e-6, 60, 9, way}}, kRho, hertz[f]);
-            const C got = (z[1][f] - z[0][f]) / (l0 * 1e-3), want = v[0].volts + way * v[1].volts;
+            const C got = each[f], want = two_bars(wide, gap, way, hertz[f]);
+            if (getenv("EACH")) printf("  %g wide, %g between, %+g, %g degrees, %g Hz: ohms %+.2f%% henries %+.2f%%\n", wide, gap, way, degrees, hertz[f], 100 * (got.real() / want.real() - 1), 100 * (got.imag() / want.imag() - 1));
             // with both the same way the field goes on for ever, so the henries of a piece hang on its length: then only the ohms
             for (const auto& [off, what] : {std::pair(std::abs(got.real() / want.real() - 1), "ohms"), std::pair(way < 0 ? std::abs(got.imag() / want.imag() - 1) : 0, "henries")}) { count++; if (!(off <= worst)) { worst = off; where = text("%s at %g Hz, %g wide, %g between, %s, %g degrees", what, hertz[f], wide, gap, way < 0 ? "against each other" : "the same way", degrees); } }
         }
     }
     line(name, cells, worst, 0.02, now() - t0, text("%d numbers against the cross-section, worst: %s", count, where.c_str()));
+}
+
+// The same against each other, with the cells that the solver chooses, wherever the tracks lie on them: is any number further off than it says? The two ends come from finer cells
+static void facing_edges(Team& team) {
+    const std::string name = "what it says between two edges";
+    if (!asked(name)) return;
+    const double t0 = now();
+    double worst = 0; std::string where; size_t cells = 0; int count = 0, outside = 0;
+    const std::vector<double> hertz{1e5, 1e6, 1e7, 1e8};
+    for (const auto& [wide, gap, degrees] : {std::array{1., 0.3, 45.}, std::array{0.5, 0.2, 0.}, std::array{0.2, 0.15, 10.}, std::array{1., 0.3, 30.}}) {
+        const double l = 10 * (wide + gap);
+        std::vector<C> z[2], want;
+        for (int k : {0, 1}) { const Bench q = two_tracks(wide, gap, degrees, -1, (k + 1) * l / 2, 0.0125); Alternating s(q.b, q.nets, 0.5, [&, wide = wide, gap = gap](int, int, Vec) { return std::min(gap, wide) / 12; }, team); for (double f : hertz) z[k].push_back(s.at(f, 1e-5).ohm[0]); }
+        for (size_t f = 0; f < hertz.size(); f++) want.push_back(z[1][f] + (two_bars(wide, gap, -1, hertz[f]) - (z[1][f] - z[0][f]) / (l / 2 * 1e-3)) * (l * 1e-3));
+        for (double moved : {0., 0.01, 0.0281}) {
+            const Bench q = two_tracks(wide, gap, degrees, -1, l, moved);
+            const Sure s = alternating(q.b, {q.nets, {}, [](double) { return std::vector<C>(); }, hertz}, team);
+            cells = std::max(cells, s.solver->cells.size());
+            for (size_t f = 0; f < hertz.size(); f++) for (bool ohms : {true, false}) {
+                const C is = s.at[f].ohm[0];
+                const double v = ohms ? is.real() : is.imag(), w = ohms ? want[f].real() : want[f].imag(), off = std::abs(v / w - 1), says = (ohms ? s.off[f][0].ohms : s.off[f][0].reactance) / v;
+                count++; outside += off > says;
+                if (getenv("EACH")) printf("  %g wide, %g between, %g degrees, moved %g, %g Hz, %s: %.2f%% off, says %.2f%%%s\n", wide, gap, degrees, moved, hertz[f], ohms ? "ohms" : "henries", 100 * off, 100 * says, off > says ? "  OUTSIDE" : "");
+                if (!(off <= worst)) { worst = off; where = text("%s at %g Hz, %g wide, %g between, %g degrees, says %.1f%%", ohms ? "ohms" : "henries", hertz[f], wide, gap, degrees, 100 * says); }
+            }
+        }
+    }
+    line(name, cells, outside ? 1 : worst, 0.07, now() - t0, text("%d numbers, %d outside what it says; worst: %s", count, outside, where.c_str()));
 }
 
 // A ring with ferrite behind it: a thick block, a thin sheet, and one on each side. What that adds to its henries, by formula
@@ -554,6 +597,7 @@ int main(int argc, char** argv) {
     rings(team);
     with_ferrite(team);
     side_by_side(team);
+    facing_edges(team);
     loops(team);
     made_up(team);
     round_things();

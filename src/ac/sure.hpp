@@ -158,8 +158,8 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
                 const auto at = [&](size_t p) { return change[p][k].*which + unsure[p][k].*which; };
                 return probes.size() < 2 ? at(0) : (1 - part) * at(0) + part * at(1);
             };
-            // What an edge adds is learnt, and good to 1% or so of a loop's volts, and to 2% of its ohms
-            s.off.back().push_back({(of(&Sure::Off::ohms) + 0.02) * std::abs(z.real()), (of(&Sure::Off::reactance) + 0.01) * std::abs(z.imag())});
+            // What an edge adds is learnt, and good to 1% or so of a loop's volts, and to 2.5% of its ohms
+            s.off.back().push_back({(of(&Sure::Off::ohms) + 0.025) * std::abs(z.real()), (of(&Sure::Off::reactance) + 0.01) * std::abs(z.imag())});
         }
     }
     return s;

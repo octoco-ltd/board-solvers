@@ -42,7 +42,6 @@ public:
             slope[size_t(i) * n + i] += side * (1 - other) / 2;
             if (other == 0) continue;
             slope[size_t(i) * n + j] += side * other / 2;
-            if (kInside && (open(i) || open(j))) continue;
             const double w = full[i] * s / 6 * other * other;
             within[size_t(i) * n + i] += w; within[size_t(j) * n + j] += w; within[size_t(i) * n + j] -= w; within[size_t(j) * n + i] -= w;
         }
@@ -80,10 +79,8 @@ public:
         for (int i = 0; i < m; i++) sum += a[size_t(place(i)) * k + u] * full[i % n] * s;
         return 1. / sum;
     }
-    static inline bool kInside = std::getenv("INSIDE");
 private:
     int group(int i) const { return i == 0 && full[0] < 0.5 ? 1 : i == n - 1 && full[n - 1] < 0.5 ? n - 2 : i; }
-    bool open(int i) const { return group(i) == group(0) || group(i) == group(n - 1); }  // at an edge
     double s;
     int n;
     std::vector<double> full;
