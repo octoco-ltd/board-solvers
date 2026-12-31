@@ -58,7 +58,7 @@ CURRENTS = {  # how far off the current may be, and how unsure of it the solver 
     "a neck in an area": (5e-3, 0.1), "the area round a pad": (1e-2, 0.1)}
 CHANGES = ["one change at a time"]
 LAYOUT = ["parts know no solver"]
-COUPLING = ["the mean of 1/r between two rectangles", "squares of one size", "squares of every size, mixed", "a board that is fine in one place", "sheets with a thickness", "the two faces of the same copper", "the vias of a large board", "few squares, near and far", "a large board, all at once"]
+COUPLING = ["the mean of 1/r between two rectangles", "squares of one size", "squares of every size, mixed", "a board that is fine in one place", "sheets with a thickness", "the two faces of the same copper", "tracks in small squares between planes in large ones", "the vias of a large board", "few squares, near and far", "a large board, all at once"]
 KNOWN = ["the known answers for alternating current"]
 EDGE = ["what happens at an edge", "what happens at an edge in a cell"]
 SLANTED = ["what happens at a slanted edge"]
@@ -1210,7 +1210,7 @@ def broken(only):
             ("takes a square for a point nearby", (("r2 > 64 * large * large ?", "r2 > 0.01 * large * large ?"),), "exam/coupling.cpp", COUPLING[1:4]),
             ("mixes up two sheets", (("between.push_back(int(k));", "between.push_back(int(k ? 1 : 0));"),), "exam/coupling.cpp", COUPLING[1:4]),
             ("puts large squares half a step aside", ((", more = a == b ? 0 : 0.5, large", ", more = 0, large"),), "exam/coupling.cpp", COUPLING[2:4]),
-            ("counts a piece of a square as all of it", (("p.sheet, p.owner, p.share / 4", "p.sheet, p.owner, p.share"),), "exam/coupling.cpp", ["a board that is fine in one place"]),
+            ("counts a piece of a square as all of it", (("p.sheet, p.owner, p.share / 4", "p.sheet, p.owner, p.share"),), "exam/coupling.cpp", ["tracks in small squares between planes in large ones"]),
             ("takes both faces of the copper for one", (("sum[2 * k] += u * g[0] + v * g[1];", "sum[2 * k] += u * g[0] + v * g[0];"),), "exam/coupling.cpp", ["the two faces of the same copper"]),
             ("takes a via for as long as any other from afar", (("four[4 * i] = in[i].real() * long_(int(i));", "four[4 * i] = in[i].real();"),), "exam/coupling.cpp", ["the vias of a large board"]),
             ("takes the edge of a smaller cell", (("kCell0 = -2,", "kCell0 = -1.75,"),), "exam/edge.cpp", EDGE),

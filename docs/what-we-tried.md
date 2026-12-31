@@ -139,6 +139,12 @@ What worked, what didn't, and why. Look here before you try something again: mos
   a while one of them stayed 6.5% off, and looking at the mean of the four hid that. Three things were behind it. The numbers for slanted edges had been learnt for edges cut exactly as asked, and the solver sees them a sixteenth of a cell higher:
   now it learns from strips at many angles and places, and from pairs that face each other, all as it sees them. Each cell worked out for itself which way an edge runs, from a few scan lines: now it asks its neighbours. And a crumb of copper, 0.4% of its
   cell, joined the cell beside it only if its own bit of edge was long enough, and else had a current of its own. That last one was the 6.5%.
+- **From five minutes to 40 seconds on the largest board, with the same answers.** Looking where the time went showed five things, none of them the method. Copper has two faces, and each was added up on its own: together they share the way to every
+  number, and the sum takes a sixth of the time. One large cell of a plane kept its box from being cut, so thousands of small cells on the other layers were added up one by one: now it is cut there, only inside of that sum. Every via felt every
+  other one through a table of 210 million numbers: from afar they go in groups now, as cells do. The tries were kept at right angles one after the other, each time through the whole memory: now all at once, piece by piece. And the last, most exact
+  solve began again instead of going on. A round went from 510 to 100 ms.
+- **Most frequencies needn't be solved.** The currents at one lie between those at its neighbours. Mixing the solved ones so that no volts are left round any loop made of them gives the ones between. What is left round other loops says how far off
+  that is, and is itself the best thing to add to the mixture. The first measure for it took each cell on its own and called 13% where the ohms were right to 0.03%; with the field that those leftovers make it is right within a factor of two.
 - **Wishes that nobody read.** Where the answer is unsure the solver asks for smaller cells, in squares of 0.25 mm. The mesh looked those up every 0.5 mm. So some were missed, the next round looked the same as the one before, and that counted as
   certainty.
 

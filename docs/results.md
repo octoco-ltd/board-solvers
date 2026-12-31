@@ -53,7 +53,7 @@ That is fast enough to go on to the next solver (5 s for our boards and a minute
 
 **Is what it says about itself true?** On ten made-up loops (bends, vias, slots in the plane, two planes, any angle) none of 40 numbers is further off than it says. It says 2 to 6%; most are 0.1 to 0.5% off, the worst 2.7%. A reviewer hasn't tried it yet.
 
-**How fast:** 8 to 12 s of processor time for each frequency on two of our boards (57,000 and 135,000 cells), so 2 to 4 s on 4 cores. A coil by its measures takes about a second.
+**How fast**, on 4 cores of a rented Linux machine: the switching loop of our fan controller 1.3 s for one frequency and 12 s for ten; a supply loop of 18 mm on the largest board we know (ten layers, 107,000 pieces of copper) 41 s. A coil by its measures takes about a second.
 
 ## Networks and equations
 

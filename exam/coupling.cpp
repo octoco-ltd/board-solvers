@@ -119,6 +119,17 @@ int main() {
         const double t1 = now();
         say("the two faces of the same copper", all.size(), against_pairs(all, 0.25, heights, in, out, int(all.size() / 900)), 1e-3, t1 - t0, "");
     }
+    {   // planes in large squares, and between them tracks in small ones: inside of the sum the large ones are cut there
+        std::vector<Square> all;
+        for (int s : {0, 3}) for (int y = 0; y < 30; y++) for (int x = 0; x < 30; x++) if (g() % 9) all.push_back({x, y, 0, s});
+        for (int s : {1, 2}) for (int y = 0; y < 12; y++) for (int x = 0; x < 480; x++) if (g() % 9) all.push_back(s == 1 ? Square{x, 200 + y, 4, s} : Square{300 + y, x, 4, s});
+        const std::vector<double> heights = {0, 0.2, 0.235, 0.435}, in = values(all, g);
+        std::vector<double> out(in.size());
+        const double t0 = now();
+        Coupling(all, 0.5, heights, team).add(in.data(), out.data());
+        const double t1 = now();
+        say("tracks in small squares between planes in large ones", all.size(), against_pairs(all, 0.5, heights, in, out, int(all.size() / 1500)), 1e-3, t1 - t0, "");
+    }
     {   // vias of a large board: in rows along its edges, in fields, and anywhere, between any two of its layers; the current goes up in some and down in others
         const std::vector<double> z = {0, 0.1, 0.25, 0.8, 1.35, 1.5, 1.6};
         std::vector<Post> all;
