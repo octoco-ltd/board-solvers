@@ -275,6 +275,29 @@ constexpr float kLean[(kLeans - 1 + kCuts) * kLeanCells * kLeanDepths][2] = {
 
 // cell: how wide, in thicknesses. depths: skin depths in the thickness. Outside the table its last value counts: with less than 1/4 skin depth resistance decides, and what is wide enough is all the same.
 // full: how much of the cell at the edge is copper. Less than half of it shares its current per width with the cell inside of it, and the number is for each ampere in the two together.
+namespace edge {
+// For charge at rest: volts times e0 at the edge for the charge on each metre of it. (What the imaginary part above goes to when the current keeps to the outermost skin.)
+constexpr float kRest[kFulls][kCells] = {
+        {-0.07118f, -0.06601f, -0.06138f, -0.05733f, -0.05377f, -0.05087f, -0.04848f, -0.04681f, -0.04560f, -0.04479f, -0.04431f, -0.04409f, -0.04403f, -0.04405f, -0.04411f, -0.04416f, -0.04416f, -0.04409f, -0.04396f, -0.04377f, -0.04352f, -0.04322f, -0.04289f, -0.04253f, -0.04217f, -0.04179f, -0.04143f, -0.04107f, -0.04073f,},
+        {-0.04077f, -0.03568f, -0.03111f, -0.02705f, -0.02339f, -0.02025f, -0.01747f, -0.01519f, -0.01320f, -0.01144f, -0.009871f, -0.008444f, -0.007119f, -0.005865f, -0.004659f, -0.003490f, -0.002350f, -0.001241f, -0.0001645f, 0.0008728f, 0.001866f, 0.002809f, 0.003698f, 0.004529f, 0.005302f, 0.006015f, 0.006669f, 0.007265f, 0.007807f,},
+        {-0.03634f, -0.03190f, -0.02797f, -0.02452f, -0.02143f, -0.01881f, -0.01650f, -0.01463f, -0.01297f, -0.01149f, -0.01013f, -0.008850f, -0.007632f, -0.006450f, -0.005296f, -0.004164f, -0.003056f, -0.001979f, -0.0009375f, 6.095e-05f, 0.001010f, 0.001906f, 0.002743f, 0.003522f, 0.004239f, 0.004898f, 0.005498f, 0.006043f, 0.006534f,},
+        {-0.01053f, 0.002594f, 0.01536f, 0.02767f, 0.03953f, 0.05083f, 0.06162f, 0.07198f, 0.08197f, 0.09165f, 0.1011f, 0.1102f, 0.1191f, 0.1277f, 0.1361f, 0.1441f, 0.1518f, 0.1591f, 0.1660f, 0.1725f, 0.1786f, 0.1842f, 0.1894f, 0.1941f, 0.1984f, 0.2023f, 0.2059f, 0.2090f, 0.2119f,},
+        {-0.04669f, -0.03867f, -0.03118f, -0.02427f, -0.01787f, -0.01210f, -0.006867f, -0.002215f, 0.002013f, 0.005874f, 0.009431f, 0.01274f, 0.01586f, 0.01883f, 0.02168f, 0.02443f, 0.02708f, 0.02963f, 0.03208f, 0.03442f, 0.03663f, 0.03872f, 0.04067f, 0.04249f, 0.04416f, 0.04570f, 0.04711f, 0.04839f, 0.04955f,},
+};
+}
+// Between the five that were learnt: `of(0)` is the number for a full last cell, then for one that is a quarter full, just under a half, a half and three quarters
+template <class Of> auto by_full(const Of& of, double full) -> decltype(of(0)) {
+    if (full > 0.999999) return of(0);
+    if (full >= 0.5) {  // a parabola in 1/full through 1, 3/4 and 1/2
+        const double x = 1 / full;
+        return of(0) * ((x - 4. / 3) * (x - 2) * 3) - of(4) * ((x - 1) * (x - 2) * 4.5) + of(3) * ((x - 1) * (x - 4. / 3) * 1.5);
+    }
+    // from nothing (a full cell at the edge) over 1/4 to 1/2: a straight line, and what one strip 1 + full wide has with itself more than two whole squares with that current
+    const auto itself = [](double a) { return 1.5 - std::log(1 + a) - (1.5 * a * a + 0.227411278 * a + 1.5) / ((1 + a) * (1 + a)); };
+    const auto z0 = of(0), z1 = of(1) - z0, z2 = of(2) - z0, bent = (2. * z1 - z2) / (2 * itself(0.25) - itself(0.5));
+    return z0 + bent * itself(full) + 4 * full * (z1 - bent * itself(0.25));
+}
+
 inline std::complex<double> at_edge(double cell, double depths, double full = 1) {
     const double u = std::clamp((std::log2(cell) - edge::kCell0) / edge::kCellStep, 0., edge::kCells - 1.), v = std::clamp((std::log2(depths) - edge::kDepth0) / edge::kDepthStep, 0., edge::kDepths - 1.);
     // through four values each way
@@ -286,15 +309,7 @@ inline std::complex<double> at_edge(double cell, double depths, double full = 1)
         for (int a = 0; a < 4; a++) for (int b = 0; b < 4; b++) { const float* const z = edge::kTable[(which * edge::kCells + i + a) * edge::kDepths + k + b]; sum += across[a] * down[b] * std::complex<double>(z[0], z[1]); }
         return sum;
     };
-    if (full > 0.999999) return of(0);
-    if (full >= 0.5) {  // a parabola in 1/full through 1, 3/4 and 1/2
-        const double x = 1 / full;
-        return of(0) * ((x - 4. / 3) * (x - 2) * 3) - of(4) * ((x - 1) * (x - 2) * 4.5) + of(3) * ((x - 1) * (x - 4. / 3) * 1.5);
-    }
-    // from nothing (a full cell at the edge) over 1/4 to 1/2: a straight line, and what one strip 1 + full wide has with itself more than two whole squares with that current
-    const auto itself = [](double a) { return 1.5 - std::log(1 + a) - (1.5 * a * a + 0.227411278 * a + 1.5) / ((1 + a) * (1 + a)); };
-    const std::complex<double> z0 = of(0), z1 = of(1) - z0, z2 = of(2) - z0, bent = (2. * z1 - z2) / (2 * itself(0.25) - itself(0.5));
-    return z0 + bent * itself(full) + 4 * full * (z1 - bent * itself(0.25));
+    return by_full(of, full);
 }
 // lean: 0 along the lattice, 1 at 45 degrees. full: how much of this cell is copper
 inline std::complex<double> from_table(const float (*table)[2], double cell, double depths, double lean, double full) {
@@ -316,3 +331,10 @@ inline std::complex<double> from_table(const float (*table)[2], double cell, dou
     return at(l) * (1 - w + l) + at(l + 1) * (w - l);
 }
 inline std::complex<double> at_leaning_edge(double cell, double depths, double lean, double full) { return from_table(edge::kLean, cell, depths, lean, full); }
+
+// The same for charge at rest
+inline double at_rest_edge(double cell, double full = 1) {
+    const double u = std::clamp((std::log2(cell) - edge::kCell0) / edge::kCellStep, 0., edge::kCells - 1.);
+    const int i = std::min(int(u), edge::kCells - 2);
+    return by_full([&](int which) { return (1 - u + i) * edge::kRest[which][i] + (u - i) * edge::kRest[which][i + 1]; }, full);
+}

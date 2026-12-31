@@ -1,7 +1,7 @@
 // What happens at an edge of copper, for src/edge.hpp.
 //
 //   edge            the table against numbers learnt afresh, between its own points
-//   edge --make     the table itself
+//   edge --make     the table itself, in about four minutes; edge --make rest: the one for charge at rest
 //
 // The number is learnt from a strip alone: twice the same strip, once in tiny filaments (exact, cross_section.hpp) and once as solver 2 sees it: two flat faces on a lattice of squares. What the
 // cells at both edges have to add for the strip to have the same resistance and inductance, that is the number. It hangs on how full the last square is: the field of its current is that of the
@@ -96,6 +96,70 @@ static C learn(double c, double t, double rho, double f, int cells, double full)
     return z1;
 }
 
+// The same for charge at rest: a bar alone, all of it at one voltage. Exact by panels on its four sides, small towards the corners. Volts times e0 for 1 C on each metre, against a point 1 m away
+static double bar_at_rest(double w, double t) {
+    struct Panel { double x0, y0, x1, y1; };
+    std::vector<Panel> all;
+    const auto side = [&](double x0, double y0, double x1, double y1) {
+        std::vector<double> at{0};  // half a side, from the corner on
+        const double l = std::hypot(x1 - x0, y1 - y0) / 2, first = std::min(w, t) * 2e-5;
+        for (double p = first; at.back() + p < l; p = std::min(p * 1.35, l / 14)) at.push_back(at.back() + p);
+        if (l - at.back() < 0.4 * (at.back() - at[at.size() - 2])) at.back() = l; else at.push_back(l);
+        const size_t n = at.size();
+        for (size_t k = n; k-- > 1;) at.push_back(2 * l - at[k - 1]);
+        for (size_t k = 0; k + 1 < at.size(); k++) { const double a = at[k] / (2 * l), b = at[k + 1] / (2 * l); if (b > a + 1e-12) all.push_back({x0 + a * (x1 - x0), y0 + a * (y1 - y0), x0 + b * (x1 - x0), y0 + b * (y1 - y0)}); }
+    };
+    side(0, 0, w, 0); side(w, 0, w, t); side(w, t, 0, t); side(0, t, 0, 0);
+    const int n = int(all.size()), k = n + 2;
+    std::vector<C> a(size_t(n + 1) * k);
+    for (int i = 0; i < n; i++) {
+        const double px = (all[i].x0 + all[i].x1) / 2, py = (all[i].y0 + all[i].y1) / 2;
+        for (int j = 0; j < n; j++) {  // the mean of ln r over a panel
+            const Panel& q = all[j];
+            const double l = std::hypot(q.x1 - q.x0, q.y1 - q.y0), ux = (q.x1 - q.x0) / l, uy = (q.y1 - q.y0) / l, u = (px - q.x0) * ux + (py - q.y0) * uy, h = std::abs((px - q.x0) * uy - (py - q.y0) * ux);
+            const auto upto = [&](double v) { const double r2 = v * v + h * h; return r2 == 0 ? 0 : v * std::log(r2) / 2 - v + (h > 0 ? h * std::atan(v / h) : 0); };
+            a[size_t(i) * k + j] = -(upto(u) - upto(u - l)) / l / (2 * pi);
+        }
+        a[size_t(i) * k + n] = -1;
+        a[size_t(n) * k + i] = 1;
+    }
+    a[size_t(n) * k + n + 1] = 1;
+    eliminate(a, n + 1, 1);
+    return a[size_t(n) * k + n + 1].real();
+}
+// And on a lattice of squares, two flat faces, as src/ac/charges.hpp sees it. The charge in the last square (or two) with what the number adds
+static double at_rest(double cell, double full) {
+    const double t = 1, s = cell;
+    const int whole = std::max(12, int(std::ceil(8 / cell)));
+    const double w = (whole + (full < 1 ? 2 * full : 0)) * s;
+    const int n = whole + (full < 1 ? 2 : 0);
+    std::vector<double> part(size_t(n), 1.);
+    part[0] = part[size_t(n) - 1] = full;
+    const double want = bar_at_rest(w, t);
+    const auto group = [&](int i) { return full < 0.5 && i == 0 ? 1 : full < 0.5 && i == n - 1 ? n - 2 : i; };
+    const auto volts = [&](double number) {
+        const int m = 2 * n, k = m + 2;
+        std::vector<C> a(size_t(m + 1) * k);
+        for (int i = 0; i < m; i++) for (int j = 0; j < m; j++) {
+            const int p = i % n, q = j % n, gp = group(p), gq = group(q);
+            double z = -flat_log((p - q) * s, i / n == j / n ? 0 : t, s, s) / (2 * pi);
+            if (gp == gq) for (int e : {0, n - 1}) if (gp == group(e)) z += number;
+            a[size_t((i / n) * n + gp) * k + (j / n) * n + gq] += part[size_t(p)] * s * z * part[size_t(q)] * s;
+        }
+        for (int i = 0; i < m; i++) {
+            const int g = (i / n) * n + group(i % n);
+            a[size_t(g) * k + m] -= part[size_t(i % n)] * s; a[size_t(m) * k + g] += part[size_t(i % n)] * s;
+            if (g != i) a[size_t(i) * k + i] = 1;
+        }
+        a[size_t(m) * k + m + 1] = 1;
+        eliminate(a, m + 1, 1);
+        return a[size_t(m) * k + m + 1].real();
+    };
+    double z0 = 0, z1 = -0.02, e0 = volts(z0) - want, e1 = volts(z1) - want;
+    for (int k = 0; k < 20 && std::abs(e1) > 1e-10; k++) { const double z = z1 - e1 * (z1 - z0) / (e1 - e0); z0 = z1; e0 = e1; z1 = z; e1 = volts(z1) - want; }
+    return z1;
+}
+
 static C afresh(double cell, double depth, double full) {  // cell: of the thickness. depth: skin depths in it
     const double t = 35e-6, rho = 1 / 58e6, d = t / depth, f = rho / (pi * mu0 * d * d);
     return learn(cell * t, t, rho, f, std::max(12, int(std::ceil(8 / cell))), full) / (2 * pi * f * mu0);
@@ -105,6 +169,12 @@ int main(int argc, char** argv) {
     Team team(6);
     if (argc > 1 && !std::strcmp(argv[1], "--make")) {
         constexpr double full[edge::kFulls] = {1, 0.25, 0.499999, 0.5, 0.75};
+        if (argc > 2 && !std::strcmp(argv[2], "rest")) {
+            std::vector<double> still(size_t(edge::kCells) * edge::kFulls);
+            team.run(int(still.size()), [&](int k) { still[size_t(k)] = at_rest(std::exp2(edge::kCell0 + edge::kCellStep * (k % edge::kCells)), full[k / edge::kCells]); });
+            for (size_t i = 0; i < still.size(); i++) printf("%s%#.4gf,%s", i % edge::kCells ? " " : "        {", still[i], (i + 1) % edge::kCells ? "" : "},\n");
+            return 0;
+        }
         std::vector<C> all(size_t(edge::kCells) * edge::kDepths * edge::kFulls);
         team.run(int(all.size()), [&](int k) { all[k] = afresh(std::exp2(edge::kCell0 + edge::kCellStep * (k / edge::kDepths % edge::kCells)), std::exp2(edge::kDepth0 + edge::kDepthStep * (k % edge::kDepths)), full[k / edge::kDepths / edge::kCells]); });
         for (size_t i = 0; i < all.size(); i++) printf("%s{%#.4gf, %#.4gf}, %s", i % edge::kDepths ? "" : "        ", all[i].real(), all[i].imag(), (i + 1) % edge::kDepths ? "" : "\n");

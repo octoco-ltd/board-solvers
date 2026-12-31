@@ -127,8 +127,17 @@ What worked, what didn't, and why. Look here before you try something again: mos
 - **The metal on a pad must not be a perfect conductor.** At direct current it is at one voltage. Taken over to 100 MHz it had no field of its own: all current went in along the outermost 0.006 mm of the pad, and the cells got smaller for ever.
 - **A doubt that never gets less.** The current rises steeply towards an edge however small the cells are, so "how much it changes" can't be the doubt about the ohms: it asked for 300,000 cells for one track. What counts is whether the cell is smaller
   than the distance to the next copper, because that is how the edge was learnt.
-- **A guess that measuring stopped.** On a real board the inductance crept up by 1% with each round, and it looked as if cells that are only partly copper smear their field across a gap. Two strips side by side showed that they are right within 0.5%
-  with 4 cells across. It was many small errors, already in what the answer says.
+- **An inductance that crept up.** On a real board it rose by 1% with each round of smaller cells. First we looked for copper that smears its field across a gap; two strips side by side showed that to be right within 0.5%, and we took the
+  rest for many small errors. It was one: round a via or a pad, where the current spreads out, 3,000 cells gave 5 to 11% too little and 50,000 still 2%, and the answer said less than that. Two things were missing. Each cell can bend its current a
+  little, and that bend only felt the cell's own field, not that of everything round it, so it grew too large and took energy away. And within a cell both the current and the volts that drive it change, but the product of their means doesn't show what
+  those changes have together. The second belongs in the equations, not on top of the answer: with it added afterwards, a coil and its capacitor resonated in one place and were measured in another. Now 3,000 cells do better than 50,000 did, and
+  current that spreads between two planes is within 0.9% of the formula, where it was 4.9% off.
+- **Seams between large and small cells: innocent.** They were the first suspect for that. Refining every other tile brought the answer closer by just as much as its share of the copper.
+- **A better first guess: tried, and dropped.** One that knows the larger scales and the layers across needed 56 rounds where 35 do. Tries shared between several currents through the same copper save a third of the rounds, and cost as much in
+  keeping them at right angles.
+- **A test that passed by luck.** Two tracks at 45 degrees with 0.3 mm between them were within 1.8% in ohms at 100 MHz. Moved by a fraction of a cell, the same version was 4 to 7% too low: the numbers for slanted edges had been learnt for edges cut
+  exactly as asked, and the solver sees them a sixteenth of a cell higher. Now all of them are learnt together, on strips at many angles and places, as the solver sees them. The exam tries several places, and asks whether the answer says how far
+  off it is. Between two edges less than five cells apart it is still up to 7% in ohms for one unlucky place: the solver now looks across the gap, takes smaller cells there, and says so.
 
 ## Speed
 

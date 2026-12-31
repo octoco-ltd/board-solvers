@@ -55,7 +55,9 @@ public:
         double hertz = 0, ms_begin = 0, ms_rounds = 0;
     };
     static constexpr double kSmallest = 0.35;  // of the thickness of the copper: no cell is smaller
+    struct Group { std::vector<int> member; Vec along; double full; C volts; };  // cells along an edge that share their current: the inner cell first. volts/mm along the edge for each A/mm in all of them
     std::vector<Cell> cells;
+    std::vector<Group> groups;
     std::vector<Branch> branches;
     std::vector<int> piece;           // of each pin: the copper, and what parts join to it, that hangs together
     int unknowns = 0;
@@ -83,6 +85,13 @@ public:
         for (const Cell& c : cells) if (Own& o = self[c.layer][c.level]; o.flat == 0) o = {mean_inverse(0, 0, 0, c.side, c.side, c.side, c.side) * c.side * c.side, mean_inverse(0, 0, b.thick[c.layer], c.side, c.side, c.side, c.side) * c.side * c.side};
         for (size_t i = 0; i < branches.size(); i++) if (branches[i].r > 0) pipes.push_back(int(i));
         couple_vias();
+    }
+
+    size_t corners() const { return made.size(); }
+    // A slanted edge is longer in each cell than the cell is wide, and the copper beside it narrower than it looks along the lattice: what it takes goes with the square of the current it has per length
+    static double slant(const Cell& c) {
+        const double l = length(c.out), all = c.edge[0] + c.edge[2], most = std::max(std::abs(c.out.x), std::abs(c.out.y));
+        return l > 0.9 * all && l > 0 ? most * most / (l * l) : 1;  // round a corner: as they are
     }
 
     // Other currents into the same pins: amps[state][pin], counted through all nets. In each piece of copper they have to add up to nothing (piece[pin] says which that is)
@@ -334,7 +343,9 @@ private:
             const double tile = Cells::kTile * h;
             for (int l = 0, i = 0; l < int(board.layers.size()); l++) for (int y = 0; y < first.ny; y++) for (int x = 0; x < first.nx; x++, i++) {
                 double least = 1e9;
-                for (int j = 0; j <= 4; j++) for (int m = 0; m <= 4; m++) least = std::min(least, wish.cell(l, first.origin + Vec{x + m / 4., y + j / 4.} * tile));
+                // (a wish stands in a square of 0.25 mm at least, or as wide as the largest cell)
+                const int points = std::clamp(int(std::ceil(tile / std::min(h, 0.25))) * 2, 4, 64);
+                for (int j = 0; j <= points; j++) for (int m = 0; m <= points; m++) least = std::min(least, wish.cell(l, first.origin + Vec{x + double(m) / points, y + double(j) / points} * tile));
                 // what happens at an edge is known down to cells of a quarter of the copper's thickness, and smaller ones bring nothing
                 level[i] = (unsigned char)std::clamp(int(std::ceil(std::log2(h / least) - 1e-9)), 0, std::clamp(int(std::floor(std::log2(h / (kSmallest * board.thick[size_t(l)])))), 0, 7));
             }
@@ -584,11 +595,6 @@ private:
         equations();
     }
 
-    // A slanted edge is longer in each cell than the cell is wide, and the copper beside it narrower than it looks along the lattice: what it takes goes with the square of the current it has per length
-    static double slant(const Cell& c) {
-        const double l = length(c.out), all = c.edge[0] + c.edge[2], most = std::max(std::abs(c.out.x), std::abs(c.out.y));
-        return l > 0.9 * all && l > 0 ? most * most / (l * l) : 1;  // round a corner: as they are
-    }
     static double lean(const Cell& c) {  // 0 along the lattice, 1 at 45 degrees; round a corner 0
         const double l = length(c.out), x = std::abs(c.out.x), y = std::abs(c.out.y);
         return l > 0.9 * (c.edge[0] + c.edge[2]) && l > 0 ? std::min(x, y) / std::max(x, y) : 0;
@@ -853,7 +859,6 @@ private:
     static constexpr double kLeast = 1e-7;    // ohms: what counts as nothing for the equations
     struct Own { double flat = 0, apart = 0; };           // of a square of this size: the field of its own current, in its sheet and across the copper
     struct Self { C even, odd, bend, xx, xy, yy; };       // volts/mm for each A/mm
-    struct Group { std::vector<int> member; Vec along; double full; C volts; };  // the inner cell first. volts/mm along the edge for each A/mm in all of them
     const Board& board;
     const Material material;  // siemens of 1 mm of a square millimetre
     const Ferrite over, under;
@@ -874,7 +879,6 @@ private:
     std::vector<double> henry;
     std::vector<std::map<int, Own>> self;                 // of each layer, by level
     std::vector<Self> own;
-    std::vector<Group> groups;
     std::vector<char> joined;                             // of each cell: is it a sliver in one of those
     std::vector<Share> ties;                       // every corner as a mixture of those that count
     mutable std::vector<std::pair<int, double>> facing;

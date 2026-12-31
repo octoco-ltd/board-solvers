@@ -1,5 +1,6 @@
 // ac.cpp: alternating current in the copper of a KiCad board: what a loop takes to drive, and where its current flows.
 //   ac board.kicad_pcb question.txt [--change] [--network board.sub] [--certain 1] [--cell 0.5] [--answer a.json] [--threads 6]
+//   ac board.kicad_pcb --farads /SCK GND [--laminate 4.3] [--certain 1]      the capacitance between these nets, and to all other copper round them
 //   ac coil.txt question.txt --want 1e-5       which turns and width give a coil so many henries: the file has a question mark for them, coil L1 round turns ? outer 40 wide ? gap 0.2
 //
 // For boards much smaller than the wavelength: every current goes round in the copper, none through the air. It says so when the pins in the file lie more than a tenth of that apart.
@@ -33,15 +34,18 @@
 //     change U1.3 to U1.4  state on  hertz 1e+07  via of GND at 12.4 8.1  size 0.3995  with two 0.391 (-2.1%)  without 0.44 (+10.1%)
 //     spare  C7.1 to C7.2  state on  hertz 1e+07  size 0.3995  without 0.401 (+0.4%), and less at the other frequencies
 //     choice turns 9  wide 0.83  henries 1.003e-05  off by at most 1.4e-07  ohms 0.112  hertz 1e+05  q 56.2  coil L1 round turns 9 outer 40 wide 0.83 gap 0.2      the least ohms first
+//     farads /SCK to GND  farads 1.234e-12  off by at most 1.9e-14
+//     farads /SCK to all other copper  farads 3.1e-13  off by at most 1.9e-14      when it is at one voltage: for a signal, a plane and other nets are that
 //     network board.sub  pins 8  of 2 pieces of copper  hertz 3e+05 to 1e+07  lines 550  the network itself off by at most 0.074%  volts off by at most 1.4%
 // change: the size of what is driven when a part, or a via, gets a second one of its kind beside it, or is taken away. For each frequency the three parts and the via that matter most, the best first.
-// A second via is one that lies three drills away, and 0.6 mm at least. Near a resonance a capacitor less can be better.
+// A second via is one that lies three drills away, and 0.6 mm at least. It brings more than is said here, as the current then also spreads out less in the planes. Near a resonance a capacitor less can be better.
 // pair: two lines with amps, each alone in a state of its own. henries: what the one induces in the other; coupling: as a part of the most there can be. link: how much of the power can come across at best, when
 // both sides resonate, with these farads in a row with each, into a load of so many ohms.
 // ohms and henries are what the copper and all parts together put in the way of that current. When a capacitor wins it says farads instead of henries.
 // degrees: how far it runs ahead of the current that is driven. volts are what a meter shows whose leads leave the board at right angles.
 // back: how close to the wire its current comes back in the large copper: half of it (amps times millimetres) flows no further aside than that.
 // It exits 1, with the reason, when it can't give an answer.
+#include "ac/charges.hpp"
 #include "ac/network.hpp"
 #include "ac/wanted.hpp"
 #include "parts/facts.hpp"
@@ -103,7 +107,8 @@ int main(int argc, char** argv) try {
     int threads = cores();
     std::vector<std::string> files;
     std::string answer_to, network_to;
-    double want = 0;
+    double want = 0, er = 0;
+    std::vector<std::string> charged;
     bool wrong = false, change = false;
     const auto number = [&](const char* w, double from, double to) { char* end; const double v = strtod(w, &end); if (end == w || *end || !(v >= from && v <= to)) wrong = true; return wrong ? from : v; };
     for (int i = 1; i < argc; i++) {
@@ -114,12 +119,34 @@ int main(int argc, char** argv) try {
         else if (w == "--answer" && i + 1 < argc) answer_to = argv[++i];
         else if (w == "--change") change = true;
         else if (w == "--network" && i + 1 < argc) network_to = argv[++i];
+        else if (w == "--farads") while (i + 1 < argc && std::string(argv[i + 1]).substr(0, 2) != "--") charged.push_back(argv[++i]);
+        else if (w == "--laminate" && i + 1 < argc) er = number(argv[++i], 1, 100);
         else if (w == "--want" && i + 1 < argc) want = number(argv[++i], 1e-12, 1);
         else if (w.starts_with("--")) wrong = true;
         else files.push_back(w);
     }
-    if (wrong || files.size() != 2) { fputs("ac board.kicad_pcb question.txt [--change] [--network board.sub] [--certain 1] [--cell 0.5] [--answer a.json] [--threads 6]\n", stderr); return 2; }
+    if (wrong || files.size() != (charged.empty() ? 2 : 1)) { fputs("ac board.kicad_pcb question.txt [--change] [--network board.sub] [--certain 1] [--cell 0.5] [--answer a.json] [--threads 6]\n", stderr); return 2; }
     const auto t0 = Clock::now();
+    if (!charged.empty()) {
+        const Board b = read_board(read(files[0]));
+        Team team(threads);
+        Facts facts;
+        std::vector<int> nets;
+        for (const std::string& name : charged) {
+            const auto at = std::find(b.nets.begin() + 1, b.nets.end(), name);
+            if (at == b.nets.end()) throw std::runtime_error("the board has no net " + name);
+            if (std::find(nets.begin(), nets.end(), int(at - b.nets.begin())) == nets.end()) nets.push_back(int(at - b.nets.begin()));
+        }
+        if (!(er > 0)) er = b.laminate;
+        if (!(er > 0)) { er = 4.3; facts.add("note").s("  ", "text", "neither the board nor --laminate says how the laminate takes charge: er 4.3, as for usual FR-4").say(); }
+        const Charges all(b, nets, er, team, certain);
+        const size_t many = all.names.size();
+        for (size_t i = 0; i < many; i++) for (size_t j = i + 1; j < many; j++)
+            facts.add("farads").s(" ", "from", all.names[i]).s(" to ", "to", all.names[j]).n("  farads ", "farads", std::max(0.0, all.farads[i * many + j]), "%.4g").off("off farads", all.off * std::min(all.farads[i * many + i], all.farads[j * many + j])).say();
+        write_answer(answer_to, {}, facts);
+        fprintf(stderr, "all %.1f ms | %zu cells\n", ms(t0, Clock::now()), all.cells);
+        return 0;
+    }
     const Loads l = read_loads(files[1]);
     if (want > 0) {
         Team team(threads);

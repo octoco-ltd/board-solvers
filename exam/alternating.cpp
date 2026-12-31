@@ -221,7 +221,8 @@ static C two_bars(double wide, double gap, double way, double hertz) {  // volts
     return v[0].volts + way * v[1].volts;
 }
 
-// Against their cross-section: the current crowds to the far or to the near edges. At 45 degrees a lot hangs on where an edge cuts the cells, up to 7% of the ohms for a single place: there the mean of four
+// Against their cross-section: the current crowds to the far or to the near edges. Where the tracks lie on the cells must not matter: the first place is on its own what this case always asked, and at 45 degrees
+// against each other, where most hangs on how an edge cuts the cells, three more places have to pass on their own too
 static void side_by_side(Team& team) {
     const std::string name = "two tracks side by side";
     if (!asked(name)) return;
@@ -230,7 +231,6 @@ static void side_by_side(Team& team) {
     for (const auto& [wide, gap, degrees] : {std::array{0.5, 0.2, 0.}, std::array{0.2, 0.15, 30.}, std::array{1., 0.3, 45.}}) for (double way : {-1., 1.}) {
         const double l0 = 10 * (wide + gap), side = 0.5 / std::exp2(std::ceil(std::log2(5 / wide)));
         const std::vector<double> hertz{1e5, 1e6, 1e7, 1e8};
-        std::vector<C> each(hertz.size());
         const int places = degrees == 45 && way < 0 ? 4 : 1;
         for (int p = 0; p < places; p++) {
             std::vector<C> z[2];
@@ -240,13 +240,12 @@ static void side_by_side(Team& team) {
                 cells = std::max(cells, s.cells.size());
                 for (double f : hertz) z[k].push_back(s.at(f, 1e-5).ohm[0]);
             }
-            for (size_t f = 0; f < hertz.size(); f++) each[f] += (z[1][f] - z[0][f]) / (l0 * 1e-3) / double(places);
-        }
-        for (size_t f = 0; f < hertz.size(); f++) {
-            const C got = each[f], want = two_bars(wide, gap, way, hertz[f]);
-            if (getenv("EACH")) printf("  %g wide, %g between, %+g, %g degrees, %g Hz: ohms %+.2f%% henries %+.2f%%\n", wide, gap, way, degrees, hertz[f], 100 * (got.real() / want.real() - 1), 100 * (got.imag() / want.imag() - 1));
-            // with both the same way the field goes on for ever, so the henries of a piece hang on its length: then only the ohms
-            for (const auto& [off, what] : {std::pair(std::abs(got.real() / want.real() - 1), "ohms"), std::pair(way < 0 ? std::abs(got.imag() / want.imag() - 1) : 0, "henries")}) { count++; if (!(off <= worst)) { worst = off; where = text("%s at %g Hz, %g wide, %g between, %s, %g degrees", what, hertz[f], wide, gap, way < 0 ? "against each other" : "the same way", degrees); } }
+            for (size_t f = 0; f < hertz.size(); f++) {
+                const C got = (z[1][f] - z[0][f]) / (l0 * 1e-3), want = two_bars(wide, gap, way, hertz[f]);
+                if (getenv("EACH")) printf("  %g wide, %g between, %+g, %g degrees, place %d, %g Hz: ohms %+.2f%% henries %+.2f%%\n", wide, gap, way, degrees, p, hertz[f], 100 * (got.real() / want.real() - 1), 100 * (got.imag() / want.imag() - 1));
+                // with both the same way the field goes on for ever, so the henries of a piece hang on its length: then only the ohms
+                for (const auto& [off, what] : {std::pair(std::abs(got.real() / want.real() - 1), "ohms"), std::pair(way < 0 ? std::abs(got.imag() / want.imag() - 1) : 0, "henries")}) { count++; if (!(off <= worst)) { worst = off; where = text("%s at %g Hz, %g wide, %g between, %s, %g degrees, place %d", what, hertz[f], wide, gap, way < 0 ? "against each other" : "the same way", degrees, p); } }
+            }
         }
     }
     line(name, cells, worst, 0.02, now() - t0, text("%d numbers against the cross-section, worst: %s", count, where.c_str()));
