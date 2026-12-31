@@ -219,6 +219,7 @@ class NotHere(Exception):
 
 
 offline = False
+boxed = []  # what tools/box said about itself
 
 
 def download(url, path, seconds):
@@ -235,6 +236,12 @@ def run(*command, ok=(0,)):
         p = subprocess.run([str(ROOT / "tools/box"), *map(str, command)], capture_output=True, text=True, cwd=ROOT, timeout=120)
     except subprocess.TimeoutExpired:
         raise RuntimeError("not ready after 2 minutes") from None
+    # What the box says about itself isn't what the solver says: say it once, and judge the solver by its own words.
+    box = [line for line in p.stderr.splitlines(True) if line.startswith("tools/box: ")]
+    if box and not boxed:
+        boxed.extend(box)
+        print(box[0].strip(), flush=True)
+    p.stderr = "".join(line for line in p.stderr.splitlines(True) if line not in box)
     if ok and p.returncode not in ok:
         raise RuntimeError(f"stopped with {p.returncode}: {(p.stderr or p.stdout).strip()[-200:]}")
     return p
@@ -988,7 +995,7 @@ def main():
     def build(source):
         out = BUILD / (pathlib.Path(source).stem + tail)
         subprocess.run([*compiler, "-O3", "-o", str(out), str(ROOT / source)], check=True, cwd=ROOT)
-        return out
+        return source, out
 
     def wanted(name):
         return (name not in ASIDE or want.release) and (not want.only or any(o in name for o in want.only))
@@ -998,23 +1005,7 @@ def main():
     if not expected:
         sys.exit("no case has that name" + (", or it is kept aside: --release" if any(o in x for o in want.only for x in ASIDE) else ""))
     rows, absent = [], []
-
-    def add(level, name, result):
-        rows.append((level, name, *result))
-        right, error, limit, ms, remark = result
-        print(f"{'ok ' if right else 'NO '} {level}  {name:<44} {'' if error is None else f'{error:.1e}':>8} "
-              f"{'' if limit is None else f'{limit:.0e}':>6} {'' if not ms else f'{ms:,.0f} ms':>10}  {remark}", flush=True)
-
-    print(f"    level, case{'':<36} {'error':>8} {'limit':>6} {'time':>10}")
-    for names, source, results in ((EQUATIONS, "exam/equations.cpp", equations), (COPPER, "exam/copper.cpp", copper), (CURRENTS, "exam/currents.cpp", currents), (WHY, "exam/why.cpp", why), (CIRCUITS, "exam/circuit.cpp", lambda program: currents(program, CIRCUITS))):
-        if not any(x in expected for x in names):
-            continue
-        try:
-            for level, name, result in results(build(source)):
-                if wanted(name):
-                    add(level, name, result)
-        except (RuntimeError, ValueError) as e:
-            print(f"NO  1  {source}: {e}")
+    groups = [(EQUATIONS, "exam/equations.cpp", equations), (COPPER, "exam/copper.cpp", copper), (CURRENTS, "exam/currents.cpp", currents), (WHY, "exam/why.cpp", why), (CIRCUITS, "exam/circuit.cpp", lambda program: currents(program, CIRCUITS))]
     kinds = [  # which names, level, program, how to judge one
         (SMALL, 1, "src/net.cpp", lambda program, name: network(program, *SMALL[name])),
         (BOARDS, 1, "src/dc.cpp", lambda program, name: board_text(program, *BOARDS[name])),
@@ -1032,9 +1023,31 @@ def main():
         (BARS, 4, "exam/every_net.cpp", bars),
         (FOOLED, 1, "src/dc.cpp", fooled),
     ]
+
+    # Each program once, and all of them before the first case that is timed.
+    needed = sorted({source for names, source, _ in groups if any(x in expected for x in names)} | {source for names, _, source, _ in kinds if any(x in expected for x in names)})
+    with concurrent.futures.ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+        programs = dict(pool.map(build, needed))
+
+    def add(level, name, result):
+        rows.append((level, name, *result))
+        right, error, limit, ms, remark = result
+        print(f"{'ok ' if right else 'NO '} {level}  {name:<44} {'' if error is None else f'{error:.1e}':>8} "
+              f"{'' if limit is None else f'{limit:.0e}':>6} {'' if not ms else f'{ms:,.0f} ms':>10}  {remark}", flush=True)
+
+    print(f"    level, case{'':<36} {'error':>8} {'limit':>6} {'time':>10}")
+    for names, source, results in groups:
+        if not any(x in expected for x in names):
+            continue
+        try:
+            for level, name, result in results(programs[source]):
+                if wanted(name):
+                    add(level, name, result)
+        except (RuntimeError, ValueError) as e:
+            print(f"NO  1  {source}: {e}")
     for names, level, source, judge in kinds:
         here = [x for x in expected if x in names]
-        program = build(source) if here else None
+        program = programs.get(source)
         def judged(name):
             try:
                 return judge(program, name)
