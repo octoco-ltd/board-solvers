@@ -49,7 +49,7 @@ public:
     double unsure = 0;                         // how far off ohm can be, as a part of the volts for currents through all pins at once
 
     // All parts of the question are left out: they are the circuit's. `certain`: how far off the volts may be, `leave`: how small a part of them the equations may leave over
-    Network(const Board& b, const Posed& q, Team& team, double certain = 0.01, double base = 0.5, double leave = 1e-3) : hertz(q.asked.hertz) {
+    Network(const Board& b, const Posed& q, Team& team, double certain = 0.01, double base = 0, double leave = 1e-3) : hertz(q.asked.hertz) {
         if (hertz.size() < 2 || hertz.back() / hertz.front() < 3) throw std::runtime_error("a network needs a range of frequencies: hertz 1e5 to 1e8");
         const double from = *std::min_element(hertz.begin(), hertz.end()), to = *std::max_element(hertz.begin(), hertz.end());
         hertz.clear();

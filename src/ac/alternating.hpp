@@ -16,6 +16,7 @@
 #include <memory>
 #include "../parts/cells.hpp"
 #include "../parts/coupling.hpp"
+#include "posts.hpp"
 #include "edge.hpp"
 #include "ferrite.hpp"
 #include "../parts/sparse.hpp"
@@ -46,6 +47,8 @@ public:
         Vec at;
         bool solid = false;                        // the leg of a part, not a tube
     };
+    using Values = std::vector<C>;  // of each cell its `values`, then of each branch
+    struct Search { Values start; std::vector<Values> way; std::vector<std::vector<C>> h; std::vector<C> left, turn; std::vector<double> lean; double whole; };  // the ways tried so far, and what is left over
     struct Answer {
         std::vector<C> ohm;                   // states x states: the volts that one state's pins see for the currents of another
         std::vector<std::vector<C>> amps;     // of each state: A/mm in each cell (along x, along y, the bend, and with two faces what the upper has more, x and y), then A in each branch
@@ -55,6 +58,7 @@ public:
         std::vector<std::vector<C>> within;   // of each state: how much of ohm[state][state] comes from what changes within each cell
         std::vector<C> parts;                 // the ohms of each part that it was worked out with
         double hertz = 0, ms_begin = 0, ms_rounds = 0;
+        std::shared_ptr<std::vector<Search>> search;  // of each state: what it takes to go on from here
     };
     static constexpr double kSmallest = 0.35;  // of the thickness of the copper: no cell is smaller
     struct Group { std::vector<int> member; Vec along; double full; C volts; };  // cells along an edge that share their current: the inner cell first. volts/mm along the edge for each A/mm in all of them
@@ -103,8 +107,10 @@ public:
         }
     }
 
-    // `certain`: how small a part of the volts may be left over. ohm[s][s] is then off by about the square of that, currents and volts in one place by as much. `ohms`: of each part, at this frequency
-    Answer at(double hertz, double certain = 1e-3, const std::vector<C>& ohms = {}) {
+    size_t unknown_values() const { return count.size(); }
+    // `certain`: how small a part of the volts may be left over. ohm[s][s] is then off by about the square of that, currents and volts in one place by as much. `ohms`: of each part, at this frequency.
+    // `from`: an answer for the same cells, parts and frequency to go on from, if that one was told to `keep` what this takes. It can do that once
+    Answer at(double hertz, double certain = 1e-3, const std::vector<C>& ohms = {}, const Answer* from = nullptr, bool keep = false) {
         if (!(hertz > 0)) throw std::runtime_error("alternating current needs a frequency above 0");
         if (ohms.size() != branches.size() - first_link) throw std::logic_error("not one impedance for each part");
         const double t0 = now();
@@ -115,7 +121,9 @@ public:
         const double t1 = now();
         std::vector<Values> volts;
         for (size_t s = 0; s < states; s++) {
-            a.amps.push_back(improve(project(Values(count.size()), &source[s]), certain, a.rounds));
+            Search way = from && from->search ? std::move((*from->search)[s]) : Search{project(Values(count.size()), &source[s]), {}, {}, {}, {}, {}, 0};
+            a.amps.push_back(improve(way, certain, a.rounds));
+            if (keep) { if (!a.search) a.search = std::make_shared<std::vector<Search>>(); a.search->push_back(std::move(way)); }
             volts.push_back(field_of(a.amps.back()));
             const std::vector<C> of = potential(volts.back());
             a.volts.push_back({});
@@ -264,7 +272,7 @@ public:
     // A second via `apart` mm beside it takes half of the current: how much its own ohms grow, below 0
     C beside(const Answer& a, const std::vector<int>& chain, double apart) const {
         C own = 0, both = 0;
-        for (int i : chain) { own += own_ohms(a, i); both += C(0, 2 * pi * a.hertz * induced(apart, height[branches[size_t(i)].from], height[branches[size_t(i)].to], height[branches[size_t(i)].from], height[branches[size_t(i)].to])); }
+        for (int i : chain) { own += own_ohms(a, i); both += C(0, 2 * pi * a.hertz * henries(apart, height[branches[size_t(i)].from], height[branches[size_t(i)].to], height[branches[size_t(i)].from], height[branches[size_t(i)].to])); }
         return (both / own - 1.) / 2.;
     }
 
@@ -306,7 +314,6 @@ public:
     }
 
 private:
-    using Values = std::vector<C>;  // of each cell its `values`, then of each branch
     using Share = std::vector<std::pair<int, double>>;
     static constexpr double pi = 3.14159265358979323846, mu = 4e-10 * pi;  // mu0 in H/mm
     static double now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -514,29 +521,20 @@ private:
         for (Group& g : groups) for (int i : g.member) g.full += cells[i].full;
     }
 
-    static double induced(double d, double a0, double a1, double b0, double b1) {  // henries between two wires along z, d apart, from a0 to a1 and from b0 to b1
-        const auto f = [&](double u) { return u * std::asinh(u / d) - std::sqrt(u * u + d * d); };
-        return mu / (4 * pi) * (f(a1 - b0) - f(a1 - b1) - f(a0 - b0) + f(a0 - b1));
-    }
     // What a branch puts in the way of its own current, without what others induce in it
     C own_ohms(const Answer& a, int i) const {
         const Branch& b = branches[size_t(i)];
         if (size_t(i) >= first_link) return a.parts[size_t(i) - first_link];
         C z = 1 / b.siemens;
-        if (b.r > 0) { const double w1 = 2 * pi * a.hertz; z = z * (b.solid ? in_a_wire(b.r, board.legs * material.copper, w1) : in_a_tube(board.plating, material.copper, w1)) + C(0, w1 * induced(b.r, height[b.from], height[b.to], height[b.from], height[b.to])); }
+        if (b.r > 0) { const double w1 = 2 * pi * a.hertz; z = z * (b.solid ? in_a_wire(b.r, board.legs * material.copper, w1) : in_a_tube(board.plating, material.copper, w1)) + C(0, w1 * henries(b.r, height[b.from], height[b.to], height[b.from], height[b.to])); }
         return z;
     }
 
-    // Straight tubes from layer to layer, all along z: what each induces in the others, by the formula of Neumann, and in itself
+    // Vias and legs, straight from layer to layer
     void couple_vias() {
-        const size_t n = pipes.size();
-        henry.assign(n * n, 0);
-        team.split(int64_t(n), 16, [&](int64_t from, int64_t to) {
-            for (int64_t i = from; i < to; i++) for (size_t j = 0; j < n; j++) {
-                const Branch &a = branches[pipes[i]], &b = branches[pipes[j]];
-                henry[size_t(i) * n + j] = induced(std::max(length(a.at - b.at), a.r), height[a.from], height[a.to], height[b.from], height[b.to]);
-            }
-        });
+        std::vector<Post> all;
+        for (int i : pipes) { const Branch& b = branches[size_t(i)]; all.push_back({b.at.x, b.at.y, b.r, height[b.from], height[b.to]}); }
+        posts = std::make_unique<Posts>(std::move(all), team);
     }
 
     // One sheet in the middle of the copper that knows how thick it is, or one for each face when the current keeps to one of them
@@ -614,7 +612,7 @@ private:
         for (int i : pipes) ohms_of[i] *= branches[i].solid ? in_a_wire(branches[i].r, board.legs * material.copper, w) : in_a_tube(board.plating, material.copper, w);
         for (size_t i = first_link; i < branches.size(); i++) ohms_of[i] = impedance[i - first_link];
         for (size_t i = 0; i < branches.size(); i++) weight[n * values + i] = std::max(kLeast, std::abs(ohms_of[i]));
-        for (size_t i = 0; i < pipes.size(); i++) { double& s = weight[n * values + pipes[i]]; s = std::abs(C(s, w * henry[i * pipes.size() + i])); }
+        for (size_t i = 0; i < pipes.size(); i++) { double& s = weight[n * values + pipes[i]]; s = std::abs(C(s, w * posts->own(i))); }
         count.resize(weight.size());
         for (size_t i = 0; i < count.size(); i++) count[i] = weight[i] * area[i];
         equations();
@@ -748,14 +746,10 @@ private:
         const C* const in = &v[n * values];
         C* const out = &r[n * values];
         for (size_t i = 0; i < branches.size(); i++) out[i] = in[i] * ohms_of[i];
-        const size_t many = pipes.size();
-        team.split(int64_t(many), 32, [&](int64_t from, int64_t to) {
-            for (int64_t i = from; i < to; i++) {
-                double re = 0, im = 0;
-                for (size_t j = 0; j < many; j++) { const C& c = in[pipes[j]]; const double m = henry[size_t(i) * many + j]; re += m * c.real(); im += m * c.imag(); }
-                out[pipes[i]] += C(-w * im, w * re);
-            }
-        });
+        std::vector<C> up, along(pipes.size());
+        for (int i : pipes) up.push_back(in[i]);
+        posts->add(up, along);
+        for (size_t i = 0; i < pipes.size(); i++) out[pipes[i]] += C(0, w) * along[i];
         return r;
     }
 
@@ -837,26 +831,76 @@ private:
         team.split(int64_t(a.size()), 65536, [&](int64_t from, int64_t to) { for (int64_t i = from; i < to; i++) a[i] += C(k.real() * b[i].real() - k.imag() * b[i].imag(), k.real() * b[i].imag() + k.imag() * b[i].real()); });
     }
 
+    // Takes out of `next` what it has in common with each of these, which have nothing in common with each other. How much that was; `rest`: the size of what is left.
+    // Piece by piece, all of them at once, so that each piece stays close to the processor
+    std::vector<C> apart(const std::vector<Values>& way, Values& next, double& rest) {
+        constexpr size_t kPiece = 2048;
+        const size_t many = way.size(), size = next.size(), pieces = (size + kPiece - 1) / kPiece;
+        std::vector<C> all(many);
+        double before = 0;
+        for (int again = 0; again < 3; again++) {  // once more if little was left: what is left then holds a part of them that isn't small beside it
+            std::vector<double> part(pieces * (2 * many + 1), 0.);
+            team.split(int64_t(pieces), 8, [&](int64_t from, int64_t to) { for (int64_t p = from; p < to; p++) {
+                const size_t low = size_t(p) * kPiece, high = std::min(size, low + kPiece);
+                const double *const b = reinterpret_cast<const double*>(next.data()), *const c = count.data();
+                double* const sum = &part[size_t(p) * (2 * many + 1)];
+                for (size_t j = 0; j < many; j++) {
+                    const double* const a = reinterpret_cast<const double*>(way[j].data());
+                    double re = 0, im = 0;
+                    for (size_t i = low; i < high; i++) { re += (a[2 * i] * b[2 * i] + a[2 * i + 1] * b[2 * i + 1]) * c[i]; im += (a[2 * i] * b[2 * i + 1] - a[2 * i + 1] * b[2 * i]) * c[i]; }
+                    sum[2 * j] = re; sum[2 * j + 1] = im;
+                }
+                for (size_t i = low; i < high; i++) sum[2 * many] += (b[2 * i] * b[2 * i] + b[2 * i + 1] * b[2 * i + 1]) * c[i];
+            } });
+            std::vector<C> has(many);
+            before = 0;
+            for (size_t p = 0; p < pieces; p++) { const double* const sum = &part[p * (2 * many + 1)]; for (size_t j = 0; j < many; j++) has[j] += C(sum[2 * j], sum[2 * j + 1]); before += sum[2 * many]; }
+            std::vector<double> left(pieces, 0.);
+            team.split(int64_t(pieces), 8, [&](int64_t from, int64_t to) { for (int64_t p = from; p < to; p++) {
+                const size_t low = size_t(p) * kPiece, high = std::min(size, low + kPiece);
+                double* const b = reinterpret_cast<double*>(next.data());
+                for (size_t j = 0; j < many; j++) {
+                    const double* const a = reinterpret_cast<const double*>(way[j].data());
+                    const double re = has[j].real(), im = has[j].imag();
+                    for (size_t i = low; i < high; i++) { b[2 * i] -= re * a[2 * i] - im * a[2 * i + 1]; b[2 * i + 1] -= re * a[2 * i + 1] + im * a[2 * i]; }
+                }
+                for (size_t i = low; i < high; i++) left[size_t(p)] += (b[2 * i] * b[2 * i] + b[2 * i + 1] * b[2 * i + 1]) * count[i];
+            } });
+            for (size_t j = 0; j < many; j++) all[j] += has[j];
+            rest = std::accumulate(left.begin(), left.end(), 0.);
+            if (rest > 0.01 * before) break;
+        }
+        rest = std::sqrt(rest);
+        return all;
+    }
+
     // From currents that add up to those whose volts round every loop are nothing (GMRES, among currents that add up to nothing)
     // `driven`: volts / weight of a source of its own
     Values improve(Values v, double certain, int& rounds, const Values* driven = nullptr) {
-        Values r = driven ? *driven : project(field_of(v));
-        if (!driven) for (C& q : r) q = -q;
-        const double whole = std::sqrt(dot(v, v).real()), first = std::sqrt(dot(r, r).real());
-        if (!(first > certain * whole)) return v;
-        std::vector<Values> way;
-        std::vector<std::vector<C>> h;
-        std::vector<C> left{first}, turn;
-        std::vector<double> lean;
-        for (C& q : r) q /= first;
-        way.push_back(std::move(r));
-        int k = 0;
-        while (std::abs(left[k]) > certain * std::max(whole, first)) {
+        Search s{std::move(v), {}, {}, {}, {}, {}, 0};
+        return improve(s, certain, rounds, driven);
+    }
+    Values improve(Search& s, double certain, int& rounds, const Values* driven = nullptr) {
+        auto& [v, way, h, left, turn, lean, whole] = s;
+        if (left.empty()) {
+            Values r = driven ? *driven : project(field_of(v));
+            if (!driven) for (C& q : r) q = -q;
+            const double first = std::sqrt(dot(r, r).real());
+            whole = std::sqrt(dot(v, v).real());
+            left.push_back(first);
+            if (!(first > certain * whole)) { if (first > 0) for (C& q : r) q /= first; way.push_back(std::move(r)); return v; }
+            whole = std::max(whole, first);
+            for (C& q : r) q /= first;
+            way.push_back(std::move(r));
+        }
+        int k = int(h.size());
+        const int had = k;
+        while (std::abs(left[k]) > certain * whole) {
             if (k == kMost) throw std::runtime_error("alternating: no answer in " + std::to_string(kMost) + " rounds");
             Values next = project(field_of(way[k]));
-            std::vector<C> a(k + 2);
-            for (int j = 0; j <= k; j++) { a[j] = dot(way[j], next); more(next, -a[j], way[j]); }
-            const double rest = std::sqrt(dot(next, next).real());
+            double rest = 0;
+            std::vector<C> a = apart(way, next, rest);
+            a.push_back(0);
             for (int j = 0; j < k; j++) { const C p = a[j], q = a[j + 1]; a[j] = std::conj(turn[j]) * p + lean[j] * q; a[j + 1] = -lean[j] * p + turn[j] * q; }
             const double d = std::sqrt(std::norm(a[k]) + rest * rest);
             turn.push_back(a[k] / d); lean.push_back(rest / d);
@@ -867,16 +911,17 @@ private:
             k++;
         }
         std::vector<C> y(k);
-        for (int i = k; i-- > 0;) { C s = left[i]; for (int j = i + 1; j < k; j++) s -= h[j][i] * y[j]; y[i] = s / h[i][i]; }
-        for (int j = 0; j < k; j++) more(v, y[j], way[j]);
-        rounds += k;
-        return v;
+        for (int i = k; i-- > 0;) { C sum = left[i]; for (int j = i + 1; j < k; j++) sum -= h[j][i] * y[j]; y[i] = sum / h[i][i]; }
+        Values all = v;
+        for (int j = 0; j < k; j++) more(all, y[j], way[j]);
+        rounds += k - had;
+        return all;
     }
 
     static constexpr double kTwoFaces = 1.2;  // skin depths in the copper from which its two faces count apart
     static constexpr double kFacing = 0.7;    // of the heat at an edge: how much it is unsure for each cell in a gap to another edge
     static constexpr double kSliver = 0.5;    // less copper than this in a cell can't have an edge on its own
-    static constexpr int kMost = 150;
+    static constexpr int kMost = 300;
     static constexpr double kLeast = 1e-7;    // ohms: what counts as nothing for the equations
     struct Own { double flat = 0, apart = 0; };           // of a square of this size: the field of its own current, in its sheet and across the copper
     struct Self { C even, odd, bend, xx, xy, yy; };       // volts/mm for each A/mm
@@ -897,7 +942,7 @@ private:
     std::vector<float> map;
     std::vector<std::vector<double>> source;
     std::vector<int> pipes;                               // the branches that have a field: vias and legs
-    std::vector<double> henry;
+    std::unique_ptr<Posts> posts;
     std::vector<std::map<int, Own>> self;                 // of each layer, by level
     std::vector<Self> own;
     std::vector<char> joined;                             // of each cell: is it a sliver in one of those

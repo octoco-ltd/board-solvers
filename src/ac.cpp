@@ -9,7 +9,7 @@
 // --network: a file for the copper between all pins of the question, as a subcircuit of resistors, coils and sources for any circuit program that reads SPICE. For the whole range of hertz, and at rest.
 //   The parts of the question aren't in it: they are for the circuit to add. The capacitance between the nets is, with --laminate or what the board says of its laminate, else er 4.3.
 // --certain: how far off the volts of what is driven may be, in percent. Cells get smaller where that needs it. From 0.3 to 20.
-// --cell: mm, the size to start with where nothing asks for smaller ones.
+// --cell: mm, the size to start with where nothing asks for smaller ones. Without it 0.5, and up to 2 on a large board.
 // --answer: a file for everything below as JSON: {"states": [...], "facts": [{"fact": "seen", "from": "U1.3", "to": "U1.4", "hertz": 1e6, "ohms": 0.0123, ...}, ...]}
 //
 // Instead of a KiCad board it takes a file with shapes by their measures, such as a coil by its turns, width and gap: see the top of parts/shapes.hpp.
@@ -103,7 +103,7 @@ static void write_answer(const std::string& answer_to, const Loads& l, const Fac
 }
 
 int main(int argc, char** argv) try {
-    double certain = 0.01, cell = 0.5;
+    double certain = 0.01, cell = 0;
     int threads = cores();
     std::vector<std::string> files;
     std::string answer_to, network_to;

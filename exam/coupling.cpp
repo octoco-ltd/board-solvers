@@ -1,6 +1,6 @@
 // coupling.cpp: does the fast way to let every square feel every other one give what adding up all pairs gives?
 // One line for each case: name | squares | error | limit | ms | remark
-#include "../src/parts/coupling.hpp"
+#include "../src/ac/posts.hpp"
 #include "known_ac.hpp"
 #include <chrono>
 #include <cstdio>
@@ -107,6 +107,35 @@ int main() {
         Coupling(all, 0.25, heights, team, thick).add(in.data(), out.data());
         const double t1 = now();
         say("sheets with a thickness", all.size(), against_pairs(all, 0.25, heights, in, out, int(all.size() / 900), thick), 1e-3, t1 - t0, "");
+    }
+    {   // the two faces of the same copper: the same squares on two sheets each, which it does at once
+        auto all = tiles(9, 2, g, [](int, int, int, std::mt19937& g) { return int(g() % 4); });
+        const size_t half = all.size();
+        for (size_t i = 0; i < half; i++) { Square s = all[i]; s.sheet += 2; all.push_back(s); }
+        const std::vector<double> heights = {0, 0.2, 0.035, 0.27}, in = values(all, g);
+        std::vector<double> out(in.size());
+        const double t0 = now();
+        Coupling(all, 0.25, heights, team).add(in.data(), out.data());
+        const double t1 = now();
+        say("the two faces of the same copper", all.size(), against_pairs(all, 0.25, heights, in, out, int(all.size() / 900)), 1e-3, t1 - t0, "");
+    }
+    {   // vias of a large board: in rows along its edges, in fields, and anywhere, between any two of its layers; the current goes up in some and down in others
+        const std::vector<double> z = {0, 0.1, 0.25, 0.8, 1.35, 1.5, 1.6};
+        std::vector<Post> all;
+        for (int i = 0; i < 6000; i++) {
+            const int a = int(g() % 7), b = (a + 1 + int(g() % 6)) % 7, kind = i % 3;
+            const double x = kind == 0 ? 100 * u(g) : kind == 1 ? 40 + 0.8 * double(i / 3 % 45) : 0.5 * double(i / 3 % 200), y = kind == 0 ? 80 * u(g) : kind == 1 ? 30 + 0.8 * double(i / 135) : i % 2 ? 0.3 : 79.7;
+            all.push_back({x, y, 0.1 + 0.1 * u(g), z[size_t(std::min(a, b))], z[size_t(std::max(a, b))]});
+        }
+        std::vector<std::complex<double>> in, out(all.size()), exact(all.size());
+        for (size_t i = 0; i < all.size(); i++) in.push_back({1 + u(g), 2 * u(g) - 1});
+        Posts many(all, team);
+        const double t0 = now();
+        many.add(in, out);
+        const double t1 = now();
+        double off = 0, size = 0;
+        for (size_t i = 0; i < all.size(); i += 5) { for (size_t j = 0; j < all.size(); j++) exact[i] += henries(all[i], all[j]) * in[j]; off += std::norm(out[i] - exact[i]); size += std::norm(exact[i]); }
+        say("the vias of a large board", all.size(), std::sqrt(off / size), 1e-3, t1 - t0, "");
     }
     {   // one square, two, five; and far apart
         double worst = 0; int many = 0;
