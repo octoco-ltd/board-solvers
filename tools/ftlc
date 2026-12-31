@@ -1,0 +1,10 @@
+#!/bin/bash
+# FTLC, the way we run it: no network, and it writes only in this repository's build folder and the temporary one.
+# A new version arrives almost every day, faster than we can read what changed: it doesn't get to see keys either.
+#   tools/ftlc -O3 -o build/dc src/dc.cpp
+set -euo pipefail
+here=$(cd "$(dirname "$0")/.." && pwd)
+store=${FTLC_STORE:-$HOME/.local/share/ftlc}
+bin=${FTLC_BIN:-$store/$(cat "$store/version" 2>/dev/null || echo none)/ftlc}
+[ -x "$bin" ] || { echo "FTLC is not installed: run tools/ftlc-latest.sh" >&2; exit 2; }
+exec "$here/tools/box" "$bin" "$@"

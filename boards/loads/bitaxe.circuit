@@ -1,0 +1,8 @@
+# Bitaxe, an open Bitcoin miner (exam/boards.tsv says where it comes from): from the plug through the switch at the input, the upper transistor of the
+# converter and its coil to the chip, while that transistor conducts. The ohms are guesses that suit such parts.
+pin                              on
+J1.1             J1.2                                   volts   5
+U8.1+U8.2+U8.3   U8.14+U8.15+U8.16                      ohms    0.01
+Q1.5             Q1.1+Q1.2+Q1.3                         ohms    0.003
+L1.1             L1.2                                   ohms    0.0015
+U14.29           U14.4+U14.12+U14.17+U14.25+U14.30      amps    10

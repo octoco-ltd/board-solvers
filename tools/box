@@ -1,0 +1,16 @@
+#!/bin/bash
+# Runs a program without network, where the system allows that; if not it says so. On a Mac it also can't read keys, or write outside build/ and the temporary folder.
+#   tools/box build/dc board.kicad_pcb question.txt
+set -euo pipefail
+here=$(cd "$(dirname "$0")/.." && pwd)
+mkdir -p "$here/build/home" "$here/build/tmp"
+real=$HOME
+export HOME=$here/build/home TMPDIR=$here/build/tmp
+if [ "$(uname -s)" = Darwin ]; then
+    exec sandbox-exec -p "(version 1)(allow default)(deny network*)(deny file-write*)
+        (allow file-write* (subpath \"$here/build\") (literal \"/dev/null\") (literal \"/dev/stdout\") (literal \"/dev/stderr\") (regex #\"^/dev/tty\"))
+        (deny file-read* (subpath \"$real/.ssh\") (subpath \"$real/.config\") (subpath \"$real/.aws\") (subpath \"$real/Library/Keychains\"))" "$@"
+fi
+if unshare -rn true 2>/dev/null; then exec unshare -rn "$@"; fi
+echo "tools/box: this system doesn't let us take the network away (unshare), so it runs with one" >&2
+exec "$@"

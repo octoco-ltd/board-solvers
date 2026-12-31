@@ -1,0 +1,68 @@
+net /RAW awake 0.000420676
+pin J2.1 /RAW awake 0
+pin R18.1 /RAW awake -0.00124111
+pin Q1.3 /RAW awake -0.00121935
+net /RAW asleep 3.67034e-12
+pin J2.1 /RAW asleep 0
+pin R18.1 /RAW asleep -2.30303e-07
+pin Q1.3 /RAW asleep -1.05588e-07
+net /BAT awake 0.00274721
+pin Q1.2 /BAT awake 0
+pin R17.1 /BAT awake -0.000408017
+pin R15.1 /BAT awake -0.00735709
+pin U2.3 /BAT awake -0.00778467
+pin D3.1 /BAT awake -0.00778467
+pin U3.1 /BAT awake -0.00796293
+net /BAT asleep 7.47234e-12
+pin Q1.2 /BAT asleep 0
+pin R17.1 /BAT asleep -6.8429e-08
+pin R15.1 /BAT asleep -4.18341e-07
+pin U2.3 /BAT asleep -4.64907e-07
+pin D3.1 /BAT asleep -4.59311e-07
+pin U3.1 /BAT asleep -3.90223e-07
+net /V33 awake 0.0031244
+pin U3.5 /V33 awake 0
+pin U1.1 /V33 awake -0.00905622
+pin U4.3 /V33 awake 6.02313e-05
+pin U5.2 /V33 awake 6.02313e-05
+net /V33 asleep 7.83258e-13
+pin U3.5 /V33 asleep 0
+pin U1.1 /V33 asleep -1.30988e-07
+pin U4.3 /V33 asleep -1.05519e-07
+pin U5.2 /V33 asleep -4.56003e-08
+net /REV awake 0
+pin R17.2 /REV awake 0
+pin Q2.3 /REV awake 0
+net /REV asleep 1.78953e-12
+pin R17.2 /REV asleep 0
+pin Q2.3 /REV asleep -2.01071e-07
+net /VBAT_ADC awake 0
+pin R15.2 /VBAT_ADC awake 0
+pin R16.1 /VBAT_ADC awake 0
+net /VBAT_ADC asleep 1.3619e-14
+pin R15.2 /VBAT_ADC asleep 0
+pin R16.1 /VBAT_ADC asleep -6.48523e-09
+net /GND awake 0.000343063
+pin J2.2 /GND awake 0
+pin U1.19 /GND awake 0.000996816
+pin U1.9 /GND awake 0.000978183
+pin Q2.2 /GND awake 0.000460698
+pin R18.2 /GND awake 0.000218535
+pin R16.2 /GND awake 0.000785096
+pin U3.2 /GND awake 0.000730113
+pin U2.2 /GND awake 0.000829552
+pin D3.2 /GND awake 0.000838568
+pin U4.4 /GND awake 0.000594878
+pin U5.3 /GND awake 0.000696977
+net /GND asleep 1.67614e-12
+pin J2.2 /GND asleep 0
+pin U1.19 /GND asleep 5.52082e-08
+pin U1.9 /GND asleep 5.24768e-08
+pin Q2.2 /GND asleep 6.81201e-08
+pin R18.2 /GND asleep 2.8474e-08
+pin R16.2 /GND asleep 5.44125e-08
+pin U3.2 /GND asleep 5.90197e-08
+pin U2.2 /GND asleep 5.64845e-08
+pin D3.2 /GND asleep 5.7949e-08
+pin U4.4 /GND asleep 6.35246e-08
+pin U5.3 /GND asleep 5.12056e-08

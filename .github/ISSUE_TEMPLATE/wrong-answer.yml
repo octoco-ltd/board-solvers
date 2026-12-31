@@ -1,0 +1,15 @@
+name: Wrong answer
+description: A solver says something that isn't so, or is further off than it says
+labels: [wrong answer]
+body:
+  - type: textarea
+    attributes: { label: "What did you ask?", description: "The command and the question file." }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: "What did it say?" }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: "What is right, and how do you know?", description: "A formula, another solver, a measurement." }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: "The board", description: "The smallest .kicad_pcb that shows it. Only what you may share." }

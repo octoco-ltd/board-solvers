@@ -1,0 +1,30 @@
+# The carrier board of a Jetson Nano, by Antmicro (exam/boards.tsv says where it comes from): from the plug to the ten supply pins of the module and
+# back through fourteen of its ground pins. Each contact of that socket has 20 milliohms, a common figure.
+pin                              on
+J12.2            J12.1           volts   5
+FB2.1            FB2.2           ohms    0.004
+@module          @ground         amps    4
+J15.251          @module         ohms    0.02
+J15.252          @module         ohms    0.02
+J15.253          @module         ohms    0.02
+J15.254          @module         ohms    0.02
+J15.255          @module         ohms    0.02
+J15.256          @module         ohms    0.02
+J15.257          @module         ohms    0.02
+J15.258          @module         ohms    0.02
+J15.259          @module         ohms    0.02
+J15.260          @module         ohms    0.02
+J15.102          @ground         ohms    0.02
+J15.107          @ground         ohms    0.02
+J15.113          @ground         ohms    0.02
+J15.119          @ground         ohms    0.02
+J15.125          @ground         ohms    0.02
+J15.129          @ground         ohms    0.02
+J15.13           @ground         ohms    0.02
+J15.137          @ground         ohms    0.02
+J15.143          @ground         ohms    0.02
+J15.149          @ground         ohms    0.02
+J15.155          @ground         ohms    0.02
+J15.161          @ground         ohms    0.02
+J15.167          @ground         ohms    0.02
+J15.173          @ground         ohms    0.02

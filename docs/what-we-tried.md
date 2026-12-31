@@ -1,0 +1,148 @@
+# What we already tried
+
+What worked, what didn't, and why. Look here before you try something again: most of it was found by the exam or by a reviewer, not by looking.
+
+- **An edge only goes on as it leans for as long as it is there.** To see whether a slit runs between two scan lines we follow its edges from the one to the other. At a tight bend an edge
+  leaned like that for 0.3 micrometres, and a whole track of the Jetson AGX Thor came apart. So what lies on the next line has to lie across the slit as well. The exam now asks both: is what is
+  cut cut, and what is whole whole?
+- **A rule that nothing notices is no rule.** "Of pads that share one current none is surer than all of them on average" was needed once; after a better rule 660 random circuits and
+  OpenESC came out the same without it. So it is gone.
+- **Smaller cells round every via that carries much** made Fern four times slower, and most of it was for nothing: only cells larger than the hole itself mattered.
+
+- **How two pads share a current that copper nearly joins** hangs on a few micro-ohms between them. "How much did it still move when the cells got
+  smaller" is too kind there: two very fine runs of OpenESC were 0.2 A of 20 apart, and each said 0.04. What counts as well is how unsure the bit of
+  copper is that each pad has for itself. And whichever of the last two moves says more: one of them can be small by chance.
+- **Whose digits are right on the IBM grids?** 4,152 of the 30,636 voltages of grid 1 differ from ours by more than their own rounding. A
+  third solver (SciPy, nothing merged) agrees with ours within 5 nV. So the published files are good to about 6 µV, and the
+  limit in the exam is 10 µV.
+- **An answer can be wrong while every pivot is positive.** A sheet of copper that hangs on 5 V through 10 MΩ came out 7%
+  off, without a warning, and "do the currents add up?" couldn't see it: the large resistance was lost in the rounding of
+  the small ones. Now the solver says how far rounding can grow (`doubt`), refuses when that is hopeless, and `net` puts the
+  answer back into the resistors one by one and corrects it. On IBM grid 3 that took our own error from 3.1 µV to nothing.
+- **The error sits in a few places.** On Fern 10 of 1,653 tiles hold 75% of it, on the CO2 light 5 of 3,549 hold 70%: necks and pins,
+  not the many vias. A formula for what coarse cells miss round a small hole gave only 2 to 12% of what was needed, so it went out.
+- **The estimate knows where, not how much.** The slope in each cell against that of its neighbours finds the right tiles nearly as
+  well as hindsight. Its size is right on a whole board and 2 to 5 times too small at a sharp corner. So the bar comes from a real halving.
+- **Even out the error per cell, not per tile.** With the same number of cells the answer is 3 times closer.
+- **A small wrong piece hides beside a large sound one**, in every total: in the estimate of the certainty, and in "against the
+  largest current". Judge each unknown and each point by itself.
+- **A new exam case has to fail on the old code.** Ours for this didn't: with cells of 0.49 mΩ the old solver happened to refuse, with
+  0.43 mΩ it said 3.6 µV where 2.5 V was right.
+- **An exam can pass a broken solver.** A solver that returned only "not a number" passed 19 of 20 cases, because comparing
+  with it is never true. `exam/run --broken` now breaks the solver on purpose, and every case with an answer has to notice.
+- **The old copper solver was up to 3.6% off on real boards**, always with too much loss: a slanted track became a staircase. With cells
+  half the size its heat for Fern went from 2.7% above ours to 1.1%.
+- **A check can compare a number with itself.** Ours for "power in equals heat" did at first, and gave 15 digits. Now the heat is added
+  up from the voltages in every bit of copper; it agrees within 3 parts in 10 million.
+- **A track that ends one nanometre higher than it begins** was up to 8.6% off. Copper is measured along level lines, and only edges that
+  are exactly level had a line of their own; the width of this one was rounded to whole lines, over its full length. The
+  estimate said 0.0000%, and halving the cells once didn't show it. Boards from other drawing programs have many of these. Now edges
+  that are nearly level are followed in small steps.
+- **Halving only where the estimate points can't show what the estimate doesn't see.** Nets under 1,500 cells now have every cell halved
+  for the bar. Two sorts of doubt that didn't help: the heat in a tile, and the depth of a gap that ends inside a cell (30 to 170%
+  more cells, the bar no better). Then six boards told
+  what was left. **A heat that falls when cells are halved shows nothing**: with the same copper it can only rise, so the edges were cut
+  differently and that hides the rest. Nor does a change that is no smaller than the one before. Both now ask for another round. And in a
+  net under 1,500 cells the error is only taken to halve. Putting what crowding round a via costs back into the equations was wrong:
+  the answer then closes in from both sides, and a halving no longer shows how far off it is.
+- **Straight stretches of track by formula.** Two track halves away from anything that touches it, the current goes straight on, and length over width is
+  exact. It covers 84% of the squares in the VME WREN's signal nets, yet saves only a tenth of its cells: most nets there are about 20
+  squares long, and pads and bends decide. A long net gets 2 to 3 times cheaper, a single straight track 4 times. Four things went wrong
+  on the way, all found by the exam, not by looking: a cut end that crosses into finer cells (65% off), one that lies on the border
+  of a tile, a tip of copper that touches nothing, and weights stretched beyond a cell. And nets of a few dozen cells need a second
+  halving: one small change can be chance.
+- **A memory instead of a program that keeps running** ([src/remember.hpp](../src/remember.hpp)): the fingerprint of all that a net's answer depends on, and of the program
+  itself. Without the second, an agent that changes the solver would get the old solver's answers. Thirteen kinds of change in the exam:
+  the text has to be the same as without the memory, to the last digit.
+- **Merging calm cells took 13% of the time in small nets**, because it filled the net's whole bounding box, mostly empty. It splits that now.
+- **Starting with coarser cells doesn't help**, 0.15 to 0.3 mm instead of 0.1: 10 to 34% more cells on the VME WREN.
+- **A U-turn tighter than a cell was up to 5.8% off, and more certainty didn't help.** The corner of a cell is one point for all copper that is
+  joined there. So where a slit ends in a cell, the two pieces before it are joined a cell too early, the current jumps across, and the
+  cells beyond carry none: nothing to see there. Now the solver looks for just that: current that leaves one piece at a point and
+  goes straight into another beside it. That current says how much is missed.
+  Counting on a slower gain there as well cost 19% more cells and wasn't needed.
+- **Small cells against a large one have no corner in common with it**, so nobody compared the slopes on both sides, and a whole bend could hide
+  in one large cell at the end of a turn (0.3% off at a bar of 0.17%). Now what flows through such a side is compared as seen from both
+  sides. Cost: 2 to 4% more cells on the largest boards, 29% on the ULX3S (its ground net takes one round more). A first try, that only looked
+  for current going in and straight out again, depended on where the board lay.
+- **Copper is seen on lines through a cell**, so a slanting track narrower than the space between two lines falls apart. The first cell now follows
+  the narrowest track. Not anything under 0.04 mm: those are outlines of filled shapes, and following them made every cell tiny. Necks in filled areas are looked for one by one.
+- **16 lines instead of 8**: copper of only a few cells was measured too roughly. Of 300 tiny pads 14 are outside what it says, was 34; 32 lines leave none, but take 10 to 35% more time (16: up to 12%).
+  A rule that starts with small cells at small pads was tried as well: with 16 lines it adds nothing, so it isn't there.
+- **What the end of a slit costs was counted too lightly.** The bit of a slit inside the cell where it ends isn't felt, and halving that cell doesn't always show it. Three times as much, by measurement, cost 2 to 11% more
+  cells. In the smallest cells it has to stay as it was: there it can't get less, and two cases could no longer promise 0.5%.
+- **A known answer can be wrong too.** A round hole drawn with 48 corners on the circle leaves a sliver of copper where the real one just touches the edge: 4% on the answer. Corners outside the circle,
+  at two finenesses that agree within 0.01%, settled it.
+- **Doubt that no smaller cell can take away** (copper that touches over a micrometre) belongs in the bar, but must not ask for another
+  round: that filled 3 GB. The ceiling is now 3 GB itself, by what the equations will take before they are made: the first ceiling, 30 million cells, let it
+  take 6. What doesn't fit at 0.5% is worked out less precisely, and says so (a plane with 12,000 openings: 0.8%).
+- **Loose pieces with a map gave wrong voltages** in the equation solver: such a piece can be numbered in the middle of another branch, and was then
+  eliminated twice. No case had both. A formula case with the program's own first cell was missing as well.
+- **Holes, slits and bends inside one cell were invisible** (25% off at a bar of 0.2%: a plane with openings closer together than a cell). All cells there miss
+  the same, so their slopes agree. Now each cell knows how much edge of copper it has and which way that faces; current that runs straight at an
+  edge says how much is missed. It doubled the cells at first, by false alarms at plated holes and cut ends, where current does go through. Cost now: 1 to 31% more
+  cells on the real boards.
+- **An estimate can't warn of a joint it doesn't see.** Thin tracks that meet inside a first cell of 0.6 mm: 59 of 954 wrong. Where copper narrower than half a
+  cell turns or branches, the cells now start at twice its width. Starting smaller still gained nothing and cost up to three times the cells.
+- **A track folded back at under 20 degrees** closes in a wedge finer than the smallest cell of 5 um: right, but only sure to 0.7%. One size smaller (2 um)
+  settled that. No board needs it, so it costs nothing.
+- **Not solved:** copper that touches the rest over less than a sixteenth of a cell, at a tangent (a track that just reaches a pad): joined
+  or not depends on how the board is turned.
+- **A bar on the heat says nothing about a pin that carries little.** Pins behind a neck were 1.2% off while the heat of the net was right
+  within 0.3%. Now four random currents through all pins show which cells matter to any pin, and the bar covers each pin's voltage. When only
+  a few pins are in doubt, one more solve with the equations at hand tells which cells decide those, and only they are halved.
+- **All current through one small via: 12% wrong with a bar of 0.3%.** It crowds into a spot far smaller than a cell (the battery pad of the
+  Jetson Thor hangs on one via of 0.1 mm), and the slope in the cells round it stays smooth. What is lost there has a formula, known from oil
+  wells: I² ln(0.2 cell / r) / (2π σ t). It is in the estimate now, so those cells get finer. It turned up only because
+  tiles of another size gave another answer: comparing two settings finds what the estimate can't see.
+- **A target that can't be met in one round made everything finer.** A few tiles needed more than three halvings, so the search for a threshold
+  fell to zero and took all 10,686 others along. A tile that is as fine as it gets this round no longer counts.
+- **Tiles of 2 cells instead of 4** need 15% fewer cells but gain no time overall; tiles of 1 fail the exam where very fine cells
+  meet the largest ones.
+- **Cells twice as large at the start** hide holes smaller than a cell: the WREN 0.75% off at a bar of 0.35%. 1.5 times, and only for the largest nets, is sound.
+- **Order the unknowns by the map of the board.** Halved again and again along the line that crosses the fewest, with minimum degree in regions of
+  12,000: half the arithmetic of minimum degree alone, and the halves can be done at the same time. Smaller regions were worse.
+- **How a loop is written decides its speed under FTLC.** The same sums ran at 19 or at 47 Gflop/s on one core. A sweep over long columns with
+  `__builtin_fma` is turned into fused vector operations; a small square block kept in registers spilled two of them at every step.
+- **A coarser first round didn't pay.** Cells twice as large at first: each round cheaper, but one round more.
+- **Where a net is held at 0 V matters.** Held at a corner with next to no copper, the whole net hangs on a hair and the certainty check
+  refuses. Now it is the corner that counts most in the pin.
+- **FTLC and dense arithmetic on this chip:** GCC's `vector_size` types reach 18.6 billion operations a second on one core,
+  plain loops 11, `__builtin_fma` 6 to 11; there are no NEON intrinsics and no inline assembly. Apple's compiler gets 41 to 50 from the same
+  source. FTLC 0.5.6 got 3.3 from it and 0.5.7 gets 18.6, so measure again with every version (the `tile` in `src/sparse.hpp`).
+- **The current in a track: don't average, count.** The mean of the flow over the cells of a track was up to 6% wrong, because no cell knows how wide the
+  track really is. But the equations keep the current at every corner of a cell. So take any figure that rises from 0 before the track to 1
+  after it, and add up what the cells it rises in pull: exact to 9 digits, whatever the cells look like. It only goes wrong if the line runs through other
+  copper too. Where a track leaves another at a sharp angle it did (#RESET on the Jetson Nano, 3% off), until the line was made to go round: whatever is still joined
+  after the track's own cells are taken away is wholly before it or wholly after. Where a formula takes the place of a track, all its current is in that formula.
+- **An oval pad has the shape of a track** and isn't one: the current enters all along it. Two pads of the ULX3S were called tracks and were 1% off.
+- **A round with cells as large as the track says nothing** about how sure the next round is. It made a figure that was exact claim to be 78% unsure.
+- **Vias side by side need both doubts**, how far the net's volts can be off and how much the current still moved. With only the larger one 3 of 8,525 vias were
+  further off than they said. For tracks the larger one is enough.
+- **What to change first: guess with the part, then really do it.** 1 A sent between the two pins, times the board's own current, says how much of the voltage each
+  track, via and area takes. That isn't yet what a change gives: twice as wide saves half of the part where all current must pass, and nearly all of it
+  where there is another way. So each promising change is made and solved, until even all of the next part can't beat the best one found: 68 of the 316 changes
+  there were in 20 nets, and none of the others was better.
+- **A pad with round corners is drawn as lines**, and an arc as many short ones. The first version proposed to make the edge of a pad twice as wide, and half
+  of an arc because a thin track ended on it. Both came out by making each change in the board's file, as whoever follows the advice would.
+- **Turning a circuit into its own program** (every step written out, no loops). On a grid of resistors, against an ordinary
+  program that has its steps worked out beforehand, both built with FTLC: 0.66 against 0.92 µs at 36 points, 2.3 against
+  3.5 at 100, but 33 against 22 at 400 and 166 against 87 at 1,024. So it helps only in small pieces, such as the model
+  of one transistor. Don't write out whole boards.
+- **The ordinary program solves 1,024 points in 87 µs**, new values each time: about 11,000 variants a second on one
+  core. Working out the steps once and then only changing the values is the way to go.
+
+- **Two solvers, 78 and 85 mV.** An agent without our solver wrote its own for the fan controller and came out 8% lower. With the same assumptions both agree: three of
+  five nets to the last digit, all of them together within 0.5%. What differed was how a part holds on to the copper. *Its metal on the pad* is at one voltage, so the
+  current leaves near the edge and not evenly: we had left that out, 2.4% too much on this board. *Its leg in a hole*: solder and brass, 26% of what copper conducts, against a
+  perfect conductor: 5.6%. So the first line of every answer (`given`) now says what was assumed, and the question can say otherwise (`copper legs 50`, `pads even`).
+- **Metal on a pad lets its current in within 0.1 mm of the edge**, and that broke two things that were exact before. The current in a track is read at the corners of cells,
+  where nothing may enter: a cell at the edge of a pad reaches into the track, and tracks shorter than a cell were 0.8% off. What enters at each corner is known, so it is now counted
+  before or after the track: exact again, to 8 digits. And how pads of one transistor share a current was 1.2% off, until what the solder misses within a cell counted in the estimate: 0.17%.
+- **A corner may lie halfway only if every cell on it is added up.** Otherwise the cell that isn't added is lost: 0.2% on a track of 0.09 mm. The first repair moved every corner
+  under a pad to the side of the pad, also those that the copper around them had already settled, and a track on the OpenESC carried 0 A instead of 0.0455. Now only
+  the corners with a cell that isn't counted are moved. Two harder tests found both: tracks between parts behind a long lead, and all six real boards.
+- **Judge pads that share a current together.** One of five moved by 0.03 A in the last round and said so; it was 0.15 A off, and the other four had moved by up to 0.18. Now none
+  is surer than all of them are on average.
+- **A name of our own can clash with one of the language.** `quoted` did, with Apple's compiler and not with FTLC, so the command on our page didn't build. `exam/run --second` before
+  every merge, not once a week.

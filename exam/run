@@ -1,0 +1,1071 @@
+#!/usr/bin/env python3
+"""The exam: builds our solvers, gives them problems with a known answer, prints one table.
+
+  exam/run               everything but the cases kept aside
+  exam/run ibm1 grid     only cases whose name contains one of these
+  exam/run --release     also the cases kept aside: only before a release, never to tune by
+  exam/run --second      built with your own compiler ($CXX, or c++) instead of FTLC; without FTLC that happens anyway
+  exam/run --offline     leaves out what would have to be downloaded: other people's boards and IBM's grids
+  exam/run --broken      (with names: only those faults) does the exam itself work? Breaks the solver on purpose; every case with an answer has to fail
+  exam/run --note "..."  adds a line for each case to exam/history.csv
+
+It exits 1 if a case fails, or is missing. "refused" counts as right only where there is no answer.
+A limit is set before the solver has seen the case, and never widened to make it pass.
+"""
+import argparse, array, base64, bz2, concurrent.futures, csv, datetime, hashlib, json, math, os, pathlib, re, shutil, subprocess, sys, time, zipfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parent
+BUILD = ROOT / "build"
+STORE = pathlib.Path.home() / ".cache/board-solvers"
+IBM = "https://web.ece.ucsb.edu/~lip/PGBenchmarks/ibmpg/"
+ASIDE = {"ibm5", "kria-k26", "librevna", "hackrf"}
+VOLT = 1e-5  # IBM's files give 6 digits and are themselves up to 6.1e-6 V off (against SciPy, grid 1, 30 December 2026)
+
+EQUATIONS = [
+    "cube of resistors", "chain", "star", "grid 7 x 5", "grid 200 x 150", "grid 1000 x 1000", "grid 12 x 11 x 10",
+    "grid 40 x 40 x 40", "3,000 random sets", "24 sets with a map", "a map that is no map", "loose pieces with a map", "floating", "floating grids", "floating grids, uneven", "floating squares",
+    "held by less than nothing", "held grids", "a small loose piece", "300 random sets, both signs, 1 to 5 at once",
+    "used in the wrong way", "a job that fails",
+]
+SMALL = {  # networks worked out by hand: voltages, or None where it has to refuse, or "or refuse" where it may
+    "net divider": ("v1 a 0 5\nr1 a b 1k\nr2 b 0 4k\nr3 b c 0\ni1 0 c 1m\n", {"a": 5, "b": 4.8, "c": 4.8}),
+    "net bridge": ("v1 a 0 10\nr1 a b 1\nr2 a c 2\nr3 b c 5\nr4 b 0 3\nr5 c 0 4\n", {"b": 126 / 17, "c": 116 / 17}),
+    "net capitals and gnd": ("V1 In GND 5\nR1 in OUT 1K\nr2 out 0 1kOhm\nR3 OUT gnd 1MEG\n.END\nr4 out 0 1\n", {"out": 5 / (2 + 1e-3)}),
+    "net two pieces": ("v1 a 0 1meg\nr1 a b 1u\nr2 b 0 1u\nv2 c 0 1u\nr3 c d 1meg\nr4 d 0 3meg\n", {"b": 5e5, "d": 7.5e-7}),
+    "net ground comes first": ("v1 0 a 5\nr1 a b 1\nr2 0 b 1\n", {"a": -5, "b": -2.5}),
+    "net nothing holds it": ("r1 a b 1\nv1 a 0 1\nr2 c d 1\ni1 c d 1\n", None),
+    "net two voltages": ("v1 a 0 1\nv2 a 0 2\nr1 a 0 1\n", None),
+    "net has a capacitor": ("r1 a 0 1\nc1 a 0 1u\n", None),
+    "net negative resistor": ("v1 a 0 1\nr1 a b -1\nr2 b 0 5\n", None),
+    "net same name twice": ("v1 a 0 1\nr1 a b 1\nr1 b 0 1\n", None),
+    "net nothing in it": ("", None),
+    "net endless current": ("r1 b 0 1\ni1 0 b 1e308k\n", None),
+} | {f"net value {v}": (f"v1 a 0 1\nr1 a b 1\nr2 b 0 {v}\n", None) for v in ("2k2", "4,7k", "2*3", "0x10", "nan", "1a", "k", "1e")}
+
+
+HIDDEN = ["fields of openings", "slits in a large net", "narrow tracks in a large net", "a via at the edge of a plane"]  # what the first cells don't show
+COPPER = [f"{shape}, cells of {cell}" for shape, cells in {
+    "strip 0.5 wide at 0 degrees": (0.2,), "strip 0.5 wide at 30 degrees": (0.2,), "strip 0.5 wide at 45 degrees": (0.2,),
+    "strip 0.5 wide at 17 degrees": (0.2,), "strip 0.15 wide at 0 degrees": (0.25,), "strip 0.15 wide at 30 degrees": (0.25,),
+    "strip 0.15 wide at 71 degrees": (0.25,), "disc to ring": (0.2, 0.1), "right angle at 0 degrees": (0.2, 0.1),
+    "right angle at 25 degrees": (0.2, 0.1), "step on one side": (0.2, 0.1), "step on both sides": (0.2, 0.1),
+    "two discs and a via": (0.2, 0.1), "a via past a layer": (0.2, 0.1), "a via on a wider one": (0.1,), "a via on a wider one, beside its middle": (0.1,), "a via inside another": (0.1,), "a via inside another, beside its middle": (0.1,), "hairpin": (0.1, 0.05)}.items() for cell in cells] + ["mixed sizes", "a contact of a micrometre", "more than fits in memory", "two loose pieces", "straight tracks", "meanders", "straight stretches", "one via", "parts on their pads", "long oval pads", "slits of a micrometre", "cut or whole", "thin necks", "small pads in large cells", "legs of any metal", *HIDDEN]
+OURS = {"fan-controller": "fan.kicad_pcb", "co2-light": "air-dial.kicad_pcb", "fern": "Fern.kicad_pcb"}  # with the loads in boards/loads
+CURRENTS = {  # how far off the current may be, and how unsure of it the solver may be: parts of all current in the net, for an area of its own
+    "every track of a tree": (5e-3, 5e-3), "a track to and fro": (5e-3, 5e-3), "an oval pad is no track": (5e-3, 5e-3), "short tracks at a fork": (5e-3, 5e-3), "short tracks between parts": (5e-3, 5e-3), "vias in a circle": (5e-3, 5e-3), "vias anywhere in a plane": (5e-3, 1e-2), "two ways round": (5e-3, 5e-3),
+    "a neck in an area": (5e-3, 0.1), "the area round a pad": (1e-2, 0.1)}
+CHANGES = ["one change at a time"]
+WHY = {"what a row of tracks takes": 5e-3, "a second via": 5e-3, "nothing helps more": 5e-3, "volts that pass zero": 0.05, "twice the copper": 5e-3, "room for a second via": 0.5}  # what takes the voltage by formula; the best change against every change there is
+CIRCUITS = {"pins that share a current": (5e-3, 5e-3), "every law of the circuit": (5e-3, 1e-2), "diodes on one pin": (5e-3, 1e-2), "meters beside a large current": (5e-3, 1e-2), "what a sense pin sees": (5e-3, 1e-2)}  # as CURRENTS, against all current or the largest voltage in the copper
+FOLLOWED = {f"from source to load on {name}": name for name in ("fan-controller", "bitaxe", "jetson-nano", "openesc")}
+PROMISES = {f"what to change on the {name}": (name, ".txt", "worst", None, None, "") for name in OURS} | {
+    # through the whole circuit: which two pins, and by the parts alone the volts that they would have without any copper
+    f"what to change from source to load on {name}": (name, ".circuit", pin, against, ideal, warm) for name, pin, against, ideal, warm in (
+        ("fan-controller", "J3.1", "J3.2", None, ""), ("bitaxe", "U14.29", "U14.4+U14.12+U14.17+U14.25+U14.30", 5 - 10 * 0.0145, "copper celsius 70\n"), ("jetson-nano", "@module", "@ground", None, ""))}
+AREAS = {"copper of " + line.split("\t")[0]: [float(x) for x in line.split("\t")[1].split()] for line in (HERE / "areas.tsv").read_text().splitlines() if not line.startswith("#")}
+COMPLEX = {line.split("\t")[0]: line.split("\t") for line in (HERE / "boards.tsv").read_text().splitlines() if not line.startswith("#")}
+
+
+def small_board(version=20241229, end=11.0, zone="", layer='(layer "F.Cu")', filled=False, layers='(layers (0 "F.Cu" signal) (2 "B.Cu" signal))'):
+    """A track 0.5 mm wide between two pads of 1 x 0.5 mm, all of it turned 30 degrees. By formula 10 2/3 mm of it count."""
+    x, y = 100 + end * math.cos(math.radians(30)), 100 - end * math.sin(math.radians(30))
+    pad = lambda name, x, y: (f'(footprint "p" (layer "F.Cu") (at {x} {y} 30) (property "Reference" "{name}")'
+                              f' (pad "1" smd rect (at 0 0 30) (size 1 0.5) (layers "F.Cu" "F.Mask") (net 1 "N")))')
+    track = f'(segment (start 100 100) (end {100 + 11 * math.cos(math.radians(30))} {100 - 11 * math.sin(math.radians(30))}) (width 0.5) {layer} (net 1))'
+    if filled:  # the same track as a filled zone, in a footprint that sits somewhere else and is turned
+        c, d = math.cos(math.radians(30)), math.sin(math.radians(30))
+        at = " ".join(f"(xy {100 + u * c + v * d} {100 - u * d + v * c})" for u, v in ((0, -0.25), (11, -0.25), (11, 0.25), (0, 0.25)))
+        track = (f'(footprint "z" (layer "F.Cu") (at 80 70 45) (property "Reference" "Z") (zone (net 1) (net_name "N") {layer} (filled_areas_thickness no)'
+                 f' (polygon (pts {at})) (filled_polygon {layer} (pts {at}))))')
+    return (f'(kicad_pcb (version {version}) (generator "exam") (general (thickness 1.6)) {layers}'
+            f' (net 0 "") (net 1 "N") {pad("A", 100, 100)} {pad("B", x, y)} {zone}'
+            f' {track})')
+
+
+def stacked(copper=0.035, between="(thickness 1.5)", more=""):  # small_board with a stackup
+    return small_board().replace(" (net 0", f' (setup (stackup (layer "F.Cu" (type "copper") (thickness {copper})) {more} (layer "dielectric 1" (type "core") {between}) (layer "B.Cu" (type "copper") (thickness 0.035)))) (net 0', 1)
+
+
+def part(name, x, y, pads, turn=30):  # a footprint of its own, on the same turned axes as small_board: x along the track, y to its left
+    c, d = math.cos(math.radians(30)), math.sin(math.radians(30))
+    return f'(footprint "p" (layer "F.Cu") (at {100 + x * c - y * d} {100 - x * d - y * c} {turn}) (property "Reference" "{name}") {pads})'
+
+
+def tied(list, touching=False):
+    """The track of small_board as two nets, N and M, that meet at 5.5 mm in a net tie as KiCad draws it: two pads with copper of no net between. By its list
+    of pads that may touch, KiCad knows that it isn't a mistake. touching: no such copper, but pads that reach over each other."""
+    c, d = math.cos(math.radians(30)), math.sin(math.radians(30))
+    at = lambda x: f"{100 + x * c} {100 - x * d}"
+    pad = lambda name, net, x, long: f'(pad "{name}" smd rect (at {x} 0 30) (size {long} 0.5) (layers "F.Cu") (net {net}))'
+    piece = lambda name, x, all: f'(footprint "p" (layer "F.Cu") (at {at(x)} 30) (property "Reference" "{name}") {all})'
+    between = '(fp_poly (pts (xy -0.5 -0.25) (xy 0.5 -0.25) (xy 0.5 0.25) (xy -0.5 0.25)) (stroke (width 0) (type solid)) (fill yes) (layer "F.Cu"))'
+    pads = pad(1, '1 "N"', -.4, 1) + pad(2, '2 "M"', .4, 1) if touching else pad(1, '1 "N"', -.5, .5) + pad(2, '2 "M"', .5, .5) + between
+    return ('(kicad_pcb (version 20241229) (generator "exam") (general (thickness 1.6)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 0 "") (net 1 "N") (net 2 "M")'
+            f' {piece("A", 0, pad(1, "1 " + chr(34) + "N" + chr(34), 0, 1))} {piece("B", 11, pad(1, "2 " + chr(34) + "M" + chr(34), 0, 1))} {piece("NT1", 5.5, list + pads)}'
+            f' (segment (start {at(0)}) (end {at(5)}) (width 0.5) (layer "F.Cu") (net 1)) (segment (start {at(6)}) (end {at(11)}) (width 0.5) (layer "F.Cu") (net 2)))')
+
+
+SMD = '(pad "{}" smd rect (at 0 0 30) (size {} {}) (layers "F.Cu" "F.Mask") (net 1 "N"))'
+HOLE = '(pad "" np_thru_hole circle (at 0 0) (size 1 1) (drill 1) (layers "*.Cu" "*.Mask"))'
+TRACK = -(32 / 3) / 0.5 / (5.8e4 * 0.035)
+# With metal on its pads the current leaves a pad within some tenths of a millimetre: MELT = the root of what the copper conducts over what the solder does.
+MELT = math.sqrt(5.8e4 * 0.035 / (7.6e3 / 0.05))
+METAL = lambda track: -track / 0.5 / (5.8e4 * 0.035)
+WARM = 1 + 0.00393 * 65  # copper at 85 degrees against 20, by IEC 60028
+WIDER = '(fp_poly (pts (xy -20 -1.75) (xy 20 -1.75) (xy 20 0.25) (xy -20 0.25)) (stroke (width 0) (type solid)) (fill yes) (layer "F.Cu"))'
+# A track 0.06 mm wide and 20 mm long at 27 degrees, the only way from A to B, on a net with 6 m of other tracks: those ask for
+# large cells. Its pads are as wide as it is and 1 mm long, so 20 - 2 + 2/3 mm of it count.
+_c, _d = math.cos(math.radians(27)), math.sin(math.radians(27))
+_end = lambda name, x: (f'(footprint "p" (layer "F.Cu") (at {100 + x * _c} {100 - x * _d} 27) (property "Reference" "{name}")'
+                        f' (pad "1" smd rect (at 0 0 27) (size 1 0.06) (layers "F.Cu") (net 1 "N")))')
+THIN = (f'(kicad_pcb (version 20241229) (generator "exam") (general (thickness 1.6)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 0 "") (net 1 "N")'
+        f' {_end("A", 0.5)} {_end("B", 19.5)} (segment (start 100 100) (end {100 + 20 * _c} {100 - 20 * _d}) (width 0.06) (layer "F.Cu") (net 1))'
+        + "".join(f' (segment (start 100 {101 + k}) (end 160 {101 + k}) (width 0.3) (layer "F.Cu") (net 1))' for k in range(100))
+        + ' (segment (start 100 101) (end 100 200) (width 0.3) (layer "F.Cu") (net 1)) (segment (start 100 100) (end 99 100.5) (width 0.06) (layer "F.Cu") (net 1)) (segment (start 99 100.5) (end 99 101) (width 0.3) (layer "F.Cu") (net 1)) (segment (start 99 101) (end 100 101) (width 0.3) (layer "F.Cu") (net 1)))')
+THIN_VOLTS = -(18 + 2 / 3) / 0.06 / (5.8e4 * 0.035)
+BOARDS = {  # a board and its loads as text: volts at B.1, or None where it has to refuse; and what it has to say about it
+    "board with one track": (small_board(), "pin on\npads even\nA.1 1\nB.1 -1\n", -(32 / 3) / 0.5 / (5.8e4 * 0.035)),
+    "board, mask open over the track": (small_board(layer='(layers "F.Cu" "F.Mask")'), "pin on\npads even\nA.1 1\nB.1 -1\n", -(32 / 3) / 0.5 / (5.8e4 * 0.035)),
+    "board, zone in a footprint": (small_board(filled=True), "pin on\npads even\nA.1 1\nB.1 -1\n", -(32 / 3) / 0.5 / (5.8e4 * 0.035)),
+    "board, via drilled open": (small_board(zone='(via (at 100 100) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (backdrill (size 0.6) (layers "B.Cu" "F.Cu")) (net 1))'), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, dashed copper": (small_board(zone='(gr_line (start 0 0) (end 9 0) (stroke (width 0.2) (type dash)) (layer "F.Cu") (net 1))'), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, damaged": (small_board(layers=""), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, pin doesn't exist": (small_board(), "pin on\npads even\nA.1 1\nC.1 -1\n", None),
+    "board, currents don't add up": (small_board(), "pin on\npads even\nA.1 1\nB.1 -0.9\n", None),
+    "board, track doesn't arrive": (small_board(end=12.5), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, zones not filled": (small_board(zone='(zone (net 1) (net_name "N") (layer "F.Cu") (polygon (pts (xy 0 0) (xy 1 0) (xy 1 1))))'), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, KiCad 5": (small_board(version=20171130), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, pads in bare holes": (small_board(zone="".join(part("C", x, 5, SMD.format(1, .3, .3)) + part("H", x, 5, HOLE) for x in (3, 6))), "pin on\npads even\nA.1 1\nC.1 -1\n", None),
+    "board, a pin called +": (small_board(zone=part("D", 5, 0, SMD.format("+", .5, .5))), "pin on\npads even\nA.1 1\nD.+ 1\nB.1 -2\n", TRACK - (35 / 6) / 0.5 / (5.8e4 * 0.035)),
+    "board, a pad of paste only": (small_board(zone=part("B", 5, 3, '(pad "1" smd rect (at 0 0 30) (size 1 1) (layers "F.Paste"))')), "pin on\npads even\nA.1 1\nB.1 -1\n", TRACK),
+    "board, net in two pieces": (small_board(zone=part("C", 0, 5, SMD.format(1, .5, .5)) + part("D", .4, 5, SMD.format(1, .5, .5))), "pin on\npads even\nA.1 1\nB.1 -1\nC.1 1\nD.1 -1\n", TRACK, "note  no copper joins C.1, D.1 to A.1"),
+    "board, copper in a footprint": (small_board(zone=part("X", 5.5, 0, SMD.format(1, .5, .5) + WIDER)), "pin on\npads even\nA.1 1\nB.1 -1\nX.1 0\n", "less"),
+    "board, copper between two nets": (small_board(zone=part("X", 5.5, 0, SMD.format(1, .5, .5) + '(pad "2" smd rect (at 0 -1 30) (size .5 .5) (layers "F.Cu") (net 2 "M"))' + WIDER)).replace('(net 1 "N") ', '(net 1 "N") (net 2 "M") ', 1), "pin on\npads even\nA.1 1\nB.1 -1\n", TRACK, "note  copper drawn in X joins N and M"),
+    "board, copper drawn over a track": (small_board(zone='(footprint "p" (layer "F.Cu") (at 104 98) (property "Reference" "X") (fp_line (start -1 -2) (end 1 2) (stroke (width 0.3) (type solid)) (layer "F.Cu")))'), "pin on\npads even\nA.1 1\nB.1 -1\n", TRACK, "note  copper drawn in X lies on copper of N: it is left out"),
+    "board, an outline that crosses itself over a track": (small_board(zone='(gr_poly (pts %s) (stroke (width 0) (type solid)) (fill yes) (layer "F.Cu") (net 1))' % " ".join(  # all of it on the track, so it changes nothing
+        f"(xy {100 + a * math.cos(math.radians(30)) + b / 2} {100 - a / 2 + b * math.cos(math.radians(30))})" for a, b in ((3.5, -0.2), (7.5, 0.2), (7.5, -0.2), (3.5, 0.2)))), "pin on\npads even\nA.1 1\nB.1 -1\n", TRACK),
+    "board, a track on an area that winds round twice": (small_board(zone=part("C", 0, 5, SMD.format(1, 1, 2)) + part("D", 11, 5, SMD.format(1, 1, 2)) + '(gr_poly (pts %s) (stroke (width 0) (type solid)) (fill yes) (layer "F.Cu") (net 1))' % " ".join(  # an area 2 mm wide: the track in it adds nothing
+        f"(xy {100 + a * math.cos(math.radians(30)) - b / 2} {100 - a / 2 - b * math.cos(math.radians(30))})" for a, b in ((0, 4), (11, 4), (11, 6), (0, 6)) * 2)
+        + f'(segment (start {100 + 1.5 * math.cos(math.radians(30)) - 2.5} {100 - .75 - 5 * math.cos(math.radians(30))}) (end {100 + 9.5 * math.cos(math.radians(30)) - 2.5} {100 - 4.75 - 5 * math.cos(math.radians(30))}) (width 0.8) (layer "F.Cu") (net 1))').replace('"A"', '"E"').replace('"B"', '"F"').replace('"C"', '"A"').replace('"D"', '"B"'),
+        "pin on\npads even\nA.1 1\nB.1 -1\n", TRACK / 4),
+    "board, net tie": (tied('(net_tie_pad_groups "1, 2")'), "pin on\npads even\nA.1 1\nB.1 -1\n", TRACK, "note  a net tie joins N+M: they are one net here"),
+    "board, net tie of pads that touch": (tied('(net_tie_pad_groups "3" "1,2")', True), "pin on\npads even\nA.1 1\nB.1 -1\n", TRACK, "note  a net tie joins N+M: they are one net here"),
+    "board, two nets that touch by mistake": (tied(""), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, a net tie of other pads": (tied('(net_tie_pad_groups "1,3" "2")'), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, a thin track in a large net": (THIN, "pin on\npads even\nA.1 1\nB.1 -1\n", THIN_VOLTS),
+    "board, blind via over a pin": (small_board(zone='(via blind (at 105 100) (size 0.8) (drill 0.4) (layers "F.Cu" "In1.Cu") (net 1)) (footprint "p" (layer "B.Cu") (at 105 100) (property "Reference" "C") (pad "1" smd rect (at 0 0) (size 2 2) (layers "B.Cu") (net 1 "N"))) (segment (start 100 100) (end 105 100) (width 0.5) (layer "F.Cu") (net 1))',
+                                               layers='(layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (2 "B.Cu" signal))'), "pin on\npads even\nA.1 1\nC.1 -1\n", None),
+    "board, loads aren't numbers": (small_board(), "pin on\npads even\nA.1 1A\nB.1 -1\n", None),
+    "board, parts on both pads": (small_board(), "pin on\nA.1 1\nB.1 -1\n", METAL(10 + 2 * MELT / math.tanh(1 / MELT))),
+    "board, a part over the track": (small_board(zone=part("X", 5.5, 0, SMD.format(1, 2, .5))), "pin on\nA.1 1\nB.1 -1\nX.1 0\n", METAL(8 + 2 * MELT / math.tanh(1 / MELT) + 2 * MELT * math.tanh(1 / MELT))),
+    "board, pads of a sort it doesn't know": (small_board(), "pin on\npads round\nA.1 1\nB.1 -1\n", None),
+    "board, legs better than copper": (small_board(), "pin on\ncopper legs 120\nA.1 1\nB.1 -1\n", None),
+    # Odd files. What it can't use it leaves out and says so; what makes no sense it refuses.
+    "board, a track on a layer that isn't there": (small_board(zone='(segment (start 100 100) (end 120 100) (width 3) (layer "In9.Cu") (net 1))'), "pin on\npads even\nA.1 1\nB.1 -1\n", TRACK, "note  1 track is left out: it lies on In9.Cu, which this board doesn't have"),
+    "board, a track on a net that isn't listed": (small_board(zone='(segment (start 100 100) (end 120 100) (width 3) (layer "F.Cu") (net 77))'), "pin on\npads even\nA.1 1\nB.1 -1\n", TRACK, "note  1 thing is on net 77, which this board doesn't list: it counts as copper on no net"),
+    "board, nothing between two layers": (stacked(between=""), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, 1.5 mm between two layers": (stacked(), "pin on\npads even\nA.1 1\nB.1 -1\n", TRACK),
+    "board, copper of 35 mm": (stacked(copper=35), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, copper of nothing": (stacked(copper=0), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, a layer twice in the stackup": (stacked(more='(layer "F.Cu" (type "copper") (thickness 0.07))'), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, two parts of one name": (small_board(zone=part("A", 5.5, 0, SMD.format(1, .5, .5))), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, two parts of one name that nobody asks for": (small_board(zone=part("C", 5.5, 3, SMD.format(1, .5, .5)) + part("C", 7.5, 3, SMD.format(1, .5, .5))), "pin on\npads even\nA.1 1\nB.1 -1\n", TRACK),
+    "board, a via drilled wider than its copper": (small_board(zone='(via (at 100 110) (size 0.6) (drill 0.7) (layers "F.Cu" "B.Cu") (net 1))'), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, a via in a bare hole": (small_board(zone='(via (at 110 110) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))(footprint "p" (layer "F.Cu") (at 110 110) (property "Reference" "H") (pad "" np_thru_hole circle (at 0 0) (size 2 2) (drill 2) (layers "*.Cu" "*.Mask")))'), "pin on\npads even\nA.1 1\nB.1 -1\n", TRACK, "note  the via at 110 110 lies in a hole without copper on its wall: it joins nothing"),
+    "board, a track a million kilometres long": (small_board(zone='(segment (start 100 100) (end 1e9 100) (width 0.5) (layer "F.Cu") (net 1))'), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, a track of less than no width": (small_board(zone='(segment (start 100 100) (end 120 100) (width -0.5) (layer "F.Cu") (net 1))'), "pin on\npads even\nA.1 1\nB.1 -1\n", None),
+    "board, warm copper twice": (small_board(), "pin on\npads even\ncopper celsius 85\ncopper celsius 20\nA.1 1\nB.1 -1\n", None),
+    "board, begins with a mark of its alphabet": ("\ufeff" + small_board(), "\ufeffpin on\npads even\nA.1 1\nB.1 -1\n", TRACK),
+    "circuit, a word it doesn't know": (small_board(), "pin on\n@plus @minus volts 1\n@plus A.1 ohm 0.5\nB.1 @minus ohms 0.5\n", None),
+    "circuit, a diode the wrong way round": (small_board(), "pin on\n@plus @minus volts 1\nA.1 @plus drop 0.4\nB.1 @minus amps 1\n", None),
+    "circuit, a supply through the track": (small_board(), "pin on\npads even\n@plus @minus volts 1\n@plus A.1 ohms 0.5\nB.1 @minus ohms 0.5\n", TRACK / (1 - TRACK)),
+    "board, warm copper": (small_board(), "pin on\npads even\ncopper celsius 85\nA.1 1\nB.1 -1\n", TRACK * WARM),
+    "board, warm copper in one state only": (small_board(), "pin cold on\npads even\ncopper celsius 20 85\nA.1 1 1\nB.1 -1 -1\n", TRACK * WARM),
+    "board, copper too hot to be true": (small_board(), "pin on\npads even\ncopper celsius 850\nA.1 1\nB.1 -1\n", None),
+    "circuit, warm copper": (small_board(), "pin on\npads even\ncopper celsius 85\n@plus @minus volts 1\n@plus A.1 ohms 0.005\nB.1 @minus ohms 0.005\n", TRACK * WARM / (0.01 - TRACK * WARM)),
+    "circuit, a net in two pieces": (small_board(zone=part("C", 0, 5, SMD.format(1, .5, .5)) + part("D", .4, 5, SMD.format(1, .5, .5))), "pin on\npads even\n@plus @minus volts 1\n@plus A.1 ohms 0.5\nB.1 C.1 ohms 0.25\nD.1 @minus ohms 0.25\n", TRACK / (1 - TRACK), "note  no copper joins C.1, D.1 to A.1"),
+    "circuit, nothing leads the current away": (small_board(), "pin on\npads even\nA.1 @load amps 1\nB.1 @load ohms 1\n@load @far amps 0.5\n", None),
+    "circuit, two supplies side by side": (small_board(), "pin on\npads even\n@a @b volts 5\n@a @b volts 4\n@a A.1 ohms 0\nB.1 @b ohms 1\n", None),
+    "circuit, no such pin": (small_board(), "pin on\npads even\nA.1 C.1 ohms 1\n", None),
+    "circuit, ohms below zero": (small_board(), "pin on\npads even\nA.1 B.1 ohms -1\n", None),
+}
+
+
+def plane(ohms, feed="v1 s 0 5", cell="0.49m"):
+    """A sheet of 200 x 200 cells of half a milliohm. 5 V comes in at one corner and goes out at the other, each time
+    through the same resistor. So the points on the diagonal between the other two corners are at exactly 2.5 V."""
+    at = lambda x, y: f"n{x}_{y}"
+    parts = [feed, f"rin s {at(0, 0)} {ohms}", f"rout {at(199, 199)} 0 {ohms}"]
+    for y in range(200):
+        for x in range(200):
+            if x < 199: parts.append(f"ra{x}_{y} {at(x, y)} {at(x + 1, y)} {cell}")
+            if y < 199: parts.append(f"rb{x}_{y} {at(x, y)} {at(x, y + 1)} {cell}")
+    return "\n".join(parts) + "\n", {at(0, 199): 2.5, at(100, 99): 2.5, at(199, 0): 2.5}
+
+
+for ohms, name in (("1meg", "1 M"), ("10meg", "10 M"), ("100meg", "100 M")):
+    text, expect = plane(ohms)
+    SMALL[f"net plane behind {name}"] = (text, expect, "or refuse") if name == "100 M" else (text, expect)
+for ohms in ("1e12", "1e14", "1e16", "1e21"):
+    # Beside it a current a billion times larger, in the same piece. With exactly these cells the first version that corrected
+    # itself said 3.6 uV, "off by at most 1e-13" (30 December 2026); with 0.49 mOhm it happened to refuse.
+    text, expect = plane(ohms, "v1 t 0 5\nrt t s 1k\nrs s 0 1meg", "0.43m")
+    SMALL[f"net plane behind {ohms} beside 5 uA"] = text, {k: 2.5 / 1.001 for k in expect}, "or refuse"
+
+
+class NotHere(Exception):
+    """It would have to be downloaded, and --offline says not to."""
+
+
+offline = False
+
+
+def download(url, path, seconds):
+    if offline:
+        raise NotHere(path.name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_suffix(".part")
+    subprocess.run(["curl", "-sfL", "--max-time", str(seconds), "-o", part, url], check=True)
+    part.rename(path)
+
+
+def run(*command, ok=(0,)):
+    try:
+        p = subprocess.run([str(ROOT / "tools/box"), *map(str, command)], capture_output=True, text=True, cwd=ROOT, timeout=120)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("not ready after 2 minutes") from None
+    if ok and p.returncode not in ok:
+        raise RuntimeError(f"stopped with {p.returncode}: {(p.stderr or p.stdout).strip()[-200:]}")
+    return p
+
+
+def fetch(name, packed_sha, plain_sha):
+    """The unpacked file, from our own store or from its maker, only if it is byte for byte the one we know."""
+    packed, plain = STORE / "ibm" / name, BUILD / "ibm" / name.removesuffix(".bz2")
+    if plain.exists() and hashlib.sha256(plain.read_bytes()).hexdigest() == plain_sha:
+        return plain
+    if not packed.exists():
+        download(IBM + name, packed, 1800)
+    data = packed.read_bytes()
+    if hashlib.sha256(data).hexdigest() != packed_sha:
+        raise RuntimeError(f"{packed} isn't the file we know")
+    data = bz2.decompress(data)
+    if hashlib.sha256(data).hexdigest() != plain_sha:
+        raise RuntimeError(f"{name} doesn't unpack to the file we know")
+    plain.parent.mkdir(parents=True, exist_ok=True)
+    part = plain.with_suffix(".part")
+    part.write_bytes(data)
+    part.rename(plain)
+    return plain
+
+
+def within(error, limit):
+    """False for "not a number" too."""
+    return math.isfinite(error) and error <= limit
+
+
+# ---- the equation solver by itself
+
+def equations(program):
+    for line in run(program).stdout.splitlines():
+        name, unknowns, error, times, remark = [x.strip() for x in line.split("|")]
+        if not re.match(r"[-\d.]+e|inf|nan", error):
+            yield 1, name, (error == ("answered" if name == "held grids" else "refused"), None, None, 0, remark)
+            continue
+        limit = 1e-9 if "random" in name else 1e-11
+        yield 1, name, (within(float(error), limit), float(error), limit, sum(map(float, times.split())), f"{int(unknowns):,} unknowns")
+
+
+# ---- networks
+
+def network(program, text, expect, may_refuse=None):
+    path = program.parent / "case.spice"
+    path.write_text("* a case of the exam\n" + text if text else "")
+    p = run(program, path, ok=None)
+    if p.returncode or expect is None:
+        said = p.returncode == 1 and p.stderr.startswith("can't") and not p.stdout
+        return said and (expect is None or bool(may_refuse)), None, None, 0, p.stderr.strip() or "it gave an answer"
+    got = dict(line.split() for line in p.stdout.splitlines())
+    off = [abs(float(got.get(k, "inf")) - v) / max(1, abs(v)) for k, v in expect.items()]
+    error = max((x if math.isfinite(x) else math.inf) for x in off)
+    return within(error, 1e-9), error, 1e-9, 0, "by hand"
+
+
+def grid(program, number, hashes):
+    spice, known = (fetch(f"ibmpg{number}.{kind}.bz2", *hashes[2 * i:2 * i + 2]) for i, kind in enumerate(("spice", "solution")))
+    lines = sum(len(line.split()) == 2 for line in known.read_bytes().splitlines())
+    best = None
+    for _ in range(3 if number < 3 else 1):
+        p = run(program, spice, "--check", known)
+        read, *steps = map(float, re.search(r"read (\d+) ms, prepare (\d+), factor (\d+), solve (\d+)", p.stderr).groups())
+        best = min(best or 1e9, sum(steps))
+    compared, error, missing = re.search(r"compared (\d+) \| worst (\S+) V.*not in the network (\d+)", p.stdout).groups()
+    unknowns = int(re.search(r"unknowns (\d+)", p.stderr)[1])
+    # the one name they have and we don't is "G", ground
+    right = within(float(error), VOLT) and int(missing) <= 1 and int(compared) + int(missing) == lines
+    return right, float(error), VOLT, best, f"{unknowns:,} unknowns, {int(compared):,} voltages compared"
+
+
+
+# ---- copper
+
+def copper(program, *only):
+    """Right within 0.5%, never further off than it says itself (or 0.1%), and it says no more than the 0.5% that was asked."""
+    for line in run(program, *only).stdout.splitlines():
+        name, cells, error, says, ms, remark = [x.strip() for x in line.split("|")]
+        if name == "two loose pieces":
+            yield 1, name, (error == "refused", None, None, 0, remark)
+            continue
+        error, says = float(error), float(says)
+        if name in ("mixed sizes", "a contact of a micrometre", "more than fits in memory"):  # right as far as it says
+            yield 1, name, (within(error, says), error, says, float(ms), remark)
+            continue
+        if name == "thin necks":  # not one may break
+            yield 1, name, (error == 0, error, 0, float(ms), remark)
+            continue
+        if name == "cut or whole":  # nothing whole may break. Of the strips cut through, 1 in 20 may still hang together at one spot: the cells there are mixed worse than a solver ever does it
+            yield 1, name, (within(error, 0.05), error, 0.05, float(ms), remark)
+            continue
+        outside = int((re.search(r"outside what it says: (\d+)", remark) or [0, 0])[1])  # of the many that one case holds
+        yield 1, name, (within(error, 5e-3) and within(error, max(says, 1e-3)) and within(says, 5e-3) and not outside, error, 5e-3, float(ms),
+                        f"{int(cells):,} cells, says {says:.1e}" + (f"; {outside} lie outside what they say" if outside else ""))
+
+
+def currents(program, limits=CURRENTS):
+    """The current in every track, via and area where it is known, and through how much copper: right, and never further off than it says."""
+    for line in run(program).stdout.splitlines():
+        name, cells, error, says, ms, remark = [x.strip() for x in line.split("|")]
+        outside, (limit, unsure) = int(re.search(r"outside what they say: (\d+)", remark)[1]), limits[name]
+        yield 1, name, (within(float(error), limit) and within(float(says), unsure) and not outside, float(error), limit, float(ms), remark)
+
+
+PICTURE = ["a picture by formula"]
+SLIT = ["a picture beside a slit"]
+USE = ["all copper in a picture", "options that make no sense", "names of any bytes", "a memory that can't be written"]
+PICTURES = ["picture of fan-controller, circuit", "picture of co2-light, txt", "picture of bitaxe, circuit", "picture of jetson-nano, circuit"]
+
+
+def picture_of(path):
+    """What a page that dc made holds, read back from the page itself: the answer, and how to ask it for the net, the volts and the A/mm2 at a place."""
+    answer = json.loads(re.search(r'<script type="application/json" id="answer">(.*?)</script>', path.read_text(), re.S)[1])
+    maps, points = answer["maps"], {}
+    words = lambda s: array.array("H", base64.b64decode(s))
+    states = {layer["name"]: [(q, words(q["volts"]), words(q["amps"])) for q in layer["states"]] for layer in maps["layers"]}
+    for layer in maps["layers"]:
+        runs, k = words(layer["runs"]), 0
+        for i in range(0, len(runs), 4):
+            row, column, many, net = runs[i:i + 4]
+            for j in range(many):
+                points[layer["name"], row, column + j] = maps["nets"][net], k + j
+            k += many
+    def cell(x, y): return int((y - maps["top"]) // maps["step"]), int((x - maps["left"]) // maps["step"])
+    def at(layer, row, column, state):
+        if (layer, row, column) not in points: return None
+        net, k = points[layer, row, column]
+        q, volts, amps = states[layer][state]
+        return net, q["least"] + (q["most"] - q["least"]) * volts[k] / 65535, q["dense"] * (amps[k] / 65535) ** 2
+    return answer, cell, at
+
+
+def same_facts(answer, text):
+    """Every line of the text is a fact in the file, with the same values in it. The text rounds places to 0.01 mm."""
+    lines = [line for line in text.splitlines() if line]
+    if len(lines) != len(answer["facts"]): return f"{len(lines)} lines, {len(answer['facts'])} facts"
+    for line, fact in zip(lines, answer["facts"]):
+        values = [v for v in fact.values() if isinstance(v, (int, float)) and not isinstance(v, bool)]
+        words = {w for v in fact.values() if isinstance(v, str) for w in v.split()}
+        for word in line.split()[1:]:
+            if not re.fullmatch(r"-?[\d.]+(e[+-]\d+)?%?", word) or word in words: continue
+            v = float(word.rstrip("%"))
+            if v not in values and not any(abs(v - q) < 0.00501 for q in fact.get("at") or []): return f"{word} isn't in the file: {line}"
+        if not line.startswith(fact["fact"]): return f"the file has {fact['fact']}: {line}"
+
+
+def picture_by_formula(program, name):
+    """From a pin with two pads 3 mm apart, along 10 mm of track, down a via and along 10 mm on the other side; all as wide as the pads, so by formula.
+    Two states: 1 A at 20 degrees and 2 A at 85."""
+    pad = lambda x, on: f'(pad "1" smd rect (at {x} 0 30) (size 1 0.5) (layers "{on}") (net 1 "N"))'
+    c, d = math.cos(math.radians(30)), math.sin(math.radians(30))
+    track = lambda a, b, on: f'(segment (start {100 + a * c} {100 - a * d}) (end {100 + b * c} {100 - b * d}) (width 0.5) (layer "{on}") (net 1))'
+    board, loads, page, file = (program.parent / f"picture.{x}" for x in ("kicad_pcb", "loads", "html", "json"))
+    board.write_text('(kicad_pcb (version 20241229) (generator "exam") (general (thickness 1.6)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 0 "") (net 1 "N") '
+                     + part("A", 0, 0, pad(0, "F.Cu") + pad(-3, "F.Cu")) + part("B", 20, 0, pad(0, "B.Cu")) + track(-3, 10, "F.Cu") + track(10, 20, "B.Cu")
+                     + f'(via (at {100 + 10 * c} {100 - 10 * d}) (size 0.5) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1)))')
+    loads.write_text("pin cold warm\npads even\ncopper celsius 20 85\nA.1 1 2\nB.1 -1 -2\n")
+    p = run(program, board, loads, "--picture", page, "--answer", file)
+    why = run(program, board, loads, "--why", "B.1", "--against", "A.1", "--most", "50").stdout
+    answer, cell, at = picture_of(page)
+    if other := same_facts(json.loads(file.read_text()), p.stdout): return False, None, None, 0, other
+    if {k: v for k, v in answer.items() if k != "maps"} != json.loads(file.read_text()): return False, None, None, 0, "the page has another answer than the file"
+    far = {f["state"]: f["volts"] for f in answer["facts"] if f["fact"] == "pin" and f["pin"] == "B.1"}
+    worst, where = 0, ""
+    for s, (state, amps, warm) in enumerate((("cold", 1, 1), ("warm", 2, WARM))):
+        dense = amps / 0.5 / 0.035
+        slope = dense / 5.8e4 * warm  # volts for each mm. The pads take the current evenly, so the zero of A.1 is 2/3 mm before its second pad
+        for layer, xs, volts in (("F.Cu", range(1, 9), lambda x: -slope * (x + 2 / 3)), ("B.Cu", range(12, 20), lambda x: far[state] + slope * (19.5 - x + 1 / 3))):
+            for x in xs:
+                row, column = cell(100 + x * c, 100 - x * d)
+                got = at(layer, row, column, s)
+                if got is None: return False, None, None, 0, f"no copper at {x} mm on {layer}"
+                middle = (answer["maps"]["left"] + (column + 0.5) * answer["maps"]["step"] - 100) * c - (answer["maps"]["top"] + (row + 0.5) * answer["maps"]["step"] - 100) * d
+                for off, what in ((abs(got[1] - volts(middle)) / abs(far[state]), "volts"), (abs(got[2] / dense - 1), "A/mm2")):
+                    if not off <= worst: worst, where = off, f"{what} at {x} mm on {layer}, {state}"
+                if at("B.Cu" if layer == "F.Cu" else "F.Cu", row, column, s): return False, None, None, 0, f"copper at {x} mm on the wrong side"
+        x, y, step = 100 + 10 * c, 100 - 10 * d, answer["maps"]["step"]
+        (top, left), (low, right) = cell(x - 0.15, y - 0.15), cell(x + 0.15, y + 0.15)
+        inside = [(row, column) for row in range(top, low + 1) for column in range(left, right + 1)
+                  if math.hypot(answer["maps"]["left"] + (column + 0.5) * step - x, answer["maps"]["top"] + (row + 0.5) * step - y) < 0.149]
+        if not inside or any(at(layer, *q, s) for q in inside for layer in ("F.Cu", "B.Cu")): return False, None, None, 0, "copper in the hole of the via"
+    whole = float(re.search(r"^why .* the copper takes (\S+)", why, re.M)[1])
+    parts = sum(float(v) for v in re.findall(r"^takes \S+%  volts (\S+)", why, re.M))
+    state = re.search(r"^why .* state (\S+)", why, re.M)[1]
+    for off, what in ((abs(parts / whole - 1), "what each part takes doesn't add up"), (abs(whole / -far[state] - 1), "why and pin differ")):
+        if not off <= worst: worst, where = off, what
+    return within(worst, 5e-3), worst, 5e-3, 0, "worst: " + where
+
+
+def picture_beside_slit(program, name):
+    """10 mm to and 10 mm fro, 1 mm wide, with a slit between them that is much narrower than a cell. On both sides of it the volts are known by formula: as far
+    as the other pin apart, at the open end. Every point of the picture is looked at, so that none shows what the copper across the slit has."""
+    board, loads, page = (program.parent / f"slit.{x}" for x in ("kicad_pcb", "loads", "html"))
+    loads.write_text("pin on\npads even\nA.1 1\nB.1 -1\n")
+    slope, worst, wrong, count, where = 1 / 0.035 / 5.8e4, 0, 0, 0, ""
+    for degrees, slit in ((0, 0.02), (3, 0.005), (30, 0.005), (30, 0.02), (45, 0.02), (77, 0.005), (77, 0.02), (90, 0.02)):
+        c, d = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+        at = lambda x, y: f"{100 + x * c + y * d:.9f} {100 - x * d + y * c:.9f}"
+        pin = lambda ref, y: f'(footprint "p" (layer "F.Cu") (at {at(0.1, y)} {degrees}) (property "Reference" "{ref}") (pad "1" smd rect (at 0 0 {degrees}) (size 0.2 1) (layers "F.Cu") (net 1 "N")))'
+        outline = " ".join(f"(xy {at(*p)})" for p in ((0, 0), (11, 0), (11, 2 + slit), (0, 2 + slit), (0, 1 + slit), (10, 1 + slit), (10, 1), (0, 1)))
+        board.write_text('(kicad_pcb (version 20241229) (generator "exam") (general (thickness 1.6)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 0 "") (net 1 "N") '
+                         + pin("A", 0.5) + pin("B", 1.5 + slit) + f'(gr_poly (pts {outline}) (stroke (width 0) (type solid)) (fill yes) (layer "F.Cu") (net 1)))')
+        run(program, board, loads, "--picture", page)
+        answer, cell, read = picture_of(page)
+        maps, far = answer["maps"], next(f["volts"] for f in answer["facts"] if f["fact"] == "pin" and f["pin"] == "B.1")
+        for row in range(maps["tall"]):
+            for column in range(maps["wide"]):
+                x, y = maps["left"] + (column + 0.5) * maps["step"] - 100, maps["top"] + (row + 0.5) * maps["step"] - 100
+                along, across = x * c - y * d, x * d + y * c
+                if not (1 < along < 8 and (0.001 < across < 0.999 or 1.001 + slit < across < 1.999 + slit)): continue
+                got = read("F.Cu", row, column, 0)
+                if got is None: return False, None, None, 0, f"no copper at {along:.2f}, {across:.2f} mm, {degrees} degrees"
+                off = abs(got[1] - (-slope * (along - 0.1) if across < 1 else far + slope * (along - 0.1))) / abs(far)
+                count += 1; wrong += off > 5e-3
+                if not off <= worst: worst, where = off, f"{slit * 1000:.0f} um at {degrees} degrees"
+    return within(worst, 5e-3) and count > 40000, worst, 5e-3, 0, f"{count:,} points, {wrong} of them wrong; worst: {where}"
+
+
+def used(program, name):
+    """What it does with what people really give it, and whether a page and an answer hold all of it."""
+    board, loads, page, file = (program.parent / f"use.{x}" for x in ("kicad_pcb", "loads", "html", "json"))
+    board.write_text(small_board()); loads.write_text("pin on\nA.1 1\nB.1 -1\n")
+    if name == "all copper in a picture":  # tracks along the points of the picture, so that many of those lie right on an edge or on the border of two cells
+        worst = 0
+        for wide in (0.2, 0.3, 0.5, 1):
+            pad = lambda ref, x, y, net, w: f'(footprint "p" (layer "F.Cu") (at {x} {y}) (property "Reference" "{ref}") (pad "1" smd rect (at 0 0) (size {w} {w}) (layers "F.Cu") (net {net})))'
+            track = lambda x, y, x2, y2, net, w: f'(segment (start {x} {y}) (end {x2} {y2}) (width {w}) (layer "F.Cu") (net {net}))'
+            board.write_text('(kicad_pcb (version 20241229) (generator "exam") (general (thickness 1.6)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 0 "") (net 1 "N") (net 2 "M") '
+                             + pad("A", 10, 20, '1 "N"', wide) + pad("B", 30, 20, '1 "N"', wide) + track(10, 20, 30, 20, 1, wide) + track(0, 0, 40, 0, 2, 1) + ")")
+            run(program, board, loads, "--picture", page)
+            maps = picture_of(page)[0]["maps"]
+            runs = array.array("H", base64.b64decode(maps["layers"][0]["runs"]))
+            worst = max(worst, abs(sum(runs[2::4]) * maps["step"] ** 2 / (20 * wide + wide ** 2) - 1))
+        return within(worst, 1e-6), worst, 1e-6, 0, "painted against the copper there is, four tracks"
+    if name == "options that make no sense":
+        odd = [("--cell", "abc"), ("--cell", "0,4"), ("--cell", "-1"), ("--cell", ""), ("--certain", "x"), ("--certain", "0"), ("--threads", "0"), ("--threads", "2.5"), ("--threads", "100000"),
+               ("--most", "-1"), ("--most", "x"), ("--nonsense",), ("--why",), ("--against", "B.1")]
+        taken = [" ".join(o) for o in odd if (p := run(program, board, loads, *o, ok=None)).returncode != 2 or p.stdout]
+        return not taken, None, None, 0, f"takes {taken}" if taken else f"{len(odd)} refused"
+    if name == "names of any bytes":
+        text = small_board().encode()
+        names = [b"V\xb5\xff", b"\xc3", b"a\xe2\x82", b"\xed\xa0\x80", b"\xf4\x90\x80\x80", b"\xc0\xaf", "VDD_\u00b5\u2013\u03a9\u2603\U0001f600".encode()]
+        for n in names:
+            board.write_bytes(text.replace(b'"N"', b'"' + n + b'"'))
+            run(program, board, loads, "--answer", file, "--picture", page)
+            for read in (lambda: json.loads(file.read_bytes().decode()), lambda: picture_of(page)[0]):
+                try: got = {f["net"] for f in read()["facts"] if "net" in f}
+                except ValueError as e: return False, None, None, 0, f"{n}: {e}"
+                if got != {n.decode(errors="replace")} and n == names[-1]: return False, None, None, 0, f"{n} became {got}"
+        return True, None, None, 0, f"{len(names)} names"
+    says = run(program, board, loads, "--memory", program.parent / "no such folder" / "x").stdout
+    return "note  the memory couldn't be written" in says and "pin   B.1" in says, None, None, 0, "it says so, and answers"
+
+
+def picture_of_board(program, name):
+    """The volts in the picture over the pads of each pin, on average, against the volts that the answer gives it. As a part of the most on the board."""
+    board, kind = name.removeprefix("picture of ").split(", ")
+    page = program.parent / f"picture-{board}-{kind}.html"
+    p = run(program, unpacked(board) if board in OURS else known_board(board), ROOT / f"boards/loads/{board}.{kind}", "--picture", page, "--most", "20")
+    answer, cell, at = picture_of(page)
+    if other := same_facts(answer, p.stdout): return False, None, None, 0, other
+    pins = [f for f in answer["facts"] if f["fact"] == "pin"]
+    most, worst, where, seen = max(abs(f["volts"]) for f in pins), 0, "", 0
+    for f in pins:
+        if f["hole"]: continue  # there it enters through the wall
+        means = []
+        for x, y, w, h in f["pads"]:
+            (top, left), (low, right) = cell(x, y), cell(x + w, y + h)
+            here = [q for row in range(top, low + 1) for column in range(left, right + 1) if (q := at(f["layer"], row, column, answer["states"].index(f["state"])))]
+            here = [q[1] for q in here if q[0] == f["net"]]
+            if not here: return False, None, None, 0, f"no copper at {f['pin']}"
+            means.append((sum(here) / len(here), w * h))
+        off = abs(sum(v * a for v, a in means) / sum(a for _, a in means) - f["volts"]) / most
+        seen += 1
+        if not off <= worst: worst, where = off, f"{f['pin']} on {f['net']}, {f['state']}"
+    ms = float(re.search(r"all ([\d.]+)", p.stderr)[1])
+    size = page.stat().st_size / 1e6
+    page.unlink()
+    return within(worst, 1e-2) and seen > 0, worst, 1e-2, ms, f"{seen} pins, worst: {where}; {size:.1f} MB"
+
+
+def board_text(program, text, loads, volts, says=""):
+    paths = program.parent / "case.kicad_pcb", program.parent / "case.loads"
+    for path, content in zip(paths, (text, loads)):
+        path.write_text(content)
+    p = run(program, *paths, ok=None)
+    if p.returncode or volts is None:
+        return volts is None and p.returncode == 1 and p.stderr.startswith("can't") and not p.stdout, None, None, 0, p.stderr.strip() or (f"stopped with {p.returncode}" if p.returncode else "it gave an answer")
+    got = {w[1]: float(w[9]) for w in map(str.split, p.stdout.splitlines()) if w[0] == "pin"}
+    if says not in p.stdout:
+        return False, None, None, 0, f"it doesn't say: {says}"
+    if volts == "less":  # the copper drawn in the footprint is four times as wide as the track, all along it
+        return got["B.1"] / TRACK < 0.35, None, None, 0, f"{got['B.1'] / TRACK:.0%} of what the track alone gives"
+    error = abs(got["B.1"] / volts - 1)
+    return within(error, 5e-3), error, 5e-3, 0, "by formula"
+
+
+def unpacked(name):
+    path = BUILD / "boards" / OURS[name]
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(next((ROOT / "boards" / name).glob("*-kicad.zip"))) as z:
+            path.write_bytes(z.read(next(n for n in z.namelist() if n.endswith(OURS[name]))))
+    return path
+
+
+FOOLED = ["shapes that fooled it before"]  # boards/fooled.zip: made-up boards that a reviewer broke the solver with, and the voltages by the reviewer's own finite elements
+
+
+BARS = {"bars of bitaxe": 0, "bars of openesc": 0, "bars of butterstick": 3, "bars of jetson-nano": 6, "bars of ulx3s": 4, "bars of zynq-som": 5}  # from which net on, by size
+
+
+def fooled(program, name):
+    """No pin may be further off than the solver says, nor 0.5%. The known answers are good to 0.01%. In the "hole" boards the drill just touches one edge of the copper: drawn with
+    corners on the circle a sliver is left there (up to 4% on the answer), so in the known answers the corners lie outside it and nothing is left."""
+    path = BUILD / "fooled"
+    with zipfile.ZipFile(ROOT / "boards/fooled.zip") as z: z.extractall(path)
+    known = json.loads((path / "known.json").read_text())
+    def one(board):
+        out = run(program, path / f"{board}.kicad_pcb", path / f"{board}.txt", ok=None).stdout
+        got = {w[1]: float(w[9]) for w in map(str.split, out.splitlines()) if w[0] == "pin"}
+        want, says = known[board], re.search(r"off by at most ([\d.]+)%", out)
+        if not says or set(want) - set(got): return math.inf, board
+        off = max(abs(got[k] - v) for k, v in want.items()) / (max(want.values()) - min(want.values()))
+        return off if off <= float(says[1]) / 100 + 1e-4 else math.inf, board
+    start = time.monotonic()
+    with concurrent.futures.ThreadPoolExecutor(4) as pool: rows = list(pool.map(one, known))
+    error, worst = max(rows)
+    wrong = [b for e, b in rows if e == math.inf]
+    return within(error, 5e-3), error, 5e-3, 1e3 * (time.monotonic() - start), f"{len(rows)} boards, worst: {worst}" + (f"; {len(wrong)} refused or further off than it says" if wrong else "")
+
+
+def bars(program, name):
+    """Is each net as close as it says? Against the same five times as precise: no net may lie outside its own bar, and none
+    may be more than 0.5% off. The same for the current in each track, via and area; those may be 1% off, and an area 10%."""
+    first, *kinds = run(program, known_board(name.removeprefix("bars of ")), "--finer", str(BARS[name])).stdout.splitlines()
+    nets, outside, worst, _, names = [x.strip() for x in first.split("|")]
+    right, said = within(float(worst), 5e-3) and int(outside) == 0, f"{outside} of {nets} outside{': ' if names else ''}{names}"
+    assert [k.split(" | ")[0] for k in kinds] == ["tracks", "vias", "areas"], kinds
+    for kind, count, out, most in (k.split(" | ") for k in kinds):
+        right = right and int(out) == 0 and within(float(most), 0.1 if kind == "areas" else 0.01)
+        said += f"; {out} of {count} {kind}, {100 * float(most):.1f}%"
+    return right, float(worst), 5e-3, 0, said
+
+
+def known_board(name):  # a board from the internet: fetched once, and always the same file
+    _, sha, _, _, address = COMPLEX[name]
+    path = STORE / "boards" / f"{name}.kicad_pcb"
+    if not path.exists():
+        download(address, path, 600)
+    if hashlib.sha256(path.read_bytes()).hexdigest() != sha:
+        raise RuntimeError(f"{path} isn't the file we know")
+    return path
+
+
+def our_board(program, name):
+    """Against the same with cells of 0.03 mm (boards/loads/*.fine): the heat of every net that has 1% of it or more, and
+    every voltage, as a part of the largest in its net."""
+    path = unpacked(name)
+    best = math.inf
+    for _ in range(3):
+        p = run(program, path, ROOT / f"boards/loads/{name}.txt")
+        best = min(best, float(re.search(r"all ([\d.]+)", p.stderr)[1]))
+    heat, volts = {}, {}
+    for w in map(str.split, p.stdout.splitlines()):
+        if w[0] == "net": heat[w[1], w[3]] = float(w[5])
+        if w[0] == "pin": volts[w[1], w[3], w[5]] = float(w[9])
+    fine_heat, fine_volts, most, total = {}, {}, {}, {}
+    for w in map(str.split, (ROOT / f"boards/loads/{name}.fine").read_text().splitlines()):
+        if w[0] == "net":
+            fine_heat[w[1], w[2]] = float(w[3])
+            total[w[2]] = total.get(w[2], 0) + float(w[3])
+        else:
+            fine_volts[w[1], w[2], w[3]] = float(w[4])
+            most[w[2], w[3]] = max(most.get((w[2], w[3]), 0), abs(float(w[4])))
+    off = [(abs(heat.get(k, math.inf) / v - 1), f"heat in {k[0]}, {k[1]}") for k, v in fine_heat.items() if v > 0.01 * total[k[1]]]
+    off += [(abs(volts.get(k, math.inf) - v) / most[k[1:]], f"{k[0]} on {k[1]}, {k[2]}") for k, v in fine_volts.items() if most[k[1:]] > 0]
+    error, where = max((x if math.isfinite(x) else math.inf, y) for x, y in off)
+    return within(error, 5e-3), error, 5e-3, best, f"worst: {where}"
+
+
+def noticed(judge, *given):
+    try:
+        return judge(*given)
+    except RuntimeError as e:
+        return False, None, None, 0, str(e)
+
+
+def changes(program, name):
+    """With a memory, after every kind of change: exactly what a run without one says, and only what changed is worked out again.
+    The time is the longest one after one track of one net got wider."""
+    text, loads = unpacked("fan-controller").read_text(), (ROOT / "boards/loads/fan-controller.txt").read_text()
+    here = program.parent
+    board, amps, memory = here / "case.kicad_pcb", here / "case.loads", here / "case.memory"
+    memory.unlink(missing_ok=True)
+
+    def once(what, board_text, loads_text, new, *more):
+        """new: how many of the 7 nets have to be worked out again"""
+        board.write_text(board_text)
+        amps.write_text(loads_text)
+        with_it, without = run(program, board, amps, "--memory", memory, *more), run(program, board, amps, *more)
+        if with_it.stdout != without.stdout:
+            raise RuntimeError(f"{what}: it doesn't say the same as without the memory")
+        old = int((re.search(r"(\d+) of 7 nets remembered", with_it.stderr) or [0, 0])[1])
+        if old != 7 - new:
+            raise RuntimeError(f"{what}: {7 - old} nets worked out again, not {new}")
+        return float(re.search(r"all ([\d.]+)", with_it.stderr)[1])
+
+    def edit(pattern, new, of=text):
+        changed, n = re.subn(pattern, new, of, count=1, flags=re.S)
+        assert n == 1 and changed != of, pattern
+        return changed
+
+    once("at first", text, loads, 7)
+    nothing = once("nothing changed", text, loads, 0)
+    times = {net: once(f"a track of {net}", edit(r'(\(segment\s+\(start [^)]*\)\s+\(end [^)]*\)\s+\(width )([\d.]+)(\)\s+\(layer "[^"]*"\)\s+\(net "' + net + '")', r"\g<1>1.23\3"), loads, 1)
+             for net in ("/5V", "/BUS", "/GND", "/RAW", "/FUSED", "/SW", "/FAN-")}
+    once("a via moved", edit(r"\(at 98\.5 109\)", "(at 98.52 109)"), loads, 1)
+    once("a via drilled wider", edit(r"(\(at 98\.5 109\)\s+\(size 0\.8\)\s+\(drill )0\.4", r"\g<1>0.45"), loads, 1)
+    once("back as it was", text, loads, 0)
+    once("a current", text, edit(r"\nF1\.1 -2\.01769911504", "\nF1.1 -2.01769911505", loads), 1)
+    once("thicker copper", edit(r'("F\.Cu" \(type "copper"\) \(thickness )0\.035', r"\g<1>0.07"), loads, 7)
+    once("a thinner board", edit(r'("core"\).{,60}?\(thickness )1\.51', r"\g<1>0.71"), loads, 7)
+    once("a part of another net first", edit(r"\n\t\(footprint ", '\n\t(footprint "x" (layer "F.Cu") (at 300 300) (property "Reference" "X9") (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu")))\n\t(footprint '), loads, 0)
+    once("a hole in the copper", edit(r"\n\t\(footprint ", '\n\t(footprint "x" (layer "F.Cu") (at 98.5 107) (pad "" np_thru_hole circle (at 0 0) (size 0.5 0.5) (drill 0.5) (layers "*.Cu")))\n\t(footprint '), loads, 3)  # it lies within the bounds of three nets
+    once("more precise", text, loads, 7, "--certain", "0.4")
+    kept = bytearray(memory.read_bytes())
+    kept[len(kept) // 2] ^= 1
+    memory.write_bytes(kept)
+    once("a damaged memory", text, loads, 7)
+    memory.write_bytes(bytes(kept[:len(kept) // 3]))
+    once("half a memory", text, loads, 7)
+    slowest = max(times, key=times.get)
+    others = sorted(times.values())
+    return True, None, None, times[slowest], f"{slowest} is the slowest; half of the nets within {others[len(others) // 2]:.0f} ms, nothing changed {nothing:.0f} ms"
+
+
+def why(program):
+    for line in run(program).stdout.splitlines():
+        name, _, error, says, ms, remark = [x.strip() for x in line.split("|")]
+        outside = int((re.search(r"outside what they say: (\d+)", remark) or [0, 0])[1])
+        yield 1, name, (within(float(error), WHY[name]) and within(float(says), 5e-3) and not outside, float(error), WHY[name], float(ms), remark)
+
+
+def promises(program, name):
+    """What it says a change leaves of the voltage, against the board with that change made in its file and solved from nothing. As a part of the voltage before."""
+    name, kind, ask, other, ideal, warm = PROMISES[name]
+    original = unpacked(name) if name in OURS else known_board(name)
+    text, loads = original.read_text(), ROOT / f"boards/loads/{name}{kind}"
+    board, question = program.parent / f"why-{name}{kind}.kicad_pcb", program.parent / f"why-{name}{kind}"
+    question.write_text(loads.read_text() + warm)
+    p = run(program, original, question, "--why", ask, *(("--against", other) if other else ()), "--most", "8")
+    if other: question.write_text(question.read_text() + f"{ask} {other} amps 0\n")  # a meter between the two
+    first = re.search(r"^why   (\S+) against (\S+)(?:  net (\S+))?  state (\S+)  volts (\S+)", p.stdout, re.M)
+    pin, against, net, state, whole = *first.groups()[:4], float(first[5])
+    if other:
+        volts_now, whole = whole, float(re.search(r"the copper takes (\S+)", p.stdout)[1])
+        if ideal and not within(abs((ideal - volts_now) / whole - 1), 1e-3): return False, abs((ideal - volts_now) / whole - 1), 1e-3, 0, "what the copper takes isn't what the parts leave"
+    number = r"(-?[\d.]+)"
+    numbers = {n: i for i, n in re.findall(r'^\s*\(net (\d+) "([^"]*)"\)', text, re.M)}  # as files before KiCad 10 call them
+    called = lambda net: f"(net {numbers[net]})" if numbers else f'(net "{net}")'
+
+    def tracks_of(net):  # as text, ends, length, width, layer
+        tracks = []
+        for m in re.finditer(rf'\((?:segment|arc)\s+\(start {number} {number}\)\s+(?:\(mid {number} {number}\)\s+)?\(end {number} {number}\)\s+\(width {number}\)\s+\(layer "([^"]+)"\)\s+{re.escape(called(net))}', text):
+            tracks.append(line_of(m))
+        return tracks
+
+    def line_of(m):
+        a, b, long = (float(m[1]), float(m[2])), (float(m[5]), float(m[6])), 0
+        if m[3]:  # an arc: the angle at its middle is half of what is left of the circle
+            c = float(m[3]), float(m[4])
+            half = math.pi - math.acos(sum((a[i] - c[i]) * (b[i] - c[i]) for i in (0, 1)) / math.dist(a, c) / math.dist(b, c))
+            long = math.dist(a, b) / math.sin(half) * half
+        return m[0], a, b, long or math.dist(a, b), float(m[7]), m[8]
+
+    def path(tracks, start, end, wide, layer, long):  # the tracks and arcs that lead from the one end to the other
+        todo = [(start, 0, ())]
+        while todo:
+            at, so_far, been = todo.pop()
+            if been and math.dist(at, end) < 2e-3 and abs(so_far - long) < 2e-3 * long: return been
+            if so_far > 1.01 * long: continue
+            for i, (_, a, b, l, w, on) in enumerate(tracks):
+                if i not in been and w == wide and on == layer:
+                    todo += [(far, so_far + l, (*been, i)) for near, far in ((a, b), (b, a)) if math.dist(near, at) < 2e-3]
+        raise RuntimeError(f"there is no track of {long} mm from {start} to {end}")
+
+    worst, where, kinds, kept = 0, "", {}, True
+    lines = [x for x in p.stdout.splitlines() if x.startswith("change")]
+    if not lines: return False, None, 5e-3, 0, "it proposes no change"
+    for line in lines:
+        promised = float(re.search(r"less, volts ([^\s:]+)" if other else r"leaves (\S+)", line)[1])
+        if other and (m := re.search(r": net (\S+)  ", line)): net = m[1]
+        if m := re.search(rf"twice as wide, track {number} {number} to {number} {number}  (\S+)  {number} wide  {number} long", line):
+            new = text
+            tracks = tracks_of(net)
+            for i in path(tracks, (float(m[1]), float(m[2])), (float(m[3]), float(m[4])), float(m[6]), m[5], float(m[7])):
+                assert new.count(tracks[i][0]) == 1
+                new = new.replace(tracks[i][0], re.sub(r"\(width [\d.]+\)", f"(width {2 * tracks[i][4]:g})", tracks[i][0]))
+        elif m := re.search(rf"a second via at {number} {number}  size {number}  drill {number}, via {number} {number}  (\S+) to (\S+)", line):
+            x, y, size, drill, x0, y0 = map(float, m.groups()[:6])
+            layers = [w for w in re.findall(r'\(\d+ "([^"]+\.Cu)"', text)]  # on every layer: on our boards the net has copper round its vias on all of those it uses
+            used = [l for l in layers if l in (m[7], m[8])]
+            new = text.rstrip()[:-1] + f'(via (at {x} {y}) (size {size}) (drill {drill}) (layers "{m[7]}" "{m[8]}") {called(net)})' + "".join(
+                f'(segment (start {x0} {y0}) (end {x} {y}) (width {size}) (layer "{l}") {called(net)})' for l in used) + ")"
+        else:
+            layer = re.search(r"twice the copper, (\S+)", line)[1]
+            new, n = re.subn(rf'(\(layer "{re.escape(layer)}"\s+\(type "copper"\)\s+\(thickness )([\d.]+)', lambda m: m[1] + str(2 * float(m[2])), text)
+            assert n == 1
+        board.write_text(new)
+        after = run(program, board, question).stdout
+        if other: got = float(re.search(rf"^part  {re.escape(ask)} to {re.escape(other)}  state {state}  amps 0  .*?  volts (\S+)", after, re.M)[1])
+        else:
+            volts = {w[1]: float(w[9]) for w in map(str.split, after.splitlines()) if w[0] == "pin" and w[3] == net and w[5] == state}
+            got = volts[pin] - volts[against]
+        off = abs(got - promised) / abs(whole)
+        kept &= off * abs(whole) <= 2 * float(re.search(r"off by at most (\S+)", line)[1])  # what it promises may be so far off, and so may what is solved now
+        kind = re.sub(r"^net \S+  ", "", line.split(": ")[1]).split(",")[0].split(" at ")[0]
+        kinds[kind] = kinds.get(kind, 0) + 1
+        if off >= worst: worst, where = off, line.split(": ")[1][:60]
+    board.unlink(); question.unlink()
+    ms = float(re.search(r"all ([\d.]+)", p.stderr)[1])
+    return len(lines) > 0 and kept and within(worst, 5e-3), worst, 5e-3, ms, f"{pin}{f' takes {whole:.4g} V' if other else ''}; " + ", ".join(f"{n} {k}" for k, n in kinds.items()) + f"; worst: {where}"
+
+
+def followed(program, name):
+    """A whole board as a circuit (boards/loads/*.circuit) against the same five times as precise: every part, pin, track and via within what both say.
+    The error is that of the amps through parts and pins, as a part of the most. And with a memory it says word for word the same."""
+    name = FOLLOWED[name]
+    board, question = unpacked(name) if name in OURS else known_board(name), ROOT / f"boards/loads/{name}.circuit"
+
+    def facts(text):
+        all = {}
+        for line in text.splitlines():
+            w = line.split()
+            if w[0] not in ("part", "share", "track", "via", "leg"): continue
+            what = line[:line.index("  amps ")]  # with its place, net and state
+            for of in ("amps", "volts"):
+                if m := re.search(rf"  {of} (\S+)  off by at most (\S+)", line): all[w[0], of, what] = float(m[1]), float(m[2])
+        return all
+    p = min((run(program, board, question, "--most", "40") for _ in range(2)), key=lambda p: float(re.search(r"all ([\d.]+)", p.stderr)[1]))
+    usual, finer = facts(p.stdout), facts(run(program, board, question, "--most", "60", "--certain", "0.1", "--cell", "0.15").stdout)
+    rough = facts(run(program, board, question, "--most", "40", "--certain", "1").stdout)  # who asks for less must still get the truth
+    both = [k for k in usual if k in finer]
+    most = max(abs(usual[k][0]) for k in both if k[0] == "part" and k[1] == "amps")
+    off = {k: abs(usual[k][0] - finer[k][0]) for k in both}
+    outside = [k for one in (usual, rough) for k in one if k in finer and abs(one[k][0] - finer[k][0]) > (one[k][1] + finer[k][1]) * 1.05 + 1e-5 * abs(one[k][0])]  # what it prints is rounded
+    ways = [k for k in both if k[0] in ("part", "share") and k[1] == "amps"]
+    worst, unsure = max(off[k] for k in ways) / most, max(usual[k][1] for k in ways) / most
+    memory = program.parent / f"followed-{name}.memory"
+    memory.unlink(missing_ok=True)
+    first, again = (run(program, board, question, "--most", "40", "--memory", memory) for _ in range(2))
+    memory.unlink()
+    if not first.stdout == again.stdout == p.stdout:
+        raise RuntimeError("with a memory it doesn't say the same")
+    count = {kind: sum(k[0] == kind for k in both) for kind in ("part", "share", "track", "via")}
+    return (not outside and within(worst, 5e-3) and within(unsure, 1e-2) and len(ways) >= 5, worst, 5e-3, float(re.search(r"all ([\d.]+)", p.stderr)[1]),
+            f"{len(outside)} of {len(both) + sum(k in finer for k in rough)} outside{''.join(f' ({k[1]} of {k[2]}: {usual[k]}, {rough.get(k)}, finer {finer[k]})' for k in outside[:3] if k in usual)}; unsure of at most {unsure:.1%}; {count['part'] // 2} parts, {count['share']} shares, {count['track']} tracks, {count['via']} vias; remembered {float(re.search(r'all ([0-9.]+)', again.stderr)[1]):.0f} ms")
+
+
+def complex_board(program, name):
+    """Every net. It has to find the same places without copper as KiCad's own checker, and the heat has to be the power."""
+    _, _, apart, legs, _ = COMPLEX[name]
+    p = run(program, known_board(name), ok=None)
+    if apart == "old":
+        return p.returncode == 1 and "older than 6" in p.stderr, None, None, 0, p.stderr.strip()
+    if p.returncode:
+        return False, None, None, 0, p.stderr.strip()
+    nets, cells, reading, ms, gap, differ, *found = [x.strip() for x in p.stdout.split("|")]
+    want = ["" if x == "-" else x for x in (apart, legs)]
+    half, most, worst = map(float, differ.split())
+    remark = f"{int(nets):,} nets, {int(cells):,} cells; says half < {half:.1%}, 95% < {most:.1%}, worst {worst:.1%}"
+    if apart != "?" and found != want:
+        return False, None, None, float(ms), f"not joined: {found}, KiCad says {want}"
+    return within(float(gap), 1e-6), float(gap), 1e-6, float(ms), remark + (f"; not joined, as in KiCad: {' '.join(found).strip()}" if any(found) else "")
+
+
+def copper_areas(program, name):
+    """The copper on each layer has to be what KiCad's own polygons give, within 0.2%."""
+    board = name.removeprefix("copper of ")
+    path = known_board(board) if board in COMPLEX else ROOT / "boards/odd/odd.kicad_pcb" if board == "odd" else unpacked(board)
+    want = AREAS[name]
+    got = [float(line.split("|")[1]) for line in run(program, path).stdout.splitlines()]
+    if len(got) != len(want):
+        return False, None, None, 0, f"{len(got)} layers, KiCad has {len(want)}"
+    error = max(abs(g / w - 1) for g, w in zip(got, want))
+    return within(error, 2e-3), error, 2e-3, 0, f"{len(want)} layers, {sum(want):,.0f} mm2"
+
+
+def broken(only):
+    """Broken solvers: one says "not a number", one says 1 whatever is asked, and one does that while net no longer corrects
+    itself, so that only its check of the currents is left. And copper solvers with one fault each. Which cases let them pass?
+    Each is made in a folder of its own, three at a time: nothing here is timed."""
+    line, settled, jobs = "b[order[i]] = y[i];", "if (now > 1e-12 && left > 1e-12) {", []
+
+    def equation_solver(name, instead, loop):
+        copy = BUILD / "broken" / name
+        for source, edits in (("src/sparse.hpp", ((line, instead), ("if (!(unsure <= trust)) {", "if (false) {"))),  # it may not judge itself
+                                ("src/net.cpp", ((settled, loop),)), ("exam/equations.cpp", ())):
+            text = (ROOT / source).read_text()
+            for old, new in edits:
+                assert old in text, old  # an answer is written in more than one place
+                text = text.replace(old, new)
+            (copy / source).parent.mkdir(parents=True, exist_ok=True)
+            (copy / source).write_text(text)
+        for source in ("src/net.cpp", "exam/equations.cpp"):
+            subprocess.run([str(ROOT / "tools/ftlc"), "-O3", "-o", str(copy / pathlib.Path(source).stem), str(copy / source)], check=True, cwd=ROOT)
+        results = [(n, r) for _, n, r in equations(copy / "equations") if r[1] is not None]
+        results += [(n, network(copy / "net", *SMALL[n][:2])) for n in SMALL if SMALL[n][1]]
+        _, *hashes = (HERE / "ibm.sha256").read_text().splitlines()[0].split()
+        try:
+            results.append(("ibm1", grid(copy / "net", 1, hashes)))
+        except RuntimeError as e:
+            results.append(("ibm1", (False, None, None, 0, str(e))))
+        through = [n for n, r in results if r[0]]
+        return len(through), (f"{'NO ' if through else 'ok '} a solver that says {name}: {len(results) - len(through)} of {len(results)} cases notice {through or ''}")
+
+    def with_fault(name, edits, source):
+        texts = {f: (ROOT / f).read_text() for f in [*(f"src/{p.name}" for p in (ROOT / "src").glob("*.hpp")), source]}
+        for old, new in edits:
+            holds = [f for f in texts if old in texts[f]]
+            if len(holds) != 1 or texts[holds[0]].count(old) != 1:
+                raise SystemExit(f"the planted fault '{name}' no longer fits the code, which has this {sum(t.count(old) for t in texts.values())} times: {old}")
+            texts[holds[0]] = texts[holds[0]].replace(old, new)
+        return texts
+
+    def copper_solver(name, edits, source, notice):
+        copy = BUILD / "broken" / name
+        for file, text in with_fault(name, edits, source).items():
+            (copy / file).parent.mkdir(parents=True, exist_ok=True)
+            (copy / file).write_text(text)
+        program = copy / pathlib.Path(source).stem
+        subprocess.run([str(ROOT / "tools/ftlc"), "-O3", "-o", str(program), str(copy / source)], check=True, cwd=ROOT)
+        judge = {"exam/every_net.cpp": lambda n: bars(program, n), "src/dc.cpp": lambda n: noticed(fooled, program, n) if n in FOOLED else noticed(changes, program, n) if n in CHANGES else noticed(promises, program, n) if n in PROMISES else noticed(followed, program, n) if n in FOLLOWED else noticed(used, program, n) if n in USE else noticed(picture_by_formula, program, n) if n in PICTURE else noticed(picture_beside_slit, program, n) if n in SLIT else noticed(picture_of_board, program, n) if n in PICTURES else board_text(program, *BOARDS[n])}.get(source)
+        try:
+            results = [(n, judge(n)) for n in notice] if judge else [(n, r) for _, n, r in ({"exam/currents.cpp": currents, "exam/why.cpp": why, "exam/circuit.cpp": lambda p: currents(p, CIRCUITS)}[source](program) if source != "exam/copper.cpp" else copper(program, *notice)) if n in notice]
+        except RuntimeError as e:  # it stopped
+            results = [(n, (False, None, None, 0, str(e))) for n in notice]
+        assert len(results) == len(notice), f"{name}: {len(results)} of {len(notice)} cases ran"
+        through = [n for n, r in results if r[0]]
+        return len(through), (f"{'NO ' if through else 'ok '} a copper solver that {name}: {len(results) - len(through)} of {len(results)} cases notice {through or ''}")
+
+    for name, instead, loop in (("not a number", "b[order[i]] = NAN;", settled), ("always 1", "b[order[i]] = 1;", settled),
+                                ("always 1, uncorrected", "b[order[i]] = 1;", "if (false) {")):
+        jobs.append((equation_solver, name, instead, loop))
+    formulas = [n for n in COPPER if n not in ("two loose pieces", "mixed sizes", "a contact of a micrometre", "more than fits in memory", "straight stretches", "cut or whole", "thin necks", *HIDDEN)]  # those compare with none, or have broken ones of their own
+    for name, edits, source, notice in (  # and which cases have to notice
+            ("never claims anything", ((" * left / whole + 5e-4;", " * left / whole + 1;"), ("(most <= certain && settled)", "(settled)")), "exam/copper.cpp", formulas),
+            ("has 1% too much copper", (("double copper = 5.8e4;", "double copper = 5.858e4;"),), "exam/copper.cpp", formulas),
+            ("is surer than it can be", ((" * left / whole + 5e-4;", " * left / whole / 10 + 5e-4;"), ("&& settled)", ")")), "exam/every_net.cpp", ["bars of bitaxe", "bars of openesc"]),
+            ("joins copper too early", (("        find_early();\n", ""),), "exam/copper.cpp", HIDDEN[2:3]),
+            ("doesn't feel holes in a cell", (("meets(p.edge) * side", "0 * side"), ("kHides = 0.4;", "kHides = 9;")), "exam/copper.cpp", HIDDEN[:2]),
+            ("starts with large cells where a track bends", (("level = c.narrow_places();", ""),), "exam/copper.cpp", HIDDEN[2:3]),
+            ("lets current enter a hole at points", (("4 * whole / least", "4 * whole / size(p)"),), "exam/copper.cpp", HIDDEN[3:]),
+            ("takes a formula where a track isn't free", (("            touched.push_back({std::min(x, x2) - q.r, std::max(x, x2) + q.r});\n", ""),), "exam/copper.cpp", ["straight stretches"]),
+            ("forgets layers that a via only passes", (("for (int l = q.from; l < q.to; l++) height += board.gap[l];", "height = board.gap[q.from];"), ("if (l > q.from) since += board.gap[size_t(l - 1)];", "if (l > q.from) since = board.gap[size_t(l - 1)];")),
+             "exam/copper.cpp", [n for n in formulas if n.startswith("a via past")]),
+            ("doesn't see that a via is drilled wider", (("f.add(v.at.x); f.add(v.at.y); f.add(v.r); }", "f.add(v.at.x); f.add(v.at.y); }"),), "src/dc.cpp", CHANGES),
+            ("doesn't see that a board got thinner", (("    for (double g : b.gap) f.add(g);\n", ""),), "src/dc.cpp", CHANGES),
+            ("counts the other track at a fork as well", (("for (const auto& [corner, to] : fixed) up(corner) = to;", ""),), "exam/currents.cpp", ["short tracks at a fork"]),
+            ("counts the next leg of a track as well", (("counts[k] = most[k] > least[k] && (own[k] || int(k) == first);", "counts[k] = most[k] > least[k];"), ("if (aside > q.r + 1.5 * side) continue;", "")), "exam/currents.cpp", ["a track to and fro"]),
+            ("forgets how small cells hang on large ones", (("(1 - t.part) * risen(t.a) + t.part * risen(t.b); };", "rise(free[stretch], place[size_t(corner)]); };"),), "exam/every_net.cpp", ["bars of bitaxe"]),
+            ("takes a via for as long as its first layer", (("for (int l = upper; l < lower; l++) high += board.gap[l];", "high = board.gap[upper];"),), "exam/currents.cpp", ["vias in a circle"]),
+            ("counts what flows inside a pad", (("            if (!beside && to.by_pad[spot] && pads.at(layer, at).first == Thing::pad) return;\n", ""),), "exam/currents.cpp", ["the area round a pad"]),
+            ("counts a cell under the edge of a pad wholly or not at all", (("if (under > 0 && under < 4) {", "if (false) {"),), "exam/every_net.cpp", ["bars of bitaxe"]),
+            ("makes one line of a track wider, not all", (("b.copper[i].net == net && route[i] == t.index", "i == t.index"),), "src/dc.cpp", ["what to change on the fern"]),
+            ("forgets the copper to a second via", (("if (places.copper(l, v.at)) b.copper.push_back({net, l, {{v.at, c.at}, c.ring}});", ";"),), "exam/why.cpp", ["a second via"]),
+            ("takes the edge of a pad for a track", (("if (s.at.size() == 2) edges.insert(line(l, s));", ";"),), "src/dc.cpp", ["what to change on the fan-controller"]),
+            ("cuts an arc where a track ends on it", (("!fresh) join(at->second, i);", "false) join(at->second, i);"),), "src/dc.cpp", ["what to change on the co2-light"]),
+            ("stops at the first change that helps", (("1.25 * open[from].first < volts - std::abs(all.best[size_t(count) - 1].volts)", "true"),), "exam/why.cpp", ["nothing helps more"]),
+            ("lets a diode conduct backwards", ((": -(start[k][s] + v) / std::max(largest(x, nodes), 1e-30);", ": 0;"), (": amps < -std::max(1e-9 * volts / blocking, 1e-12 * largest(x, nodes))) off", ": false) off")), "exam/circuit.cpp", ["every law of the circuit"]),
+            ("forgets the copper between two parts", (("+= side * end * state(b.drive[e.at])[q.at] * warm[s];", "+= 0;"),), "exam/circuit.cpp", ["pins that share a current", "every law of the circuit"]),
+            ("is too sure of what flows through a pin", (("const double off = off_by[nodes + k];", "const double off = 0.1 * off_by[nodes + k];"),), "src/dc.cpp", ["from source to load on bitaxe", "from source to load on openesc"]),
+            ("leaves out what still moved", (("mix[s][size_t(d)] = nets[n].amps[s][p] - all[n].amps[s][p];", "mix[s][size_t(d)] = 0;"),), "exam/circuit.cpp", ["pins that share a current"]),
+            ("promises what the old copper does", (("a.states[s] = known[i].states[s];", ";"),), "src/dc.cpp", ["what to change from source to load on fan-controller"]),
+            ("joins any two nets that touch", (("[&](int net) { return with(net) == with(on[i][0]); }", "[&](int) { return true; }"),), "src/dc.cpp", ["board, two nets that touch by mistake", "board, a net tie of other pads"]),
+            ("weighs the way back as nothing", (("amps[p] = m.amps[0][q];", "amps[p] = std::max(0.0, m.amps[0][q]);"),), "src/dc.cpp", ["what to change from source to load on bitaxe"]),
+            ("takes warm copper for cold", (("return 1 + 0.00393 * (celsius - 20);", "return 1 + 0 * celsius;"),), "src/dc.cpp", ["board, warm copper", "board, warm copper in one state only", "circuit, warm copper"]),
+            ("weighs warm parts as cold ones", (("    for (auto& [key, t] : found) t.volts *= warm;\n", ""),), "src/dc.cpp", PICTURE),
+            ("shows what the copper across a slit has", ((" || c.piece_at(p, at) != e.piece)", ")"),), "src/dc.cpp", SLIT),
+            ("shows volts against another place than the answer", (("z.push_back(c.level_of(t, s));", "z.push_back(c.volts[s][c.corner_of(t)]);"),), "src/dc.cpp", ["picture of bitaxe, circuit", *PICTURE]),
+            ("shows cold copper", (("- zero[s]) * warm[s]);\n                    to.of[2 * s + 1][i] = float(c.material.copper * std::abs(b - a) / whole);", "- zero[s]));\n                    to.of[2 * s + 1][i] = float(c.material.copper * std::abs(b - a) / whole);"),), "src/dc.cpp", PICTURE),
+            ("shows copper in a drilled hole", (("board.vias[i].to; l++) drill(l,", "-1; l++) drill(l,"),), "src/dc.cpp", PICTURE),
+            ("forgets the metal on the pads", (("    if (!l.even) b.solder = 0.05;\n", ""),), "src/dc.cpp", ["board, parts on both pads", "board, a part over the track"]),
+            ("lets metal conduct along a pad for nothing", (("double tie(double sheet) const { return pad >= 0 ? siemens", "double tie(double sheet) const { return pad >= 0 ? 4 * siemens"), ("material.solder / board.solder * area", "4 * material.solder / board.solder * area")), "exam/copper.cpp", ["parts on their pads"]),
+            ("forgets that current enters at the edge of a pad", (("along[s][stretch] -= part * enters.amps[size_t(e->amps) + s];", ";"),), "exam/currents.cpp", ["short tracks between parts"]),
+            ("leaves a corner halfway while a cell on it isn't counted", (("if (to - from == enters.cells[size_t(corner)]) continue;", "if (to - from <= enters.cells[size_t(corner)]) continue;"),), "exam/currents.cpp", ["short tracks between parts"]),
+            ("doesn't see what the solder misses", (("now[tile_of(e)] += solder[e.piece] *", "now[tile_of(e)] += 0 * solder[e.piece] *"),), "src/dc.cpp", ["from source to load on openesc"]),
+            ("takes a long oval pad for a track", (("if (q.at.size() == 2) add(l, q.at[0], q.at[1], q.r, -1);", "{}"),), "exam/copper.cpp", ["long oval pads"]),
+            ("leaves out the lid between stacked vias", (("if (id < 0 && (in = around(q, l))) {", "if (id < 0 && (in = around(q, l))) { id = -1; in = nullptr; continue;"),), "exam/copper.cpp", ["a via on a wider one, cells of 0.1", "a via on a wider one, beside its middle, cells of 0.1"]),
+            ("lets a via conduct where it was drilled away", (("!(in && in == last_in)", "true"),), "exam/copper.cpp", ["a via inside another, cells of 0.1", "a via inside another, beside its middle, cells of 0.1"]),
+            ("starts with every diode conducting", (("bool looking = !again && ", "bool looking = false && "),), "exam/circuit.cpp", ["diodes on one pin"]),
+            ("looks only at the heat for the cells round a via", (("kLoaded = 0.01, ", "kLoaded = 2, "),), "exam/currents.cpp", ["vias anywhere in a plane"]),
+            ("leaves large cells where a slit hides in one", (("kHides = 0.4;", "kHides = 9;"),), "exam/copper.cpp", ["slits of a micrometre"]),
+            ("cuts copper where an edge leans for a micrometre", ((" && across(u, left(*t), down, v.x)) return true;", ") return true;"), (" && across(back(v), back(right(*w)), -down, -u.x);", ";")), "exam/copper.cpp", ["cut or whole"]),
+            ("cuts the copper round the end of a slit", ((" && x > (near.x + far.x + by * (double(near.lean) + far.lean)) / 2; };", "; };"),), "exam/copper.cpp", ["cut or whole"]),
+            ("measures copper along 8 lines in a cell", (("kLines = 16;", "kLines = 8;"),), "src/dc.cpp", FOOLED),
+            ("counts the end of a slit too lightly", (("+ 1 < kLevels ? 3 : 1) * over", "+ 1 < kLevels ? 1 : 1) * over"),), "exam/copper.cpp", ["slits of a micrometre"]),
+            ("looks for no thin necks", (("        const double thin = kThin * h / kLines,", "        if (h > 0) return;\n        const double thin = kThin * h / kLines,"),), "exam/copper.cpp", ["thin necks"]),
+            ("counts an area that winds round twice as none", (("turns += beside[e].second;", "turns = (turns + 1) % 2;"),), "src/dc.cpp", ["board, a track on an area that winds round twice"]),
+            ("joins copper of a large and a small cell past a slit", (("if (sure || std::isnan(at)) at = y;", ";"),), "exam/copper.cpp", ["cut or whole"]),
+            ("takes a voltage past zero for a small one", (("return std::abs(x.volts) < std::abs(y.volts); };", "return x.volts < y.volts; };"), ("std::abs(c.volts) < (1 - kHelps) * std::abs(volts)", "c.volts < volts")), "exam/why.cpp", ["volts that pass zero"]),
+            ("leaves the layers where they are when copper gets thicker", (("b.gap[l] += b.thick[t.layer] / 2;", ";"),), "exam/why.cpp", ["twice the copper"]),
+            ("drills a second via into another hole", (("if (!free(holes, at, v.r + between)) continue;", ""),), "exam/why.cpp", ["room for a second via"]),
+            ("joins copper across a slanting slit", (("if (goes_on && comes_from) return true;", "if (goes_on && comes_from) return false;"),), "exam/copper.cpp", ["slits of a micrometre"]),
+            ("takes two quiet pins for settled", (("kStill = 0.1;", "kStill = 0;"),), "exam/circuit.cpp", ["meters beside a large current"]),
+            ("takes every leg for the same metal", (("material.copper * b.legs * across", "1.5e4 * across"),), "exam/copper.cpp", ["legs of any metal"]),
+            ("lets a track run on through a pad", (("}).first != Thing::pad) if (", "}).first != Thing::via) if ("),), "exam/why.cpp", ["what a row of tracks takes"]),
+            ("takes two parts of one name for one", (("if (board.pads[i].part != board.pads[pads[0]].part) throw", "if (false) throw"),), "src/dc.cpp", ["board, two parts of one name"]),
+            ("lets one outline take away from another", (("-1e6, 1e6)), s.shape}; });", "-1e6, 1e6)), nullptr}; });"),), "src/dc.cpp", ["board, an outline that crosses itself over a track"]),
+            ("takes layers without a distance for one", (("if (at >= 0 && !missing.empty()) refuse(", "if (false) refuse("), ("if (at >= 0 && !(between > 0)) refuse(", "if (false) refuse(")), "src/dc.cpp", ["board, nothing between two layers"]),
+            ("says nothing of what it leaves out", (("strange[int(f.number(n))]++;", ";"), ("nowhere[std::string(f.word(f.find(c, \"layer\")))]++; continue;", "continue;")), "src/dc.cpp", ["board, a track on a layer that isn't there", "board, a track on a net that isn't listed"]),
+            ("paints no point on the border of two cells", (("const Vec aside{1.3e-6, 1.7e-6};", "const Vec aside{0, 0};"), ("int i = std::max(0, int((low - from) / step - 0.5) - 1); while (at(from, i, by) < low) i++; return i;", "return std::max(0, int(std::ceil((low - from) / step - 0.5))) + int(0 * by);")), "src/dc.cpp", USE[:1]),
+            ("takes every hole for plated alike", (("(2 * v.r + b.plating) * b.plating;", "(2 * v.r + 0.018) * 0.018;"),), "exam/copper.cpp", ["one via"]),
+            ("drills blind vias right through", (("{&drilled[i], v.from, v.to, wall,", "{&drilled[i], 0, int(b.layers.size()) - 1, wall,"),), "src/dc.cpp", ["board, blind via over a pin"])):
+        with_fault(name, edits, source)  # does it still fit? Before any of them runs
+        jobs.append((copper_solver, name, edits, source, notice))
+    if only: jobs = [job for job in jobs if any(o in job[1] for o in only)]
+    passed = 0
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        for through, said in pool.map(lambda job: job[0](*job[1:]), jobs):
+            passed += through
+            print(said, flush=True)
+    shutil.rmtree(BUILD / "broken")
+    return passed > 0
+
+
+def main():
+    ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ask.add_argument("only", nargs="*")
+    ask.add_argument("--release", action="store_true")
+    ask.add_argument("--second", action="store_true")
+    ask.add_argument("--broken", action="store_true")
+    ask.add_argument("--offline", action="store_true")
+    ask.add_argument("--note")
+    want = ask.parse_args()
+    global offline
+    offline = want.offline
+    if not want.second and subprocess.run([str(ROOT / "tools/ftlc"), "--version"], capture_output=True).returncode:
+        if want.broken:
+            sys.exit("--broken builds hundreds of solvers and needs FTLC: tools/ftlc-latest.sh installs it")
+        print("FTLC isn't installed (tools/ftlc-latest.sh), so this uses your own compiler")
+        want.second = True
+    BUILD.mkdir(exist_ok=True)
+    if want.broken:
+        sys.exit(broken(want.only))
+    tail = "-second" if want.second else ""
+    compiler = [os.environ.get("CXX", "c++"), "-std=c++23", "-pthread", "-ffp-contract=off"] if want.second else [str(ROOT / "tools/ftlc")]
+
+    def build(source):
+        out = BUILD / (pathlib.Path(source).stem + tail)
+        subprocess.run([*compiler, "-O3", "-o", str(out), str(ROOT / source)], check=True, cwd=ROOT)
+        return out
+
+    def wanted(name):
+        return (name not in ASIDE or want.release) and (not want.only or any(o in name for o in want.only))
+
+    grids = {f"ibm{line.split()[0]}": line.split() for line in (HERE / "ibm.sha256").read_text().splitlines()}
+    expected = [x for x in [*EQUATIONS, *SMALL, *COPPER, *CURRENTS, *BOARDS, *AREAS, *OURS, *CHANGES, *WHY, *CIRCUITS, *FOLLOWED, *PROMISES, *PICTURE, *SLIT, *PICTURES, *USE, *FOOLED, *grids, *COMPLEX, *BARS] if wanted(x)]
+    if not expected:
+        sys.exit("no case has that name" + (", or it is kept aside: --release" if any(o in x for o in want.only for x in ASIDE) else ""))
+    rows, absent = [], []
+
+    def add(level, name, result):
+        rows.append((level, name, *result))
+        right, error, limit, ms, remark = result
+        print(f"{'ok ' if right else 'NO '} {level}  {name:<44} {'' if error is None else f'{error:.1e}':>8} "
+              f"{'' if limit is None else f'{limit:.0e}':>6} {'' if not ms else f'{ms:,.0f} ms':>10}  {remark}", flush=True)
+
+    print(f"    level, case{'':<36} {'error':>8} {'limit':>6} {'time':>10}")
+    for names, source, results in ((EQUATIONS, "exam/equations.cpp", equations), (COPPER, "exam/copper.cpp", copper), (CURRENTS, "exam/currents.cpp", currents), (WHY, "exam/why.cpp", why), (CIRCUITS, "exam/circuit.cpp", lambda program: currents(program, CIRCUITS))):
+        if not any(x in expected for x in names):
+            continue
+        try:
+            for level, name, result in results(build(source)):
+                if wanted(name):
+                    add(level, name, result)
+        except (RuntimeError, ValueError) as e:
+            print(f"NO  1  {source}: {e}")
+    kinds = [  # which names, level, program, how to judge one
+        (SMALL, 1, "src/net.cpp", lambda program, name: network(program, *SMALL[name])),
+        (BOARDS, 1, "src/dc.cpp", lambda program, name: board_text(program, *BOARDS[name])),
+        (grids, 3, "src/net.cpp", lambda program, name: grid(program, int(grids[name][0]), grids[name][1:])),
+        (AREAS, 4, "exam/areas.cpp", copper_areas),
+        (OURS, 4, "src/dc.cpp", our_board),
+        (CHANGES, 4, "src/dc.cpp", changes),
+        (USE, 1, "src/dc.cpp", used),
+        (PROMISES, 4, "src/dc.cpp", promises),
+        (FOLLOWED, 4, "src/dc.cpp", followed),
+        (PICTURE, 1, "src/dc.cpp", picture_by_formula),
+        (SLIT, 1, "src/dc.cpp", picture_beside_slit),
+        (PICTURES, 4, "src/dc.cpp", picture_of_board),
+        (COMPLEX, 4, "exam/every_net.cpp", complex_board),
+        (BARS, 4, "exam/every_net.cpp", bars),
+        (FOOLED, 1, "src/dc.cpp", fooled),
+    ]
+    for names, level, source, judge in kinds:
+        here = [x for x in expected if x in names]
+        program = build(source) if here else None
+        def judged(name):
+            try:
+                return judge(program, name)
+            except NotHere:
+                return None
+            except (RuntimeError, ValueError, subprocess.CalledProcessError) as e:
+                return False, None, None, 0, str(e)
+        with concurrent.futures.ThreadPoolExecutor(3 if names in (BARS, AREAS) else 1) as pool:  # those aren't timed
+            for name, result in zip(here, pool.map(judged, here)):
+                if result is None:
+                    absent.append(name)
+                else:
+                    add(level, name, result)
+    for name in expected:
+        if name not in absent and name not in [r[1] for r in rows]:
+            add(1, name, (False, None, None, 0, "it gave no result"))
+    right = sum(r[2] for r in rows)
+    if absent:
+        print(f"\nleft out, they need a download: {', '.join(absent)}")
+    print(f"\n{right} of {len(rows)} right" + ("" if want.release else f"; kept aside: {', '.join(sorted(ASIDE))}"))
+    if want.note:
+        path, new = HERE / "history.csv", not (HERE / "history.csv").exists()
+        version = os.environ.get("CXX", "c++") if want.second else subprocess.run([str(ROOT / "tools/ftlc"), "--version"], capture_output=True, text=True).stdout.split("\n")[0]
+        with path.open("a", newline="") as f:
+            w = csv.writer(f)
+            if new:
+                w.writerow(["date", "compiler", "note", "level", "case", "right", "error", "ms"])
+            for level, name, ok, error, _, ms, _ in rows:
+                w.writerow([datetime.date.today(), version, want.note, level, name, int(ok), "" if error is None else error, round(ms)])
+    sys.exit(right != len(rows))
+
+
+if __name__ == "__main__":
+    main()

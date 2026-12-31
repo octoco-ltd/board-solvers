@@ -1,0 +1,48 @@
+{
+  "load": 6.4,
+  "air": 12,
+  "states": {
+    "built": {
+      "sensor": 3.4,
+      "mean": 36.2,
+      "max": 75.1
+    },
+    "filled": {
+      "sensor": 4.8,
+      "mean": 36.0,
+      "max": 75.1
+    },
+    "copper": {
+      "sensor": 16.0,
+      "mean": 36.1,
+      "max": 74.9
+    }
+  },
+  "ramp": ["#241446", "#4b1566", "#7d1a72", "#b02468", "#d93f57", "#f06a62", "#fb9f7c", "#fdd07f", "#fdf0a6", "#fffdf0"],
+  "pictures": {
+    "board": {
+      "files": {
+        "built": "heat-built.webp",
+        "filled": "heat-filled.webp",
+        "copper": "heat-copper.webp"
+      },
+      "size": [2208, 1196],
+      "scale": [0, 80],
+      "board": [0.16213, 0.03947, 0.67708, 0.92105],
+      "slot": [0.66994, 0.76316, 0.16927, 0.03289],
+      "sensor": [0.80357, 0.87829]
+    },
+    "corner": {
+      "files": {
+        "built": "heat-corner-built.webp",
+        "filled": "heat-corner-filled.webp",
+        "copper": "heat-corner-copper.webp"
+      },
+      "size": [1080, 837],
+      "scale": [0, 30],
+      "board": [-0.925, -0.83871, 1.9, 1.80645],
+      "slot": [0.5, 0.58065, 0.475, 0.06452],
+      "sensor": [0.875, 0.80645]
+    }
+  }
+}

@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.zip binary
+*.bin binary
+*.kicad_pcb -diff linguist-generated
+boards/** linguist-vendored
+exam/run linguist-language=Python

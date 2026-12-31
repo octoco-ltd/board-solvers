@@ -1,0 +1,17 @@
+# Complex open-hardware boards, each at a fixed version. The files stay with their makers: exam/run fetches them.
+# name, SHA-256, nets with pins that no copper joins and pins with a leg that no copper joins (both as KiCad 10.0.1's own checker
+# says, 30 December 2026; "old": saved by KiCad 5, which we refuse; "?": kept aside and not looked at), address
+jetson-agx-thor	e61179b68ac151376f5552f91a8acc2aed46f0cc4cd9c771049490735cdbf3f8	-	-	https://raw.githubusercontent.com/KiCad/kicad-source-mirror/2310571beb32e3ac40e22d87a3dd31aa109b2267/demos/jetson-agx-thor-baseboard/jetson-agx-thor-baseboard.kicad_pcb
+vme-wren	1c76ac238b04babc238d2d50585858988fb3f6c4f8d0fbacc738cfe4862fff5b	-	-	https://raw.githubusercontent.com/KiCad/kicad-source-mirror/2310571beb32e3ac40e22d87a3dd31aa109b2267/demos/vme-wren/vme-wren.kicad_pcb
+kria-k26	9af35d1d14843ddbd92c07785cb08615d4ef0ff47af4b278eb5c67d6c92b8602	?	?	https://raw.githubusercontent.com/antmicro/kria-k26-devboard/9ead4dfc5b29fa9308206ccdfe013dd8f6d93b67/kria-k26-devboard.kicad_pcb
+jetson-nano	8fc7b361091f1ab5b2026f65fc0c0ea42e16caa705cd52e63c3c48e6ba887252	Net-(IC3-~{FAULT})	-	https://raw.githubusercontent.com/antmicro/jetson-nano-baseboard/d8d0b2d71ab4cc4bcdb204a09f78be40d4c8cda3/jetson-nano-baseboard.kicad_pcb
+thunderscope	85ee185d501c8cdf259ec8ca1a66cff1890dc803cb620bf9625499a1fea27b16	-	J11.1	https://raw.githubusercontent.com/EEVengers/ThunderScope/cbcece0018b1c86109eba6a193d4ebe7c6f52e0a/Hardware/Thunderscope_Rev5.3/Thunderscope_Rev5.3.kicad_pcb
+butterstick	2b25f3efcf32b8687f18ddfea6ccf379134ebd4b4e4285b92e126215a59aeeef	-	-	https://raw.githubusercontent.com/butterstick-fpga/butterstick-hardware/0694ddfa9824a07f0c6c6981186e45f80187659c/hardware/ButterStick_r1.0/ButterStick.kicad_pcb
+zynq-som	35bdb391b1d4c6bc5c60e27e1a4c9378aa1796ea270fef3d52b2730b4f8f8c0b	-	-	https://raw.githubusercontent.com/pinguz97/Zynq-SoM/ad96951a225fbf9f263b555ef070a536b09ff710/Zynq_SoM.kicad_pcb
+librevna	c615ce83fc1cb99bcdc7fefaaae2b71f3d7b29a76b7a0451d4e8ff365677df48	?	?	https://raw.githubusercontent.com/jankae/LibreVNA/b282c4cd4013e26d8566828a3c194f533ce7b878/Hardware/Kicad/VNA.kicad_pcb
+stmp157	260a8c8429a14645014ab20f9ba4e3f04dadf3433453895dd43919bb65b0f79e	old	-	https://raw.githubusercontent.com/OLIMEX/OLINUXINO/85eee9c17ee13af65617d73bdd94de7ec49cfb42/HARDWARE/STMP157-OLinuXino-LIME2/1.%20Latest%20hardware%20revision/STMP157-OLinuXino-LIME2_Rev_B1/STMP157-OLinuXino-LIME2_Rev_B1.kicad_pcb
+a64	6eb6a82348ea8ba4372c142fdb52c25526f936f8885704e22deb903ffce36006	old	-	https://raw.githubusercontent.com/OLIMEX/OLINUXINO/85eee9c17ee13af65617d73bdd94de7ec49cfb42/HARDWARE/A64-OLinuXino/2.%20Older%20hardware%20revisions/A64-OLinuXino%20hardware%20revision%20G1/A64-OlinuXino_Rev_G1.kicad_pcb
+hackrf	558d73553c7c2b2ae77dad541c87e671f3b2e982306f25e6fabed8d1e879e438	?	?	https://raw.githubusercontent.com/greatscottgadgets/hackrf/6166455ade2685559d2472e8ec8e178f5279bd14/hardware/hackrf-one/hackrf-one.kicad_pcb
+ulx3s	1172f7b0fc262422bab01c62fb4dc84f16d9f1ea8902dc6fe2da859bba9035fc	-	-	https://raw.githubusercontent.com/emard/ulx3s/6a92cec6b177191c5b0f80e260013a1f8ec147dd/ulx3s.kicad_pcb
+openesc	fe3588c48566fdf388ed47ab5d87b7b9f167a754b050ee8f910df15af9a4fc51	-	-	https://raw.githubusercontent.com/OpenDrone-hw/OpenESC-30x30/cda3606ead0ebcbef890be9cfca6497b14f0c545/hardware/4in1.kicad_pcb
+bitaxe	267a1aa4475efa098e13af90b2f5280f69b5e9ed2fc7f71da87dccb56a8adec9	-	-	https://raw.githubusercontent.com/skot/bitaxe/942bbd97aab09b12d826c6e82c64f3fb91246c4c/bitaxeUltra.kicad_pcb

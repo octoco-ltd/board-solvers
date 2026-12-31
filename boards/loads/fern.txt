@@ -1,0 +1,31 @@
+# Fern, the plant monitor, awake and asleep, in amps. The answers of our earlier solver are in ../fern/current.json.
+pin awake asleep
+pads even
+J2.1 0.345 2.98e-05
+R18.1 0 -4.2e-06
+Q1.3 -0.345 -2.56e-05
+Q1.2 0.345 2.56e-05
+R17.1 0 -8.9e-06
+R15.1 0 -2.1e-06
+U2.3 0 -2e-06
+D3.1 0 -2e-06
+U3.1 -0.345 -1.06e-05
+U3.5 0.345 6.5e-06
+U1.1 -0.345 -5e-06
+U4.3 0 -1e-06
+U5.2 0 -5e-07
+R17.2 0 8.9e-06
+Q2.3 0 -8.9e-06
+R15.2 0 2.1e-06
+R16.1 0 -2.1e-06
+J2.2 -0.345 -2.98e-05
+U1.19 0.3 5e-06
+U1.9 0.045 0
+Q2.2 0 8.9e-06
+R18.2 0 4.2e-06
+R16.2 0 2.1e-06
+U3.2 0 4.1e-06
+U2.2 0 2e-06
+D3.2 0 2e-06
+U4.4 0 1e-06
+U5.3 0 5e-07
