@@ -309,7 +309,7 @@ public:
         for (size_t i = 0; i < cells.size(); i++) all[i] += omega * mu / (2 * pi) * kUnseen * hidden[i];
         return all;
     }
-    // What the smaller cells on the other layers carry changes within a larger one: under a track the current of a plane comes back in a strip as wide as the track. A cell wider than that can't show it, and
+    // What the smaller cells of other copper, above, below or beside it, carry changes within a larger one: under a track the current of a plane comes back in a strip as wide as the track. A cell wider than that can't show it, and
     // its neighbours carry about the same, so nothing else tells. In A^2 mm: how much that current differs from its mean over the cell, squared, times the width over which it could be answered.
     // Layers add up as they are seen from there, for behind a plane that carries the current back there is nothing left to answer.
     std::vector<double> unseen(const std::vector<C>& k, int values) const {
@@ -319,13 +319,14 @@ public:
             const auto key = [](int layer, int level, int64_t x, int64_t y) { return uint64_t(layer) << 58 ^ uint64_t(level) << 53 ^ uint64_t(x & 0x3ffffff) << 26 ^ uint64_t(y & 0x3ffffff); };
             std::unordered_map<uint64_t, int, Hash> at;
             std::vector<unsigned> levels(board.layers.size(), 0);
-            for (size_t i = 0; i < cells.size(); i++) { const Cell& c = cells[i]; at[key(c.layer, c.level, std::lround(c.x / c.side), std::lround(c.y / c.side))] = int(i); levels[size_t(c.layer)] |= 1u << c.level; }
-            for (size_t j = 0; j < cells.size(); j++) for (size_t l = 0; l < levels.size(); l++) if (const Cell& c = cells[j]; levels[l] && int(l) != c.layer) {
+            std::vector<int> next(cells.size(), -1);  // several nets can have copper in the same square
+            for (size_t i = 0; i < cells.size(); i++) { const Cell& c = cells[i]; const auto [f, is_new] = at.try_emplace(key(c.layer, c.level, std::lround(c.x / c.side), std::lround(c.y / c.side)), int(i)); if (!is_new) { next[i] = f->second; f->second = int(i); } levels[size_t(c.layer)] |= 1u << c.level; }
+            for (size_t j = 0; j < cells.size(); j++) for (size_t l = 0; l < levels.size(); l++) if (const Cell& c = cells[j]; levels[l]) {
                 const int64_t x = std::lround(c.x / c.side), y = std::lround(c.y / c.side);
                 for (int up = 1; up <= c.level; up++) if (levels[l] >> (c.level - up) & 1) if (const auto f = at.find(key(int(l), c.level - up, x >> up, y >> up)); f != at.end()) {
                     const double side = cells[size_t(f->second)].side, seen = std::exp(-pi * std::abs(height[l] - height[size_t(c.layer)]) / side);
-                    if (seen > 0.02) behind.push_back({f->second, int(j), float(seen)});
-                    break;
+                    if (seen > 0.02) for (int i = f->second; i >= 0; i = next[size_t(i)]) behind.push_back({i, int(j), float(seen)});
+                    if (int(l) != c.layer) break;  // on its own layer a net can have larger cells still in the same place
                 }
             }
             std::sort(behind.begin(), behind.end(), [](const Over& a, const Over& b) { return a.larger < b.larger; });
