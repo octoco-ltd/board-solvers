@@ -16,7 +16,7 @@
 #include <functional>
 #include <map>
 
-// The nets side by side, the longest first. One that would keep the rest waiting gets all the threads for itself.
+// The nets side by side, the longest first. What one of them can share out goes before the next net.
 struct Work {
     const Board& board;
     Memory& memory;
@@ -36,12 +36,7 @@ struct Work {
         std::vector<int> turn(nets.size());
         std::iota(turn.begin(), turn.end(), 0);
         std::sort(turn.begin(), turn.end(), [&](int x, int y) { return size[x] > size[y]; });
-        const double share = std::accumulate(size.begin(), size.end(), 0.0) / threads;
-        const auto work = [&](int i, int with) { try { answers[i] = one(size_t(i), with); } catch (const std::exception& e) { trouble[i] = e.what(); } };
-        size_t large = 0;
-        while (large < turn.size() && size[turn[large]] > share) work(turn[large++], threads);
-        Team team(threads);
-        team.run(int(turn.size() - large), [&](int i) { work(turn[large + i], 1); });
+        Team(threads).each(int(turn.size()), [&](int k) { const int i = turn[k]; try { answers[i] = one(size_t(i), threads); } catch (const std::exception& e) { trouble[i] = e.what(); } });
         for (const std::string& t : trouble) if (!t.empty()) throw std::runtime_error(t);
         for (const Answer& a : answers) { cells += a.cells; old += a.was_cells > 0; count++; }
         return answers;

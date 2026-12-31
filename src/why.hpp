@@ -290,13 +290,13 @@ inline Changes changes(const Board& b, const std::vector<Share>& shares, int cou
         if (all.best.size() >= size_t(count) && 1.25 * open[from].first < volts - std::abs(all.best[size_t(count) - 1].volts)) break;
         const size_t to = std::min({open.size(), from + size_t(std::max(threads, 1)), from + size_t(tries - all.tried)});
         std::vector<Change> round(to - from, Change{});
-        team.run(int(to - from), [&](int i) {
+        team.each(int(to - from), [&](int i) {
             Change c = open[from + size_t(i)].second;
             if (c.how == Change::second_via) beside(b, c.cause.net, *places[c.cause.net], c);
             if (c.room == Change::no) { round[size_t(i)] = c; return; }
             const Board other = changed(b, c);
             for (size_t k = 0; k < shares.size(); k++) {
-                const auto [v, off] = c.how == Change::twice_the_copper || shares[k].net == c.cause.net ? takes(other, shares[k], 1) : now[k];
+                const auto [v, off] = c.how == Change::twice_the_copper || shares[k].net == c.cause.net ? takes(other, shares[k], threads) : now[k];
                 c.volts += v; c.off += off;
             }
             round[size_t(i)] = c;

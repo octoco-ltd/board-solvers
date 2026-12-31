@@ -365,4 +365,67 @@ static void between_parts() {
     }
 }
 
-int main() { between_parts(); ovals(); trees(); to_and_fro(); forks(); circle(); anywhere(); two_ways(); necks(); round_a_pad(); }
+// What lies at a point: a track, an area, or nothing. The answer comes from a grid of squares that each know their own edges. Here it is counted out edge by edge, for areas with
+// openings and tracks drawn in round numbers, as boards are, at points in round numbers and at others.
+static void what_lies_where() {
+    std::mt19937 dice(41);
+    const auto any = [&](double a, double b) { return std::uniform_real_distribution<double>(a, b)(dice); };
+    const auto step = [&](int from, int to) { return 0.05 * std::uniform_int_distribution<int>(from, to)(dice); };
+    int points = 0, wrong = 0;
+    std::string where = "-";
+    const auto start = std::chrono::steady_clock::now();
+    for (int k = 0; k < 40; k++) {
+        Board b;
+        b.layers = {"F.Cu"}; b.thick = {0.035}; b.nets = {"", "N"};
+        const double wide = 8 + 2 * (k % 3), tall = 8;
+        // an area with rows of openings, each tied to its lower edge by a bridge of no width, as KiCad writes them
+        std::vector<Vec> p{{0, 0}};
+        for (double x = 0.5; x < wide - 1; x += 1) {
+            double y = 0.3;
+            std::vector<Vec> back;
+            p.push_back({x, 0});
+            for (int i = 0; i < 6 && y < tall - 1.3; i++) {
+                const double w = step(2, 12), h = step(2, 16);
+                p.push_back({x, y});
+                if (dice() % 2) { p.push_back({x, y + h}); p.push_back({x + w, y + h}); p.push_back({x + w, y}); }
+                else { p.push_back({x, y + h}); p.push_back({x + h / 2, y + h / 2}); }  // a triangle, with edges at 45 degrees
+                p.push_back({x, y});
+                back.push_back({x, y});
+                y += h + step(2, 10);
+            }
+            for (size_t i = back.size(); i-- > 0;) p.push_back(back[i]);
+            p.push_back({x, 0});
+        }
+        for (Vec q : {Vec{wide, 0}, Vec{wide, tall}, Vec{0, tall}}) p.push_back(q);
+        b.copper.push_back({1, 0, kicad::polygon(p)});
+        for (int i = 0; i < 6; i++) b.copper.push_back({1, 0, {{{step(0, 200), step(0, 200)}, {step(0, 200), step(0, 200)}}, step(1, 5)}});
+        const Places places(b, 1);
+        for (int i = 0; i < 4000; i++) {
+            const Vec at = i % 2 ? Vec{step(-10, 220), step(-10, 180)} : Vec{any(-0.5, 11), any(-0.5, 9)};
+            const bool area = kicad::inside(at, b.copper[0].shape);
+            double near = 1e30;  // to the middle of the nearest track, in half its widths
+            for (size_t t = 1; t < b.copper.size(); t++) {
+                const Shape& q = b.copper[t].shape;
+                const Vec d = q.at[1] - q.at[0], v = at - q.at[0];
+                const double all = d.x * d.x + d.y * d.y;
+                near = std::min(near, length(v - d * (all > 0 ? std::clamp((v.x * d.x + v.y * d.y) / all, 0.0, 1.0) : 0.0)) / q.r);
+            }
+            bool on_edge = std::abs(near - 1) < 1e-9 || std::abs(near - 1.5) < 1e-9;  // there both answers are right
+            for (size_t j = 0; j < p.size(); j++) {
+                const Vec from = p[j], d = p[(j + 1) % p.size()] - from, v = at - from;
+                const double all = d.x * d.x + d.y * d.y;
+                on_edge = on_edge || length(v - d * (all > 0 ? std::clamp((v.x * d.x + v.y * d.y) / all, 0.0, 1.0) : 0.0)) < 1e-9;
+            }
+            if (on_edge) continue;
+            points++;
+            const bool copper = places.copper(0, at), right = area || near < 1;
+            const Thing::Kind kind = places.at(0, at).first;
+            if (copper == right && (area ? kind == Thing::area : near < 1.5 ? kind == Thing::track || kind == Thing::via : kind == Thing::area)) continue;
+            if (!wrong++) { char what[120]; snprintf(what, sizeof what, "board %d at %.3f %.3f: %s", k, at.x, at.y, copper == right ? "another thing" : right ? "there is copper" : "there is none"); where = what; }
+        }
+    }
+    printf("what lies at a point | %d | %.2e | 0 | %.1f | %d points; outside what they say: %d; worst: %s\n", points, double(wrong) / points,
+           std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), points, wrong, where.c_str());
+}
+
+int main() { what_lies_where(); between_parts(); ovals(); trees(); to_and_fro(); forks(); circle(); anywhere(); two_ways(); necks(); round_a_pad(); }

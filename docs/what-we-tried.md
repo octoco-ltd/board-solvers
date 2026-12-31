@@ -4,6 +4,11 @@ What worked, what didn't, and why. Look here before you try something again: mos
 
 ## Where the copper is: slits, necks and thin tracks
 
+- **Copper near a hole isn't copper that touches it.** To see whether a hole has copper round it we looked a fifth of a cell outside of its edge. In large nets, with cells of 0.6 mm, that reached copper beyond a gap:
+  a via drilled inside a wider one conducted as if it was still there, and a via passed a plane of its own net and counted as joined to it. 55 of 60 made-up holes were 13 to 39% wrong or joined, without a warning.
+  Four reviews had missed it, and none of 4,215 nets on nine real boards has it. Now a line that crosses the hole says it: copper that touches begins exactly at the edge. Three things went wrong on the way. A level
+  slot is crossed by no line near its long sides. Near the top of a hole its line leaves it many cells further on. And where a hole just reaches the edge of its track, slivers are left that lead nowhere: a
+  third of the current hung on those. Each was found by a case that was there already, or by comparing every net of nine boards before and after.
 - **An edge only goes on as it leans for as long as it is there.** To see whether a slit runs between two scan lines we follow its edges from the one to the other. At a tight bend an edge
   leaned like that for 0.3 micrometres, and a whole track of the Jetson AGX Thor came apart. So what lies on the next line has to lie across the slit as well. The exam now asks both: is what is
   cut cut, and what is whole whole?
@@ -111,6 +116,17 @@ What worked, what didn't, and why. Look here before you try something again: mos
 
 ## Speed
 
+- **Large nets waited for one another.** Each net that was too large for one thread got all of them, one net after the other, and a third of the time only one thread had something to do. Now there is one crew: who is
+  free helps the longest net first, and begins the next one when nobody has anything to share. With what follows below, the CO2 light went from 2.8 to 1.1 s on 4 cores, and the VME WREN from 33 to 22 s.
+- **Most cells are plain copper**, nine of ten in a plane, and each went through 16 scan lines with all that goes with them. A run of them is known at once: full on every line, and every line joined to the next. Count
+  the two apart: a cell with a line in two pieces is joined twice there, and once that made up for the line that wasn't full.
+- **"What lies at this point?" walked past every edge of a plane** in that strip of the board. Now each square of half a millimetre knows its own edges, and what its middle lies in. The middle must not be a round
+  number: boards are drawn in those, and an edge right through it is on neither side.
+- **Coarser first rounds: tried, and taken back.** They aim at 0.75%, and the last round then gives 0.25 where 0.5 is allowed. Aiming at 1% saved 3 to 17% of the cells, and of 511 shapes and 1,539 nets still none
+  was further off than it says. But the exam showed what that hid: how the pads of one transistor share its 20 A went from 0.1% to 0.6% of all current off, and answers of 0.24% became 0.4. Not worth a tenth of the time.
+- **Seven rounds are too few when each finds one more bend.** A net of 3,000 cells spent them on a slit and stopped at 0.52%. Below 50,000 cells in all rounds it may now take twelve: they cost milliseconds.
+- **Didn't help:** wider registers (FTLC already builds for those; Clang gains a tenth), keeping freed memory for the next array (FTLC does that itself, and its arrays don't ask our own `operator new`), and letting
+  each unknown fetch its neighbours instead of sorting a list of all.
 - **A memory instead of a program that keeps running** ([src/remember.hpp](../src/remember.hpp)): the fingerprint of all that a net's answer depends on, and of the program
   itself. Without the second, an agent that changes the solver would get the old solver's answers. Thirteen kinds of change in the exam:
   the text has to be the same as without the memory, to the last digit.

@@ -78,7 +78,7 @@ static double ms(Clock::time_point a, Clock::time_point b) { return std::chrono:
 
 int main(int argc, char** argv) try {
     double cell = 0, certain = 0.005;
-    int threads = std::clamp(int(std::thread::hardware_concurrency()) / 2, 1, 8);
+    int threads = cores();
     std::vector<std::string> files;
     std::string keep, ask, other, answer_to, picture_to, only;
     size_t most = 3;

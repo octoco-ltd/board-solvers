@@ -520,6 +520,101 @@ static void at_edge() {
     });
 }
 
+// Holes with copper near their edge that doesn't touch it, in a large net: cells of 0.6 mm. A via that lies all the way in a wider one was drilled away, however little is left between
+// the two edges. And a via that passes a plane of its own net through an opening isn't joined to that plane.
+static void near_misses() {
+    std::mt19937 dice(31);
+    const auto any = [&](double a, double b) { return std::uniform_real_distribution<double>(a, b)(dice); };
+    double worst = 0, most = 0;
+    int cells = 0, outside = 0;
+    std::string where;
+    const auto start = std::chrono::steady_clock::now();
+    for (int k = 0; k < 60; k++) {
+        Case c(3);
+        const Vec m{20 + any(0, 1), 20 + any(0, 1)};
+        const double r = any(0.05, 0.2), gap = std::exp(any(std::log(0.005), std::log(0.15))), t = 0.018;
+        char what[120];
+        double exact = 0;
+        c.copper(disc(m, 5), 0); c.copper(disc(m, 5), 2);
+        for (int i = 0; i < 5; i++) c.copper(box({40, 80}, 0, 0, 2 * i, 130, 2 * i + 1));
+        if (k % 2) {
+            const double aside = any(0, 0.15), wide = r + aside + gap, turn = any(0, 2 * pi);
+            c.copper(disc(m, 5), 1);
+            c.b.vias.push_back({1, 0, 2, m + Vec{std::cos(turn), std::sin(turn)} * aside, r});
+            c.b.vias.push_back({1, 0, 2, m, wide});
+            c.pin(ring(m, 4, 5), 0);
+            c.pin(ring(m, 4, 5), 2);
+            // half way down the plane in between is at the same voltage all over: it changes nothing
+            exact = 2 * disc_to_ring(wide, 4, 5, 1e30) + 0.035 * 3 / (pi * (2 * wide + t) * t);
+            snprintf(what, sizeof what, "a via of %.3f in one of %.3f, %.3f between them", r, wide, gap);
+        } else {
+            for (const Shape& s : ring(m, r + gap, 5)) c.copper(s, 1);
+            c.b.vias.push_back({1, 0, 2, m, r});
+            c.pin(ring(m, 4, 5), 0);
+            c.pin(ring(m, 4, 5), 2);
+            c.pin(ring(m, 4, 5), 1);
+            exact = 2 * disc_to_ring(r, 4, 5, 1e30) + 0.035 * 3 / (pi * (2 * r + t) * t);
+            snprintf(what, sizeof what, "a via of %.3f through an opening %.3f wider", r, gap);
+        }
+        int n = 0;
+        double off = 0, wrong = 1;
+        try {
+            std::vector<double> amps(c.pins.size(), 0.0);
+            amps[0] = 1; amps[1] = -1;
+            const Answer a = answer(c.b, 1, c.pins, {amps});
+            n = a.cells; off = a.off[0]; wrong = std::abs(-a.states[0].volts[1] * 5.8e4 * 0.035 / exact - 1);
+            if (c.pins.size() == 3 && a.first[2] != 2) wrong = 1;  // it says that they are joined
+        } catch (const std::exception&) {}
+        if (getenv("EACH")) printf("%s: %.3e, says %.3e, %d cells\n", what, wrong, off, n);
+        cells += n; outside += wrong > off; most = std::max(most, off);
+        if (wrong > worst) { worst = wrong; where = what; }
+    }
+    printf("holes that copper only comes near | %d | %.2e | %.2e | %.1f | 60 of them, outside what it says: %d; worst: %s\n", cells, worst, most, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), outside, where.c_str());
+}
+
+// Legs in slots, that join two plates: level, upright and slanting, in cells of any size. How a board lies changes nothing, so each has to give what the same shape gives when it is turned by
+// 37 degrees, in fine cells.
+static void slots() {
+    std::mt19937 dice(37);
+    const auto any = [&](double a, double b) { return std::uniform_real_distribution<double>(a, b)(dice); };
+    double worst = 0, most = 0;
+    int cells = 0, outside = 0;
+    std::string where;
+    const auto start = std::chrono::steady_clock::now();
+    for (int k = 0; k < 36; k++) {
+        const double r = any(0.2, 0.6), l = any(0.5, 3.5), lies = std::array{0., 90., any(0, 90)}[size_t(k % 3)], degrees = k % 4 ? 0 : 90, ring = any(0.02, 0.5);
+        const Vec m{30 + any(0, 1), 30 + any(0, 1)}, at{any(-1, 1), any(-0.5, 0.5)};
+        const auto make = [&](double turned) {
+            Case c(2);
+            const auto put = [&](Vec q) { return m + kicad::turned(at + q, turned); };
+            const Vec half = kicad::turned({l / 2, 0}, lies);
+            for (int layer : {0, 1}) {
+                if (k % 2) c.copper(box(m, turned, -6, -4, 6, 4), layer);  // a plate, or two arms that end in a ring round the slot
+                else { c.copper({{m + kicad::turned({layer ? 6. : -6., 0}, turned), put({0, 0})}, 0.4}, layer); c.copper({{put(half * -1), put(half)}, r + ring}, layer); }
+            }
+            c.pin({box(m, turned, -6, -0.4, -5.6, 0.4)}, 0);
+            c.pin({box(m, turned, 5.6, -0.4, 6, 0.4)}, 1);
+            Pad leg;
+            leg.name = "L"; leg.net = 1; leg.layers = {0, 1}; leg.plated = true; leg.hole = {{put(half * -1), put(half)}, r};
+            c.b.pads.push_back(leg);
+            return c;
+        };
+        const Case fine = make(37);
+        const Answer right = answer(fine.b, 1, fine.pins, {{1, -1}}, 0.1, 0.001);
+        Case c = make(degrees);
+        if (k % 5 == 0) for (int i = 0; i < 5; i++) c.copper(box({40, 80}, 0, 0, 2 * i, 130, 2 * i + 1));  // in a large net
+        int n = 0;
+        double off = 0, wrong = 1;
+        try { wrong = std::abs(c.squares(0, &n, &off) / (-right.states[0].volts[1] * 5.8e4 * 0.035) - 1); } catch (const std::exception&) {}
+        char what[120];
+        snprintf(what, sizeof what, "slot of %.2f by %.2f at %.0f degrees, %s, turned %.0f", 2 * r, l + 2 * r, lies, k % 2 ? "in a plate" : "with a ring", degrees);
+        if (getenv("EACH")) printf("%s: %.3e, says %.3e, the fine one %.3e, %d cells\n", what, wrong, off, right.off[0], n);
+        cells += n; outside += wrong > off + right.off[0]; most = std::max(most, off);
+        if (wrong > worst) { worst = wrong; where = what; }
+    }
+    printf("legs in slots | %d | %.2e | %.2e | %.1f | 36 of them, outside what it says: %d; worst: %s\n", cells, worst, most, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), outside, where.c_str());
+}
+
 // More than fits in memory: then less sure, but still right as far as it says. And when even that doesn't fit, it says so.
 static void too_large() {
     Case c;
@@ -710,7 +805,9 @@ int main(int argc, char** argv) {
     if (asked("cut or whole")) cut_or_whole();
     if (asked("thin necks")) thin_necks();
     if (asked("small pads in large cells")) small_pads();
+    if (asked("holes that copper only comes near")) near_misses();
     if (asked("legs of any metal")) legs();
+    if (asked("legs in slots")) slots();
     if (asked("more than fits in memory")) too_large();
     for (double cell : {0.2, 0.1}) {
         Case c;

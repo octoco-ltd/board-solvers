@@ -1,6 +1,6 @@
 # How accurate, and how fast
 
-Every number here comes from `exam/run`, so you can check it, except where it says that a reviewer counted. Times are from a MacBook Pro (M3 Pro, 11 cores) that others were using as well, 31 December 2026.
+Every number here comes from `exam/run`, so you can check it, except where it says that a reviewer counted. Times are from a rented machine with 4 cores (Intel Xeon, 2.1 GHz), 31 December 2026.
 "Off" is always against the largest voltage in the net.
 
 ## Direct current in copper
@@ -19,13 +19,19 @@ off. Of 2,463 made-up shapes 11 were further off than it said. The version since
 | Speed | Time |
 |---|---|
 | Fan controller: 2 layers, ten states at once | 0.2 s |
-| Fern: 2 layers | 0.4 s |
+| Fern: 2 layers | 0.5 s |
 | CO2 light: 4 layers, planes with many small openings | 1.1 s |
-| The same board after one track changed | 0.06 s for half of the nets, 0.23 s for the slowest |
-| A Bitcoin miner, a motor controller, a Jetson Nano carrier: every net of the board | 0.5 to 2.2 s |
-| The largest open boards we know: 6 to 12 layers, up to 1,307 nets | 10 to 14 s |
+| The same board after one track changed | 0.05 s for half of the nets, 0.15 s for the slowest |
+| A Bitcoin miner, a motor controller, a Jetson Nano carrier: every net of the board | 0.7 to 4 s |
+| The largest open boards we know: 6 to 12 layers, up to 1,307 nets | 12 to 23 s |
 
 That is fast enough to go on to the next solver (5 s for our boards and a minute for the largest, on 4 cores). Wanted later: 1 s and 10 s.
+
+**Ideas for later, when all five solvers work.** Four cores of that machine do at best 3.4 times what one does, and the CO2 light is at 2.7 times. So what is left there is less work, not better sharing:
+
+- The last round halves nearly every cell, to prove how sure the answer is. It takes more than half of all time. A bound that needs no finer cells would save it.
+- Between two rounds most of the copper is cut the same way again.
+- Cells whose corners hang between others still go through a long list when the equations are put together.
 
 ## Networks and equations
 

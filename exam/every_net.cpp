@@ -52,9 +52,7 @@ int main(int argc, char** argv) try {
     }
     std::sort(all.begin(), all.end(), [](const Result& x, const Result& y) { return x.size > y.size; });
     const auto begin = Clock::now();
-    const int threads = std::clamp(int(std::thread::hardware_concurrency()) / 2, 1, 8);
-    double share = 0;
-    for (const Result& r : all) share += r.size / threads;
+    const int threads = cores();
     double certain = 0.005, finer = 0;  // 0: the solver picks the first cells; else so much of what it would pick
     Memory memory = argc == 4 && std::string(argv[2]) == "--memory" ? Memory(argv[3]) : Memory();
     const auto work = [&](Result& r, int with) {
@@ -67,13 +65,7 @@ int main(int argc, char** argv) try {
         } catch (const std::exception& e) { r.trouble = e.what(); }
         r.ms = ms(from);
     };
-    // one net that would keep the rest waiting gets all the threads for itself
-    const auto solve = [&] {
-        size_t large = 0;
-        while (large < all.size() && all[large].size > share) work(all[large++], threads);
-        Team team(std::clamp(int(std::thread::hardware_concurrency()), 1, 16));  // the rest don't need each other: the slow cores help as well
-        team.run(int(all.size() - large), [&](int i) { work(all[large + i], 1); });
-    };
+    const auto solve = [&] { Team(threads).each(int(all.size()), [&](int i) { work(all[i], threads); }); };
     if (argc == 4 && std::string(argv[2]) == "--finer") {
         all.erase(all.begin(), all.begin() + std::min<size_t>(all.size(), atoi(argv[3])));
         solve();

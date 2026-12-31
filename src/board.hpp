@@ -23,7 +23,7 @@ struct Vec { double x = 0, y = 0; };
 inline Vec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y}; }
 inline Vec operator-(Vec a, Vec b) { return {a.x - b.x, a.y - b.y}; }
 inline Vec operator*(Vec a, double k) { return {a.x * k, a.y * k}; }
-inline double length(Vec a) { return std::hypot(a.x, a.y); }
+inline double length(Vec a) { return std::sqrt(a.x * a.x + a.y * a.y); }  // not hypot: nothing here can overflow, and that takes 3% of all time
 
 struct Shape {
     std::vector<Vec> at;  // two points: a line of radius r with round ends. More: a polygon, turning so that its area is positive

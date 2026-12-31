@@ -17,6 +17,7 @@
 //
 // Units: mm in the plane, V, A, siemens.
 #pragma once
+#include <array>
 #include "board.hpp"
 #include "remember.hpp"
 #include "sparse.hpp"
@@ -249,8 +250,7 @@ public:
             for (int l = v.from; l <= v.to; l++) holes[l].push_back(&drilled[i]);
         }
         scans.resize(layers);
-        team.run(layers, [&](int l) { if (!on[l].empty()) scan(l, on[l], holes[l]); });
-        for (Layer& l : scans) { l.first = int(pieces.size()); pieces.insert(pieces.end(), l.pieces.begin(), l.pieces.end()); l.pieces = {}; }
+        scan(on, holes);
         // the holes: a leg or a plated wall joins the layers
         std::vector<Hole> through;
         for (size_t i = 0; i < given.vias.size(); i++) {
@@ -278,8 +278,9 @@ public:
         if (b.solder > 0) for (const Terminal& t : terminals) for (int p : entered(b, t)) metal_on(p);
         number_corners();
         for (const Terminal& t : terminals) contacts.push_back(contact_of(t));
-        if (!lines) scans = {};  // nobody asks where copper is any more, and they take more room than the cells
+        if (!lines) for (Layer& l : scans) l.bands = {};  // nobody asks where copper is any more, and they take more room than the cells
         make_blocks();
+        if (!lines) scans = {};
     }
 
     // amps[s][t]: into the copper at terminal t in state s
@@ -291,7 +292,7 @@ public:
         std::vector<int> group(corners);
         std::iota(group.begin(), group.end(), 0);
         const auto root = [&](int i) { while (group[i] != i) i = group[i] = group[group[i]]; return i; };
-        const auto join = [&](int a, int b) { group[root(a)] = root(b); };
+        const auto join = [&](int a, int b) { a = root(a); b = root(b); group[std::max(a, b)] = std::min(a, b); };
         std::vector<char> active(corners, 0);
         for (const Element& e : elements) for (int c = 0; c < 4; c++) { active[e.corner[c]] = 1; join(e.corner[0], e.corner[c]); }
         for (int i = 0; i < corners; i++) if (between[i].a >= 0) { active[i] = 0; join(i, between[i].a); }
@@ -360,6 +361,7 @@ public:
         const int shares_of_elements = int(elements.size()) / kShare + 1, shares_of_rims = int(rims.size()) / kHoles + 1;
         std::vector<Entries> given(shares_of_elements + shares_of_rims + 1);
         const auto some_elements = [&](int share, Entries& e) {
+          e.reserve(11 * (std::min(elements.size(), size_t(share + 1) * kShare) - size_t(share) * kShare));  // 10 for a plain cell, more where corners hang between others
           std::vector<std::pair<int, double>> parts[4];
           double k_[4][4];
           for (size_t at = size_t(share) * kShare, end = std::min(elements.size(), at + kShare); at < end; at++) {
@@ -409,13 +411,15 @@ public:
             if (!live[x]) continue;
             e.add(unknown[x], unknown[x], j.siemens); e.add(unknown[y], unknown[y], j.siemens); e.add(unknown[x], unknown[y], -j.siemens);
         }
-        const Symmetric a = matrix_of(given, n);
+        Symmetric a;
+        std::vector<float> map;
+        team.run(2, [&](int which) { if (which == 0) a = matrix_of(given, n); else map = map_of(unknown, n); });
         std::vector<double> x(size_t(n) * states, 0.0);
         for (int s = 0; s < states; s++)
             for (size_t t = 0; t < terminals.size(); t++)
                 for (const auto& [i, w] : way[t]) if (unknown[i] >= 0) x[size_t(s) * n + unknown[i]] += loads[s][t] * w;
         if (n) { 
-            solver.analyse(a, map_of(unknown, n));
+            solver.analyse(a, map);
             // the factor, and half as much again for what is passed on while it is made
             if (12.0 * double(solver.entries()) + kBytesOfCell * double(elements.size()) > most_bytes) throw TooLarge("equations");
             solver.factor(a);  solver.solve(x.data(), states); }
@@ -556,11 +560,14 @@ public:
         const double thin = kThin * h / kLines, far = 2 * thin;
         const auto bucket = [&](double v) { return (long long)std::floor(v / far); };
         const auto key = [](long long x, long long y) { return x * 0x100000001b3LL + y; };
-        const auto mark = [&](int layer, Vec p, Vec q, double wide) {
+        using Marks = std::vector<std::pair<size_t, unsigned char>>;  // tiles, and the level they need at least
+        const auto mark = [&](Marks& to, int layer, Vec p, Vec q, double wide) {
             const int l = std::clamp(int(std::ceil(std::log2(1.4 * thin / std::max(wide, 1e-4)))), 1, 3);  // so that a line crosses it, with some to spare. Under 0.01 mm it is no copper that anybody can make
             const Vec low{std::min(p.x, q.x) - thin, std::min(p.y, q.y) - thin}, high{std::max(p.x, q.x) + thin, std::max(p.y, q.y) + thin};
-            for (Vec v : {low, high, Vec{low.x, high.y}, Vec{high.x, low.y}}) { unsigned char& now = want[tile_at(layer, v)]; now = std::max<unsigned char>(now, l); }
+            for (Vec v : {low, high, Vec{low.x, high.y}, Vec{high.x, low.y}}) if (const std::pair<size_t, unsigned char> one{tile_at(layer, v), l}; to.empty() || to.back() != one) to.push_back(one);
         };
+        const auto keep = [&](const Marks& from) { for (const auto& [t, l] : from) want[t] = std::max(want[t], l); };
+        Marks here;
         // what a drill leaves between its hole and an edge
         for (const Shape* hole : given.bare_holes) for (const Copper& c : given.copper) {
             const std::vector<Vec>& at = c.shape.at;
@@ -570,13 +577,14 @@ public:
                 const double wide = at.size() == 2 ? c.shape.r - away - hole->r : away - hole->r;
                 if (!(std::abs(wide) < thin) || !(wide > 1e-4) || away < 1e-9) continue;
                 const Vec out = (u - d * t) * (1 / away) * (at.size() == 2 ? 1.0 : -1.0);  // from the middle of the hole to the edge nearby
-                mark(c.layer, m + out * hole->r, m + out * (hole->r + wide), wide);
+                mark(here, c.layer, m + out * hole->r, m + out * (hole->r + wide), wide);
             }
         }
+        keep(here);
         std::vector<std::pair<long long, int>> corner;
         std::vector<double> way;
         std::vector<std::array<double, 4>> side_of;
-        std::vector<char> slit;  // of each side: is the gap beside it that narrow?
+        std::mutex one_by_one;
         for (const Copper& c : given.copper) {
             const std::vector<Vec>& at = c.shape.at;
             const int n = int(at.size());
@@ -590,14 +598,14 @@ public:
                 corner.push_back({key(bucket(a.x), bucket(a.y)), i});
             }
             std::sort(corner.begin(), corner.end());
-            slit.assign(n, 0);
+            std::vector<std::atomic<char>> slit(n);  // of each side: is the gap beside it that narrow?
             // KiCad ties each hole in an area to its outline by a bridge of no width, there and back: no edge of the copper
             side_of.clear();
             for (int i = 0; i < n; i++) { const Vec a = at[i], b = at[i + 1 < n ? i + 1 : 0]; side_of.push_back({a.x, a.y, b.x, b.y}); }
             const auto sides = side_of;
             std::sort(side_of.begin(), side_of.end());
             const auto bridge = [&](int i) { return std::binary_search(side_of.begin(), side_of.end(), std::array<double, 4>{sides[i][2], sides[i][3], sides[i][0], sides[i][1]}); };
-            const auto look = [&](int side, Vec a, Vec d, double l, long long k, bool gaps) {
+            const auto look = [&](Marks& to, int side, Vec a, Vec d, double l, long long k, bool gaps) {
                 for (auto it = std::lower_bound(corner.begin(), corner.end(), std::pair<long long, int>{k, -1}); it != corner.end() && it->first == k; ++it) {
                     const Vec p = at[it->second], u = p - a;
                     const double aside = (d.x * u.y - d.y * u.x) / l * ((area > 0) != gaps ? 1 : -1);  // more than 0: on the side where the copper is, or the gap
@@ -607,19 +615,21 @@ public:
                     const double round = std::abs(way[it->second] - (way[side] + t * l)), along = std::min(round, way[n] - round);
                     if (wide > along / 2) continue;  // the same edge a little further on, round a bend
                     const int at_p = it->second, before_p = at_p ? at_p - 1 : n - 1;
-                    if (gaps) { slit[side] = slit[at_p] = slit[before_p] = 1; continue; }
+                    if (gaps) { slit[side] = 1; slit[at_p] = 1; slit[before_p] = 1; continue; }
                     if (wide >= thin && !slit[side] && !slit[at_p] && !slit[before_p]) continue;
-                    mark(c.layer, p, a + d * t, wide);
+                    mark(to, c.layer, p, a + d * t, wide);
                     // two long sides close together have no corner between their ends: along both that begin here, for as long as they stay that near
-                    for (const Vec to : {at[at_p + 1 < n ? at_p + 1 : 0], at[before_p]}) if (const double whole = length(to - p); whole > thin) for (double x = tile() / 4; x < whole; x += tile() / 4) {
-                        const Vec q = p + (to - p) * (x / whole), v = q - a;
+                    for (const Vec end : {at[at_p + 1 < n ? at_p + 1 : 0], at[before_p]}) if (const double whole = length(end - p); whole > thin) for (double x = tile() / 4; x < whole; x += tile() / 4) {
+                        const Vec q = p + (end - p) * (x / whole), v = q - a;
                         const double u2 = std::clamp((v.x * d.x + v.y * d.y) / (l * l), 0.0, 1.0), apart = length(v - d * u2);
                         if (apart >= far) break;
-                        mark(c.layer, q, a + d * u2, apart);
+                        mark(to, c.layer, q, a + d * u2, apart);
                     }
                 }
             };
-            for (bool gaps : {true, false}) for (int i = 0; i < n; i++) {
+            for (bool gaps : {true, false}) team.split(n, 400, [&](int64_t begin, int64_t end) {
+              Marks mine;
+              for (int i = int(begin); i < end; i++) {
                 const Vec a = at[i], b = at[i + 1 < n ? i + 1 : 0], d = b - a;
                 const double l = length(d);
                 if (!(l > 1e-9) || bridge(i)) continue;
@@ -631,9 +641,11 @@ public:
                         const auto [low, high] = std::minmax({a.y + p * d.y, a.y + q * d.y});
                         lo = low; hi = high;
                     }
-                    for (long long y = bucket(lo - far), f = bucket(hi + far); y <= f; y++) look(i, a, d, l, key(x, y), gaps);
+                    for (long long y = bucket(lo - far), f = bucket(hi + far); y <= f; y++) look(mine, i, a, d, l, key(x, y), gaps);
                 }
-            }
+              }
+              if (!mine.empty()) { std::lock_guard hold(one_by_one); keep(mine); }
+            });
         }
     }
 
@@ -647,10 +659,16 @@ public:
     // `judged`: so many of the states say where cells get smaller. The rest only rides along, and how far off those are isn't estimated.
     std::vector<double> doubt(const std::vector<State>& states, size_t judged) {
         const size_t asked = states.size(), tiles = level.size();
-        find_early();
-        find_seams();
+        team.run(2, [&](int which) { if (which == 0) find_early(); else find_seams(); });
         miss.assign(volts.size(), {});
-        team.run(int(volts.size()), [&](int s) { if (size_t(s) >= asked || (size_t(s) < judged && states[s].heat > 0)) miss[s] = missed(volts[s]); });
+        std::vector<int> which;
+        for (int s = 0; s < int(volts.size()); s++) if (size_t(s) >= asked || (size_t(s) < judged && states[s].heat > 0)) which.push_back(s);
+        const int each = elements.size() > 30000 && team.size() > 2 ? 2 : 4;  // four are the least work, but in a large net somebody is always waiting for them
+        team.run(int(which.size() + each - 1) / each, [&](int i) {
+            const int* s = which.data() + each * i;
+            const auto of = [&](auto... k) { missed<sizeof...(k)>({&volts[s[k]]...}, {&miss[s[k]]...}); };
+            switch (std::min(each, int(which.size()) - each * i)) { case 1: of(0); break; case 2: of(0, 1); break; case 3: of(0, 1, 2); break; default: of(0, 1, 2, 3); }
+        });
         std::vector<double> most(tiles, 0.0), tried;
         off.assign(asked, 0.0);
         pin.assign(tiles, 0.0);
@@ -719,9 +737,15 @@ public:
                 if (std::get<2>(*at) != int(i)) seams.push_back({int(i), std::get<2>(*at), k < 2});
         }
     }
-    std::vector<double> missed(const std::vector<double>& u) const {
-        std::vector<double> now(level.size(), 0.0), weight(corners, 0.0);
-        std::vector<Vec> slope(elements.size()), mean(corners);
+    std::vector<double> missed(const std::vector<double>& u) const { std::vector<double> one; missed<1>({&u}, {&one}); return one; }
+    // For several states at once: what hangs on the copper is the same for all of them. Each comes out as it would by itself.
+    template <int kAll> void missed(const std::array<const std::vector<double>*, kAll>& volts_of, const std::array<std::vector<double>*, kAll>& to) const {
+        using All = std::array<double, kAll>;
+        struct Slope { All x{}, y{}; };
+        std::vector<All> u(corners), now(level.size(), All{});
+        for (int s = 0; s < kAll; s++) { const double* from = volts_of[s]->data(); for (int i = 0; i < corners; i++) u[i][s] = from[i]; }
+        std::vector<double> weight(corners, 0.0);
+        std::vector<Slope> slope(elements.size()), mean(corners);
         const auto share = [&](const Element& e, double (&w)[4]) {  // of each corner, at the middle of the copper; returns mm2
             const Piece& p = pieces[e.piece];
             const double x = e.size > 1 ? 0.5 : p.m.x / p.m.a, y = e.size > 1 ? 0.5 : p.m.y / p.m.a, side = e.size * h / (1 << p.level);
@@ -731,20 +755,30 @@ public:
         double w[4];
         for (size_t i = 0; i < elements.size(); i++) {
             const Element& e = elements[i];
-            const double area = share(e, w), side = e.size * h / (1 << pieces[e.piece].level), *v = u.data();
+            const double area = share(e, w), side = e.size * h / (1 << pieces[e.piece].level), low = w[0] + w[1], high = w[2] + w[3], left = w[0] + w[2], right = w[1] + w[3];
             const int* c = e.corner;
-            slope[i] = {((v[c[1]] - v[c[0]]) * (w[0] + w[1]) + (v[c[3]] - v[c[2]]) * (w[2] + w[3])) / side,
-                        ((v[c[2]] - v[c[0]]) * (w[0] + w[2]) + (v[c[3]] - v[c[1]]) * (w[1] + w[3])) / side};
-            for (int k = 0; k < 4; k++) { mean[c[k]] = mean[c[k]] + slope[i] * (w[k] * area); weight[c[k]] += w[k] * area; }
+            const All &a = u[c[0]], &b = u[c[1]], &d = u[c[2]], &f = u[c[3]];
+            Slope& g = slope[i];
+            for (int s = 0; s < kAll; s++) { g.x[s] = ((b[s] - a[s]) * low + (f[s] - d[s]) * high) / side; g.y[s] = ((d[s] - a[s]) * left + (f[s] - b[s]) * right) / side; }
+            for (int k = 0; k < 4; k++) {
+                const double part = w[k] * area;
+                Slope& m = mean[c[k]];
+                for (int s = 0; s < kAll; s++) { m.x[s] += g.x[s] * part; m.y[s] += g.y[s] * part; }
+                weight[c[k]] += part;
+            }
         }
         for (size_t i = 0; i < elements.size(); i++) {
             const Element& e = elements[i];
             const Piece& p = pieces[e.piece];
-            const double area = share(e, w);
-            Vec around{};
-            for (int k = 0; k < 4; k++) if (weight[e.corner[k]] > 0) around = around + mean[e.corner[k]] * (w[k] / weight[e.corner[k]]);
-            const Vec d = slope[i] - around;
-            now[tile_of(e)] += material.copper * board.thick[p.layer] * area * (d.x * d.x + d.y * d.y);
+            const double area = share(e, w), most = material.copper * board.thick[p.layer] * area;
+            Slope around{};
+            for (int k = 0; k < 4; k++) if (weight[e.corner[k]] > 0) {
+                const double part = w[k] / weight[e.corner[k]];
+                const Slope& m = mean[e.corner[k]];
+                for (int s = 0; s < kAll; s++) { around.x[s] += m.x[s] * part; around.y[s] += m.y[s] * part; }
+            }
+            All& tile = now[tile_of(e)];
+            for (int s = 0; s < kAll; s++) { const double x = slope[i].x[s] - around.x[s], y = slope[i].y[s] - around.y[s]; tile[s] += most * (x * x + y * y); }
         }
         // Under the metal of a part the solder takes what the copper has on average in a cell. What it varies by within one, over the resistance of the solder
         // there, is missed: that shows how the current crowds at the edge of the pad, also where one cell holds all of that.
@@ -752,7 +786,8 @@ public:
         for (const Rim& r : rims) if (r.pad >= 0) for (const Part& q : r.around.parts) solder[q.piece] += float(r.siemens / r.around.all * (q.w[0] + q.w[1] + q.w[2] + q.w[3]));
         for (size_t i = 0; i < elements.size(); i++) if (const Element& e = elements[i]; e.size == 1 && solder[e.piece] > 0) {
             const double side = h / (1 << pieces[e.piece].level);
-            now[tile_of(e)] += solder[e.piece] * (slope[i].x * slope[i].x + slope[i].y * slope[i].y) * side * side / 12;
+            All& tile = now[tile_of(e)];
+            for (int s = 0; s < kAll; s++) { const double x = slope[i].x[s], y = slope[i].y[s]; tile[s] += solder[e.piece] * (x * x + y * y) * side * side / 12; }
         }
         // No current goes through an edge of copper. Where that of a cell runs straight at one, there is a hole or a slit in it that
         // it doesn't feel, and its neighbours may all have the same, so their slopes agree. A round hole and a crack in a large
@@ -762,13 +797,16 @@ public:
         // Where a long slit ends in a cell, the bit of it in there costs as much heat as a disc round its end has with that radius (a crack that grows): 1.8 times its length
         // times the side of the cell. It has two edges, so what lies around counts for at most 3.6 sides.
         constexpr double kTip = 3.6;
-        std::vector<float> passes(pieces.size(), 0.0f);  // the slope that belongs to it
-        for (const Rim& r : rims) {
-            if (r.pad >= 0) continue;
-            double in = 0;
-            for (const auto& [i, w] : r.around.share) in += w * (u[i] - u[r.hub]);
-            const float through = float(std::abs(1e4 * in) / (r.open > 0 ? r.open : r.length));
-            for (const Part& q : r.around.parts) passes[q.piece] = std::max(passes[q.piece], through);
+        std::vector<std::array<float, kAll>> passes(pieces.size(), std::array<float, kAll>{});  // the slope that belongs to it
+        std::vector<All> into(rims.size());  // of each hole: what the copper round it is above it
+        for (size_t k = 0; k < rims.size(); k++) if (const Rim& r = rims[k]; r.pad < 0) {
+            All in{};
+            for (const auto& [i, w] : r.around.share) for (int s = 0; s < kAll; s++) in[s] += w * (u[i][s] - u[r.hub][s]);
+            into[k] = in;
+            for (int s = 0; s < kAll; s++) {
+                const float through = float(std::abs(1e4 * in[s]) / (r.open > 0 ? r.open : r.length));
+                for (const Part& q : r.around.parts) passes[q.piece][s] = std::max(passes[q.piece][s], through);
+            }
         }
         std::vector<std::array<float, 3>> edge(corners, std::array<float, 3>{});
         for (const Element& e : elements) if (e.size == 1) if (const Piece& p = pieces[e.piece]; p.edge[0] + p.edge[2] > 0)
@@ -776,60 +814,67 @@ public:
         for (size_t i = 0; i < elements.size(); i++) {
             const Element& e = elements[i];
             const Piece& p = pieces[e.piece];
-            const Vec g = slope[i];
-            const double all = g.x * g.x + g.y * g.y, side = h / (1 << p.level);
-            if (e.size > 1 || !(p.edge[0] + p.edge[2] > 0) || !(all > 0)) continue;
-            const double pass = passes[e.piece];
-            const auto meets = [&](const float* q) {
-                const double left = std::sqrt(std::max(0.0, g.x * g.x * q[0] + 2 * g.x * g.y * q[1] + g.y * g.y * q[2])) - pass * std::sqrt(q[0] + q[2]);
-                return left > 0 ? left * left : 0;
-            };
-            double around = 0;
-            for (int c : e.corner) around = std::max(around, meets(edge[c].data()));
-            now[tile_of(e)] += material.copper * board.thick[p.layer] * meets(p.edge) * side * std::min(around, kTip * side * all) / (4 * all);
+            if (e.size > 1 || !(p.edge[0] + p.edge[2] > 0)) continue;
+            const double side = h / (1 << p.level);
+            for (int s = 0; s < kAll; s++) {
+                const Vec g{slope[i].x[s], slope[i].y[s]};
+                const double all = g.x * g.x + g.y * g.y, pass = passes[e.piece][s];
+                if (!(all > 0)) continue;
+                const auto meets = [&](const float* q) {
+                    const double left = std::sqrt(std::max(0.0, g.x * g.x * q[0] + 2 * g.x * g.y * q[1] + g.y * g.y * q[2])) - pass * std::sqrt(q[0] + q[2]);
+                    return left > 0 ? left * left : 0;
+                };
+                double around = 0;
+                for (int c : e.corner) around = std::max(around, meets(edge[c].data()));
+                now[tile_of(e)][s] += material.copper * board.thick[p.layer] * meets(p.edge) * side * std::min(around, kTip * side * all) / (4 * all);
+            }
         }
         for (const Seam& m : seams) {  // what goes through the side by the one, and by the other; a third makes it as large as what a bent slope misses
             const Element &a = elements[m.small], &b = elements[m.large];
-            const double jump = m.level ? slope[m.small].y - slope[m.large].y : slope[m.small].x - slope[m.large].x;
             const double large = h / (1 << pieces[b.piece].level), small = a.size * h / (1 << pieces[a.piece].level) * (a.size > 1 ? 1 : pieces[a.piece].m.a);
-            now[tile_of(b)] += material.copper * board.thick[pieces[b.piece].layer] * large * small * jump * jump / 3;
+            for (int s = 0; s < kAll; s++) {
+                const double jump = m.level ? slope[m.small].y[s] - slope[m.large].y[s] : slope[m.small].x[s] - slope[m.large].x[s];
+                now[tile_of(b)][s] += material.copper * board.thick[pieces[b.piece].layer] * large * small * jump * jump / 3;
+            }
         }
         const auto enters = [&](int k) {  // the current that leaves this element at that corner
             static constexpr Moments full{1, 0.5, 0.5, 1.0 / 3, 1.0 / 3};
             const Element& p = elements[k / 4];
-            double m[4][4], sum = 0;
+            double m[4][4];
+            All sum{};
             stiffness(p.size > 1 ? full : pieces[p.piece].m, material.copper * board.thick[pieces[p.piece].layer], m);
-            for (int j = 0; j < 4; j++) sum += (k % 4 <= j ? m[k % 4][j] : m[j][k % 4]) * u[p.corner[j]];
+            for (int j = 0; j < 4; j++) for (int s = 0; s < kAll; s++) sum[s] += (k % 4 <= j ? m[k % 4][j] : m[j][k % 4]) * u[p.corner[j]][s];
             return sum;
         };
         for (const Early& e : early) {
             const Element &p = elements[e.p / 4], &q = elements[e.q / 4];
-            const double a = enters(e.p), b = enters(e.q);
-            if (a * b >= 0) continue;
+            const All a = enters(e.p), b = enters(e.q);
             // a cell more of the way in both, at most: so many squares as it is longer than wide. A sliver has other copper beside it: no more than 4
-            const double over = std::min(std::abs(a), std::abs(b)), squares = 1 / std::max(pieces[p.piece].m.a, 0.25) + 1 / std::max(pieces[q.piece].m.a, 0.25);
-            // Three times that, measured on 793 slits of a micrometre in every direction: the current also crowds round the end, and no slope in these cells shows it. Not in the smallest cells there are:
-            // what is said there can't get less, and once was right.
-            const double lost = (pieces[p.piece].level + 1 < kLevels ? 3 : 1) * over * over * squares / (material.copper * board.thick[pieces[p.piece].layer]);
-            now[tile_of(p)] += lost / 2; now[tile_of(q)] += lost / 2;
-            if (e.beyond >= 0) now[tile_of(elements[e.beyond])] += lost;
+            const double squares = 1 / std::max(pieces[p.piece].m.a, 0.25) + 1 / std::max(pieces[q.piece].m.a, 0.25);
+            for (int s = 0; s < kAll; s++) {
+                if (a[s] * b[s] >= 0) continue;
+                const double over = std::min(std::abs(a[s]), std::abs(b[s]));
+                // Three times that, measured on 793 slits of a micrometre in every direction: the current also crowds round the end, and no slope in these cells shows it. Not in the smallest cells there are:
+                // what is said there can't get less, and once was right.
+                const double lost = (pieces[p.piece].level + 1 < kLevels ? 3 : 1) * over * over * squares / (material.copper * board.thick[pieces[p.piece].layer]);
+                now[tile_of(p)][s] += lost / 2; now[tile_of(q)][s] += lost / 2;
+                if (e.beyond >= 0) now[tile_of(elements[e.beyond])][s] += lost;
+            }
         }
         // Current that enters through a hole much smaller than a cell crowds round it, and no slope in the cells shows that.
         // To cells of this size a hole looks as wide as a fifth of a cell; what is lost between there and its real edge is missed.
-        for (const Rim& r : rims) {
-            if (r.pad >= 0) continue;
-            double in = 0;
-            for (const auto& [i, w] : r.around.share) in += w * (u[i] - u[r.hub]);
-            const double sheet = material.copper * board.thick[r.layer], amps = 1e4 * sheet * in, radius = r.length / (2 * std::acos(-1.0));
+        for (size_t k = 0; k < rims.size(); k++) if (const Rim& r = rims[k]; r.pad < 0) {
+            const double sheet = material.copper * board.thick[r.layer], radius = r.length / (2 * std::acos(-1.0));
             for (const Part& q : r.around.parts) {
                 const Piece& p = pieces[q.piece];
                 const double narrow = std::log(0.2 * h / (1 << p.level) / radius);
                 if (narrow <= 0) continue;
                 const double mine = (q.w[0] + q.w[1] + q.w[2] + q.w[3]) / r.around.all;
-                now[(size_t(p.layer) * ny + (p.y / (kTile << p.level))) * nx + p.x / (kTile << p.level)] += mine * amps * amps * narrow / (2 * std::acos(-1.0) * sheet);
+                All& tile = now[(size_t(p.layer) * ny + (p.y / (kTile << p.level))) * nx + p.x / (kTile << p.level)];
+                for (int s = 0; s < kAll; s++) { const double amps = 1e4 * sheet * into[k][s]; tile[s] += mine * amps * amps * narrow / (2 * std::acos(-1.0) * sheet); }
             }
         }
-        return now;
+        for (int s = 0; s < kAll; s++) { to[s]->resize(now.size()); for (size_t t = 0; t < now.size(); t++) (*to[s])[t] = now[t][s]; }
     }
 
     // A tiny part of a full cell is added, so that a sliver of copper can't leave a corner hanging in the air.
@@ -904,7 +949,7 @@ private:
         std::vector<double> edge;                      // heights of level edges of copper
         std::vector<std::vector<Item>> copper, holes;  // what each row of tiles can meet
         std::vector<std::vector<Band>> bands;          // of each row of tiles
-        std::vector<Piece> pieces;                     // until they are put together; then `first` is where they start
+        std::vector<Piece> pieces;                     // of one row, until they are put together; then `first` is where those of the layer start
         std::vector<int> same;                         // corners of pieces that are one: 4 to a piece
         std::vector<Hang> hangs;
         int first = 0;
@@ -914,6 +959,7 @@ private:
     struct Entries {
         std::vector<int> row, column;
         std::vector<double> value;
+        void reserve(size_t many) { row.reserve(many); column.reserve(many); value.reserve(many); }
         void add(int i, int j, double v) {
             if (i < 0 || j < 0) return;
             row.push_back(std::max(i, j)); column.push_back(std::min(i, j)); value.push_back(v);
@@ -1060,25 +1106,27 @@ private:
             for (int k = line_from(lines_of, t.y); k < int(lines_of.y.size()) && line[k] < u.y; k++) put(k, t.x + (line[k] - t.y) * slope, down ? -1 : 1, slope);
             return;
         }
+        const Vec p = s.at[0], q = s.at.back();
+        const auto [from, to] = lines(lines_of, std::min(p.y, q.y) - s.r, std::max(p.y, q.y) + s.r);
+        for (int k = from; k < to; k++) if (const Span w = span_of(s, line[k]); w.b > w.a) { put(k, w.a, 1, w.lean_a); put(k, w.b, -1, w.lean_b); }
+    }
+    // From where to where a level line passes a disc, or a line with round ends. b < a: not at all
+    struct Span { double a = 1e30, b = -1e30, lean_a = 0, lean_b = 0; };
+    static Span span_of(const Shape& s, double y) {
         const Vec p = s.at[0], q = s.at.back(), d = q - p;
         const double l = length(d);
         const Vec side = l > 0 ? Vec{-d.y / l * s.r, d.x / l * s.r} : Vec{};
-        const auto [from, to] = lines(lines_of, std::min(p.y, q.y) - s.r, std::max(p.y, q.y) + s.r);
-        for (int k = from; k < to; k++) {
-            const double y = line[k];
-            double a = 1e30, b = -1e30;
-            double lean_a = 0, lean_b = 0;
-            const auto point = [&](double x, double lean) { if (x < a) { a = x; lean_a = lean; } if (x > b) { b = x; lean_b = lean; } };
-            for (Vec c : {p, q}) {
-                const double e = s.r * s.r - (y - c.y) * (y - c.y);
-                if (e >= 0) { const double x = std::sqrt(e), lean = (y - c.y) / std::max(x, 1e-9); point(c.x - x, lean); point(c.x + x, -lean); }
-            }
-            if (d.y != 0) for (Vec o : {p + side, p - side}) {
-                const double t = (y - o.y) / d.y;
-                if (t >= 0 && t <= 1) point(o.x + t * d.x, d.x / d.y);
-            }
-            if (b > a) { put(k, a, 1, lean_a); put(k, b, -1, lean_b); }
+        Span w;
+        const auto point = [&](double x, double lean) { if (x < w.a) { w.a = x; w.lean_a = lean; } if (x > w.b) { w.b = x; w.lean_b = lean; } };
+        for (Vec c : {p, q}) {
+            const double e = s.r * s.r - (y - c.y) * (y - c.y);
+            if (e >= 0) { const double x = std::sqrt(e), lean = (y - c.y) / std::max(x, 1e-9); point(c.x - x, lean); point(c.x + x, -lean); }
         }
+        if (d.y != 0) for (Vec o : {p + side, p - side}) {
+            const double t = (y - o.y) / d.y;
+            if (t >= 0 && t <= 1) point(o.x + t * d.x, d.x / d.y);
+        }
+        return w;
     }
 
     // The copper on each line between `from` and `to`: where any of the shapes turns round a point, one way or the other. An outline that crosses itself, as KiCad's
@@ -1121,13 +1169,22 @@ private:
         return i > cell(s, a) && b - (origin.x + i * s.cell) < 1e-9 ? i - 1 : i;
     }
 
-    void scan(int layer, const std::vector<const Shape*>& shapes, const std::vector<const Shape*>& holes) {
-        Layer& l = scans[layer];
-        level_edges(l, shapes);
-        l.copper = by_row(shapes);
-        l.holes = by_row(holes);
-        l.bands.resize(ny);
-        for (int row = 0; row < ny; row++) {
+    // Every layer row by row of tiles, each row with numbers of its own, on whoever is free. Then the rows are put together from the top down, so the numbers don't depend on who did what.
+    void scan(const std::vector<std::vector<const Shape*>>& shapes, const std::vector<std::vector<const Shape*>>& holes) {
+        std::vector<int> used;
+        for (int l = 0; l < int(shapes.size()); l++) if (!shapes[l].empty()) used.push_back(l);
+        team.run(int(used.size()), [&](int i) {
+            Layer& l = scans[used[i]];
+            level_edges(l, shapes[used[i]]);
+            l.copper = by_row(shapes[used[i]]);
+            l.holes = by_row(holes[used[i]]);
+            l.bands.resize(ny);
+        });
+        std::vector<Layer> rows(used.size() * size_t(ny));
+        std::vector<std::atomic<int64_t>> many(used.size());
+        team.split(int64_t(rows.size()), 4, [&](int64_t from, int64_t to) { for (int64_t i = from; i < to; i++) {
+            const int layer = used[size_t(i / ny)], row = int(i % ny);
+            Layer &l = scans[layer], &mine = rows[size_t(i)];
             const unsigned char* const levels = &level[(size_t(layer) * ny + row) * nx];
             for (int v = 0; v < kLevels; v++) {
                 int from = 0, to = nx;
@@ -1141,13 +1198,30 @@ private:
                 outline(s, l.copper[row], x0, x1, 0, int(s.y.size()), s.start, s.copper);
                 if (!l.holes[row].empty()) cut_out(s, l.holes[row], x0, x1);
                 if (std::any_of(levels, levels + nx, [&](int q) { return q != v; })) keep_level(s, levels);
-                pieces_of(s, l, layer);
+                pieces_of(s, mine, layer);
                 l.bands[row].push_back(std::move(s));
             }
-            if (l.bands[row].size() > 1) join_sideways(l, l.bands[row], levels);
-            if (row) for (const Band& a : l.bands[row - 1]) for (const Band& b : l.bands[row]) join_down(l, a, b);
-        }
-        settle(l);
+            if ((many[size_t(i / ny)] += int64_t(mine.pieces.size())) * kBytesOfCell > most_bytes) throw TooLarge("cells");
+            if (l.bands[row].size() > 1) join_sideways(mine, l.bands[row], levels);
+        } });
+        int64_t in_all = 0;
+        for (int l = 0; l < int(scans.size()); l++) { scans[l].first = int(in_all); if (const auto at = std::find(used.begin(), used.end(), l); at != used.end()) in_all += many[size_t(at - used.begin())]; }
+        pieces.resize(size_t(in_all));
+        team.run(int(used.size()), [&](int i) {
+            Layer& l = scans[used[i]];
+            l.same.reserve(4 * size_t(many[i]));
+            int before = 0;
+            for (int row = 0; row < ny; before = int(l.same.size() / 4), row++) {
+                Layer& mine = rows[size_t(i) * ny + row];
+                std::copy(mine.pieces.begin(), mine.pieces.end(), pieces.begin() + l.first + before);
+                for (int c : mine.same) l.same.push_back(c + 4 * before);
+                for (const Hang& g : mine.hangs) l.hangs.push_back({g.fine + 4 * before, g.a + 4 * before, g.b + 4 * before, g.part});
+                for (Band& s : l.bands[row]) for (int& p : s.piece) if (p >= 0) p += before;
+                mine = {};
+                if (row) for (const Band& a : l.bands[row - 1]) for (const Band& b : l.bands[row]) join_down(l, a, b);
+            }
+            settle(l);
+        });
     }
 
     void keep_level(Band& s, const unsigned char* levels) const {  // only what lies in tiles of its own level
@@ -1204,19 +1278,23 @@ private:
         return w && parallel(right(*w), v) && ends(q.copper[j], -down) && across(back(v), back(right(*w)), -down, -u.x);
     }
 
-    // Copper on line k of p and line m of q that overlaps, in steps of the smaller cells: f(chunk of p, chunk of q).
-    template <class F> void overlaps(const Band& p, int k, const Band& q, int m, F f) const {
+    // Copper on line k of p and line m of q that overlaps and is joined there: f(interval of p, interval of q, from which to which of the smaller cells).
+    template <class F> void joined(const Band& p, int k, const Band& q, int m, F f) const {
         const Band& fine = p.level > q.level ? p : q;
-        const int to_p = fine.level - p.level, to_q = fine.level - q.level;
         for (int i = p.start[k], j = q.start[m]; i < p.start[k + 1] && j < q.start[m + 1];) {
             const Interval &u = p.copper[i], &v = q.copper[j];
             const double a = std::max(u.a, v.a), b = std::min(u.b, v.b);
-            if (b - a > 1e-9 && !slit_between(p, k, i, q, m, j, false) && !slit_between(p, k, i, q, m, j, true)) {
-                const int pc = cell(p, u.a), qc = cell(q, v.a), pe = last_cell(p, u.a, u.b), qe = last_cell(q, v.a, v.b);
-                for (int c = cell(fine, a), e = last_cell(fine, a, b); c <= e; c++) f(u.chunk + std::clamp(c >> to_p, pc, pe) - pc, v.chunk + std::clamp(c >> to_q, qc, qe) - qc);
-            }
+            if (b - a > 1e-9 && !slit_between(p, k, i, q, m, j, false) && !slit_between(p, k, i, q, m, j, true)) f(u, v, cell(fine, a), last_cell(fine, a, b));
             if (u.b < v.b) i++; else j++;
         }
+    }
+    // The same cell by cell: f(chunk of p, chunk of q)
+    template <class F> void overlaps(const Band& p, int k, const Band& q, int m, F f) const {
+        const int level = std::max(p.level, q.level), to_p = level - p.level, to_q = level - q.level;
+        joined(p, k, q, m, [&](const Interval& u, const Interval& v, int from, int to) {
+            const int pc = cell(p, u.a), qc = cell(q, v.a), pe = last_cell(p, u.a, u.b), qe = last_cell(q, v.a, v.b);
+            for (int c = from; c <= to; c++) f(u.chunk + std::clamp(c >> to_p, pc, pe) - pc, v.chunk + std::clamp(c >> to_q, qc, qe) - qc);
+        });
     }
 
     void pieces_of(Band& s, Layer& l, int layer) {
@@ -1229,6 +1307,9 @@ private:
         struct Seen { int line = -1; double wide = 0, was = 0, lean = 0; };  // of a piece: its width on a line and on the one before, and what slanting edges explain
         std::vector<Seen> seen;
         const int none = int(l.pieces.size());
+        struct Both { int a, b, from, to; };  // chunks of two lines that are joined, from this cell to that one
+        std::vector<Both> ties;
+        std::vector<int> count, until, mine;
         for (int y = 0; y + 1 < int(s.row.size()); y++) {
             // Level edges are met by no line. They show as copper that is on one line and not on the next.
             const auto level_edge = [&](Piece& p, Seen& q, int line) {
@@ -1237,8 +1318,31 @@ private:
                 if (more > 0.02) { p.edge[2] += float(more); p.face[1] += float(q.was > q.wide ? more : -more); }
                 q.was = q.line + 1 == line ? q.wide : 0; q.wide = q.lean = 0;
             };
-            // copper on two lines that overlaps is joined
-            for (int k = s.row[y] + 1; k < s.row[y + 1]; k++) overlaps(s, k - 1, s, k, [&](int a, int b) { a = root(a); b = root(b); of[std::max(a, b)] = std::min(a, b); });
+            // Most cells are plain: every line of theirs is copper from side to side, not even its edge lies in them, and it is joined to the next line. Those are known at once, a whole run of them.
+            const int top = s.row[y], lines = s.row[y + 1] - top;
+            int low = 0, wide = 0;  // the cells that the first line meets
+            if (lines && s.start[top] < s.start[top + 1]) { low = cell(s, s.copper[s.start[top]].a); const Interval& p = s.copper[s.start[top + 1] - 1]; wide = last_cell(s, p.a, p.b) - low + 1; }
+            constexpr int kFull = 1 << 16;
+            count.assign(wide + 1, 0);  // how many more, or fewer, of these a cell has than the one before it: kFull for each full line, 1 for each two that are joined
+            const auto add = [&](int from, int to, int what) { from = std::max(from - low, 0); to = std::min(to - low + 1, wide); if (from < to) { count[from] += what; count[to] -= what; } };
+            for (int k = top; k < top + lines; k++) for (int i = s.start[k]; i < s.start[k + 1]; i++) {
+                const Interval& p = s.copper[i];
+                const int from = cell(s, p.a), to = last_cell(s, p.a, p.b);
+                add(from + (p.lean_a != kNoEdge || (p.a - origin.x) / s.cell - from > 0), to - (p.lean_b != kNoEdge || (p.b - origin.x) / s.cell - to < 1), kFull);
+            }
+            ties.clear();
+            for (int k = top + 1; k < top + lines; k++) joined(s, k - 1, s, k, [&](const Interval& u, const Interval& v, int from, int to) { add(from, to, 1); ties.push_back({u.chunk + from - cell(s, u.a), v.chunk + from - cell(s, v.a), from, to}); });
+            until.assign(wide + 1, 0);  // of a plain cell: where its run ends. Else 0
+            for (int c = 0, sum = 0; c < wide; c++) until[c] = (sum += count[c]) == lines * kFull + lines - 1;
+            for (int c = wide - 1; c >= 0; c--) if (until[c]) until[c] = until[c + 1] ? until[c + 1] : c + 1;
+            mine.resize(wide);
+            const auto run = [&](int c) { return c >= low && c < low + wide && until[c - low] ? until[c - low] + low : 0; };
+            // elsewhere: copper on two lines that overlaps is joined
+            for (const Both& t : ties) for (int c = t.from; c <= t.to; c++) {
+                if (const int end = run(c)) { c = end - 1; continue; }
+                const int a = root(t.a + c - t.from), b = root(t.b + c - t.from);
+                of[std::max(a, b)] = std::min(a, b);
+            }
             for (int k = s.row[y]; k < s.row[y + 1]; k++) {
                 const double v = (s.y[k] - origin.y) / s.cell - s.first - y, thick = s.thick[k], vv = v * v + thick * thick / 12;
                 for (int i = s.start[k]; i < s.start[k + 1]; i++) {
@@ -1246,6 +1350,21 @@ private:
                     const int from = cell(s, p.a), to = last_cell(s, p.a, p.b);
                     int left = -1;
                     for (int c = from; c <= to; c++) {
+                        if (const int end = run(c)) {
+                            if (k == top) for (int q = c; q < end; q++) {
+                                const int me = mine[q - low] = int(l.pieces.size());
+                                l.pieces.push_back({q, s.first + y, layer, s.level, {1, 0.5, 0.5, 1. / 3, 1. / 3}, {}});
+                                for (int i = 0; i < 4; i++) l.same.push_back(4 * me + i);
+                                seen.push_back({top + lines - 1, 1, 1, 0});
+                                if (q > c) { one(l, 4 * me - 3, 4 * me); one(l, 4 * me - 1, 4 * me + 2); }
+                            }
+                            if (double(l.pieces.size()) * kBytesOfCell > most_bytes) throw TooLarge("cells");
+                            std::copy(mine.begin() + (c - low), mine.begin() + (end - low), s.piece.begin() + (p.chunk + c - from));
+                            if (const int me = mine[c - low]; left >= 0) { one(l, 4 * left + 1, 4 * me); one(l, 4 * left + 3, 4 * me + 2); }
+                            left = mine[end - 1 - low];
+                            c = end - 1;
+                            continue;
+                        }
                         const int chunk = p.chunk + c - from, r = root(chunk);
                         if (s.piece[r] < 0) {
                             s.piece[r] = int(l.pieces.size());
@@ -1287,7 +1406,8 @@ private:
 
     // Two pieces that touch along the side of a cell. Corners of p: a and b; of q: c and d. In x or in y, whichever way the side runs.
     void side_by_side(Layer& l, int p, int a, int b, int q, int c, int d, bool in_x) {
-        const Piece &u = l.pieces[p], &v = l.pieces[q];
+        const Piece* const all = l.pieces.empty() ? pieces.data() + l.first : l.pieces.data();  // a row has its own until the rows are put together
+        const Piece &u = all[p], &v = all[q];
         if (u.level < v.level) { side_by_side(l, q, c, d, p, a, b, in_x); return; }
         const int by = u.level - v.level, steps = 1 << by, at = in_x ? u.x - (v.x << by) : u.y - (v.y << by);
         for (int k = 0; k < 2; k++) {
@@ -1444,7 +1564,72 @@ private:
         return -1;
     }
 
-    // Points all along the edge of a hole, each counted at the copper just outside it.
+    // The piece that touches a hole at this point of its edge, or -1. Copper that only comes near doesn't count, however large the cells are. A line that crosses the hole was cut at its edge, so
+    // copper that touches begins exactly there. Where no line crosses it near this point, such as along a level slot, or where that says something else than what lies straight out from here, one
+    // is drawn just outside of the edge.
+    int beside(int layer, const Shape& hole, Vec at, Vec out, double size) const {
+        constexpr double kTouches = 1e-5;  // mm: files are written in millionths
+        const Layer& l = scans[layer];
+        const bool right = out.x >= 0;
+        int next = piece_at(layer, at + out * (0.1 * size));
+        if (next < 0) next = piece_at(layer, at + out * (0.2 * size));
+        enum { nothing, yes, no } touches = nothing;  // what the nearest line says
+        bool near = false;                            // does it leave the hole less than a third of a cell from here
+        int mine = -1;
+        Vec q = at;
+        for (int tries = 0; tries < 3 && touches == nothing; tries++) {
+            const int row = down(q.y), v = level_at(layer, across(q.x), row);
+            const auto s = std::find_if(l.bands[row].begin(), l.bands[row].end(), [&](const Band& b) { return b.level == v; });
+            if (s == l.bands[row].end()) break;
+            const int k = line_from(*s, q.y);
+            int line = -1;
+            Span w;
+            for (int c : {k - 1, k}) if (c >= 0 && c < int(s->y.size()) && (line < 0 || std::abs(s->y[c] - q.y) < std::abs(s->y[line] - q.y))) if (const Span x = span_of(hole, s->y[c]); x.b > x.a) { line = c; w = x; }
+            const double x = right ? w.b : w.a, past = right ? x + 1e-8 : x - 1e-8;
+            if (line < 0 || std::abs(x - at.x) > hole.r) break;
+            if (level_at(layer, across(past), row) != v) { q = {past, s->y[line]}; continue; }  // it leaves the hole among cells of another size: those have lines of their own
+            near = std::abs(x - at.x) < size / 3;
+            const auto begin = s->copper.begin() + s->start[line], end = s->copper.begin() + s->start[line + 1];
+            const auto j = std::partition_point(begin, end, [&](const Interval& i) { return (right ? i.a : i.b) < x - kTouches; });
+            touches = j != end && (right ? j->a : j->b) <= x + kTouches ? yes : no;
+            if (touches == no) break;
+            const int from = cell(*s, j->a);
+            mine = l.first + s->piece[j->chunk + std::clamp(cell(*s, std::clamp(at.x + out.x * 0.1 * size, j->a, j->b)), from, last_cell(*s, j->a, j->b)) - from];
+        }
+        const auto root = [&](int i) { while (l.same[i] != i) i = l.same[i]; return i; };
+        const auto joined = [&](int a, int b) {  // the same piece, or two that have a corner in common
+            if (a < 0 || b < 0 || a == b) return a == b && a >= 0;
+            for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) if (root(4 * (a - l.first) + i) == root(4 * (b - l.first) + j)) return true;
+            return false;
+        };
+        if (near) return touches == no ? -1 : joined(next, mine) ? next : mine;  // `mine` where what lies straight out from here isn't joined to it
+        // The line leaves the hole further on. Is there copper right outside of the edge here, and does it lead to what lies straight out?
+        const int first = first_beyond(layer, at, out.y > 0);
+        if (touches == yes && joined(first, next)) return next;
+        const Vec o = at + out * kTouches;
+        const int row = down(o.y);
+        Band one;
+        one.cell = h; one.y = {o.y}; one.row = {0, 1}; one.first = int((o.y - origin.y) / h);
+        outline(one, l.copper[row], o.x, o.x, 0, 1, one.start, one.copper);
+        cut_out(one, l.holes[row], o.x, o.x);
+        if (std::none_of(one.copper.begin(), one.copper.end(), [&](const Interval& i) { return i.a <= o.x && o.x <= i.b; })) return -1;
+        return joined(first, next) ? next : first >= 0 ? first : mine >= 0 ? mine : next;
+    }
+    // The piece at this place on the first line above or below it, or -1
+    int first_beyond(int layer, Vec at, bool below) const {
+        const Layer& l = scans[layer];
+        const int row = down(at.y), v = level_at(layer, across(at.x), row);
+        const auto s = std::find_if(l.bands[row].begin(), l.bands[row].end(), [&](const Band& b) { return b.level == v; });
+        if (s == l.bands[row].end()) return -1;
+        const int k = line_from(*s, at.y) - !below;
+        if (k < 0 || k >= int(s->y.size())) return -1;
+        const auto begin = s->copper.begin() + s->start[k], end = s->copper.begin() + s->start[k + 1];
+        const auto j = std::partition_point(begin, end, [&](const Interval& i) { return i.b <= at.x; });
+        if (j == end || j->a > at.x) return -1;
+        const int from = cell(*s, j->a);
+        return l.first + s->piece[j->chunk + std::clamp(cell(*s, at.x), from, last_cell(*s, j->a, j->b)) - from];
+    }
+
     // The end of a track that goes on as a formula: `into` points to where there is copper.
     Contact face_of(int layer, Vec middle, Vec into, double r) const {
         Contact c;
@@ -1473,6 +1658,7 @@ private:
         return c;
     }
 
+    // Points all along the edge of a hole, each counted at the copper just outside it.
     Contact rim_of(int layer, const Shape& hole) const {
         Contact c;
         if (scans[layer].bands.empty()) return c;
@@ -1496,16 +1682,21 @@ private:
         const int n = std::max(32, int(std::ceil(4 * whole / least)));
         for (int i = 0; i < n; i++) {
             const auto [at, out] = place(whole * (i + 0.5) / n);
-            for (double away : {0.1, 0.2}) {
-                const int piece = piece_at(layer, at + out * (away * size(at)));
-                if (piece < 0) continue;
-                const double cells = h / (1 << pieces[piece].level), u = (at.x - origin.x) / cells - pieces[piece].x, v = (at.y - origin.y) / cells - pieces[piece].y, w = whole / n;
-                if (c.parts.empty() || c.parts.back().piece != piece) c.parts.push_back({piece, {}});
-                double* to = c.parts.back().w;
-                to[0] += w * (1 - u) * (1 - v); to[1] += w * u * (1 - v); to[2] += w * (1 - u) * v; to[3] += w * u * v;
-                c.all += w;
-                break;
-            }
+            const int piece = beside(layer, hole, at, out, size(at));
+            if (piece < 0) continue;
+            const double cells = h / (1 << pieces[piece].level), w = whole / n;
+            const double u = std::clamp((at.x - origin.x) / cells - pieces[piece].x, -0.2, 1.2), v = std::clamp((at.y - origin.y) / cells - pieces[piece].y, -0.2, 1.2);
+            if (c.parts.empty() || c.parts.back().piece != piece) c.parts.push_back({piece, {}});
+            double* to = c.parts.back().w;
+            to[0] += w * (1 - u) * (1 - v); to[1] += w * u * (1 - v); to[2] += w * (1 - u) * v; to[3] += w * u * v;
+            c.all += w;
+        }
+        // Where the hole just reaches the edge of its copper, slivers are left that lead nowhere. What hangs on those finds no way on, so they only count where there is nothing else.
+        const auto sliver = [&](const Part& p) { return pieces[p.piece].m.a < 0.01; };
+        if (std::any_of(c.parts.begin(), c.parts.end(), sliver) && !std::all_of(c.parts.begin(), c.parts.end(), sliver)) {
+            std::erase_if(c.parts, sliver);
+            c.all = 0;
+            for (const Part& p : c.parts) for (double w : p.w) c.all += w;
         }
         return c;
     }
@@ -1663,18 +1854,28 @@ private:
     }
 
     void number_corners() {
-        std::vector<int> number;
-        for (Layer& l : scans) {
-            number.assign(l.same.size(), -1);
+        std::vector<int> begins(scans.size() + 1, 0);  // each layer by itself, then one after the other
+        std::vector<std::vector<int>> number(scans.size());
+        team.run(int(scans.size()), [&](int k) {
+            Layer& l = scans[k];
+            number[k].assign(l.same.size(), -1);
             for (size_t i = 0; i < l.same.size(); i++) {
-                const int r = corner_root(l, int(i));
-                if (number[r] < 0) number[r] = corners++;
-                pieces[l.first + i / 4].corner[i % 4] = number[r];
+                int& mine = number[k][size_t(corner_root(l, int(i)))];
+                if (mine < 0) mine = begins[size_t(k) + 1]++;
+                pieces[l.first + i / 4].corner[i % 4] = mine;
             }
-            between.resize(corners);
-            for (const Hang& g : l.hangs) between[number[corner_root(l, g.fine)]] = {number[corner_root(l, g.a)], number[corner_root(l, g.b)], g.part};
+        });
+        for (size_t k = 0; k < scans.size(); k++) begins[k + 1] += begins[k];
+        corners = begins.back();
+        between.resize(corners);
+        team.run(int(scans.size()), [&](int k) {
+            Layer& l = scans[k];
+            const int first = begins[k];
+            const auto at = [&](int i) { return first + number[k][size_t(corner_root(l, i))]; };
+            if (first) for (size_t i = 0; i < l.same.size(); i += 4) for (int& c : pieces[l.first + i / 4].corner) c += first;
+            for (const Hang& g : l.hangs) between[at(g.fine)] = {at(g.a), at(g.b), g.part};
             l.same = {}; l.hangs = {}; l.copper = {}; l.holes = {}; l.edge = {};
-        }
+        });
         only_one_part();
         for (Rim& r : rims) { shares(r.around); r.hub = corners++; }
         between.resize(corners);
@@ -1696,19 +1897,16 @@ private:
         for (size_t i = 0; i < pieces.size(); i++) plain[i] = pieces[i].m.a > 1 - 1e-9;
         for (const Contact& c : contacts) for (const Part& p : c.parts) plain[p.piece] = 0;
         for (const Rim& r : rims) for (const Part& p : r.around.parts) plain[p.piece] = 0;
-        std::vector<int> group[kLevels];
-        for (size_t from = 0; from < pieces.size();) {
-            for (auto& g : group) g.clear();
-            size_t i = from;
-            for (; i < pieces.size() && pieces[i].layer == pieces[from].layer; i++) if (plain[i]) group[pieces[i].level].push_back(int(i));
-            for (const auto& g : group) if (!g.empty()) blocks_among(g, gone);
-            from = i;
-        }
+        std::vector<std::vector<int>> group(size_t(kLevels) * scans.size());  // each layer and size of cell by itself: they have no corner of a block in common
+        team.run(int(scans.size()), [&](int l) { for (size_t i = scans[l].first, end = l + 1 < int(scans.size()) ? size_t(scans[l + 1].first) : pieces.size(); i < end; i++) if (plain[i]) group[size_t(l) * kLevels + pieces[i].level].push_back(int(i)); });
+        std::vector<std::vector<Element>> blocks(group.size());
+        team.run(int(group.size()), [&](int g) { if (!group[g].empty()) blocks_among(group[g], gone, blocks[g]); });
+        for (const auto& b : blocks) elements.insert(elements.end(), b.begin(), b.end());
         // two blocks of the same size share a side: nothing uses the corner halfway, so it doesn't matter that it is tied
         for (size_t i = 0; i < pieces.size(); i++)
             if (!gone[i]) elements.push_back({int(i), 1, {pieces[i].corner[0], pieces[i].corner[1], pieces[i].corner[2], pieces[i].corner[3]}});
     }
-    void blocks_among(const std::vector<int>& among, std::vector<char>& gone) {  // all on one layer and of one level
+    void blocks_among(const std::vector<int>& among, std::vector<char>& gone, std::vector<Element>& out) {  // all on one layer and of one level
         if (among.size() < 49) return;  // the smallest block is 2 by 2, with room round it
         int x0 = 1 << 30, y0 = 1 << 30, x1 = 0, y1 = 0;
         for (int i : among) { const Piece& p = pieces[i]; x0 = std::min(x0, p.x); x1 = std::max(x1, p.x); y0 = std::min(y0, p.y); y1 = std::max(y1, p.y); }
@@ -1716,7 +1914,7 @@ private:
         if (double(nx) * ny > 6.0 * double(among.size()) && std::max(nx, ny) > 32) {  // mostly empty, such as a track across the board: each half by itself
             std::vector<int> half[2];
             for (int i : among) half[nx > ny ? pieces[i].x - x0 > nx / 2 : pieces[i].y - y0 > ny / 2].push_back(i);
-            for (const auto& one : half) blocks_among(one, gone);
+            for (const auto& one : half) blocks_among(one, gone, out);
             return;
         }
         std::vector<int> at(size_t(nx) * ny, -1);
@@ -1754,7 +1952,7 @@ private:
                 if (gone[at[size_t(Y) * nx + X]]) continue;  // inside a larger one
                 for (int j = 0; j < s; j++) for (int i = 0; i < s; i++) gone[at[size_t(Y + j) * nx + X + i]] = 1;
                 const int c[4] = {cell_at(X, Y).corner[0], cell_at(X + e, Y).corner[1], cell_at(X, Y + e).corner[2], cell_at(X + e, Y + e).corner[3]};
-                elements.push_back({at[size_t(Y) * nx + X], s, {c[0], c[1], c[2], c[3]}});
+                out.push_back({at[size_t(Y) * nx + X], s, {c[0], c[1], c[2], c[3]}});
                 between[cell_at(X + half, Y).corner[0]] = {c[0], c[1]};
                 between[cell_at(X, Y + half).corner[0]] = {c[0], c[2]};
                 between[cell_at(X + e, Y + half).corner[1]] = {c[1], c[3]};
@@ -1853,7 +2051,7 @@ inline Answer answer(const Board& b, int net, const std::vector<Terminal>& pins,
     std::vector<unsigned char> level;
     std::vector<State> before, change;  // change: from the coarser to the finer of the two rounds that show it
     std::vector<State> first;           // the round before `before`
-    constexpr int kRounds = 7;
+    constexpr int kRounds = 7, kMostRounds = 12, kCheap = 50'000;  // cells of all rounds: below that one more round takes milliseconds, and the first ones may each find only one more bend
     std::vector<double> step;  // how much the heat changed in the round before
     std::vector<double> missed;  // and how much was still missing after it, by the slopes
     bool partly = false;       // in that round only the worst cells got smaller, so the next change needn't be less than that one: then it has to be less than what was missing
@@ -1862,18 +2060,17 @@ inline Answer answer(const Board& b, int net, const std::vector<Terminal>& pins,
     std::vector<std::pair<int, int>> open;          // state and pin that are in doubt; pin -1: the heat
     try {
     Sparse solver(threads);
-    {
-        const Conductor c(b, net, copper, cell, pins);
-        level = c.narrow_places();
-        c.thin_copper(copper, level);
-    }
+    auto now_cut = std::make_unique<Conductor>(b, net, copper, cell, pins, std::vector<unsigned char>{}, &solver.helpers());  // how the copper is cut in this round
+    level = now_cut->narrow_places();
+    now_cut->thin_copper(copper, level);
     for (a.rounds = 1;; a.rounds++) {
-        Conductor c(b, net, copper, cell, pins, level, &solver.helpers());
+        if (a.rounds > 1 || level != now_cut->level) { now_cut.reset(); now_cut = std::make_unique<Conductor>(b, net, copper, cell, pins, level, &solver.helpers()); }
+        Conductor& c = *now_cut;
         const std::vector<State> now = c.solve(pins, amps, solver, pins.size() > 2 ? 4 : 0);
-        const std::vector<double> doubt = c.doubt(now, judged);
         if (cut) *cut = {copper, cell, level};
+        std::vector<double> doubt;
         std::vector<Finer> finer_at;
-        if (look) finer_at = look(c, copper);
+        solver.helpers().run(look ? 2 : 1, [&](int which) { if (which == 0) doubt = c.doubt(now, judged); else finer_at = look(c, copper); });  // the one asks nothing of the other
         a.alone = c.alone; a.first = c.firsts(); a.mismatch = std::max(a.mismatch, c.mismatch); a.cells += int(c.elements.size());
         if (halving != looking) {
             if (halving == all) {
@@ -1893,6 +2090,7 @@ inline Answer answer(const Board& b, int net, const std::vector<Terminal>& pins,
             double most = 0;
             bool settled = true;
             const double left = small ? 1.0 : 1 / 1.4;  // of the change
+            const bool last = a.rounds >= (a.cells < kCheap ? kMostRounds : kRounds);
             for (size_t s = 0; s < now.size(); s++) {
                 if (!(now[s].heat > 0)) continue;
                 const double rose = (now[s].heat - before[s].heat) / now[s].heat;
@@ -1913,10 +2111,10 @@ inline Answer answer(const Board& b, int net, const std::vector<Terminal>& pins,
                 };
                 a.states[s].heat += judge(change[s].heat, now[s].heat, -1);
                 for (size_t t = 0; t < pins.size(); t++) a.states[s].volts[t] += a.change[s][t] = judge(change[s].volts[t], Conductor::spread_of(now[s]), int(t));
-                if (!even && a.rounds >= kRounds) a.off[s] = std::max({a.off[s], std::abs(rose), step.empty() ? 0.0 : std::abs(step[s])});
+                if (!even && last) a.off[s] = std::max({a.off[s], std::abs(rose), step.empty() ? 0.0 : std::abs(step[s])});
                 if (counts) most = std::max(most, least);
             }
-            if ((most <= certain && settled) || a.rounds >= kRounds) return a;
+            if ((most <= certain && settled) || last) return a;
         }
         if (!before.empty()) {
             step.assign(now.size(), 0.0);

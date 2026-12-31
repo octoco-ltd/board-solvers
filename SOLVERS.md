@@ -99,9 +99,9 @@ anything mechanical.
 |---|---|---|---|
 | Board reader | KiCad file to copper, pads, vias, layers | all | `src/board.hpp`. Lacks: the laminate's electric values, values of parts |
 | Cells | Cuts any copper into cells that are small only where they must be, holes and layers joined | 1, 2, 4, and capacitance | Works, but **inside** `src/copper.hpp`, mixed with direct current |
-| Which thing it is | To which track, via, pad or area a spot of copper belongs, and which tracks are one route | 1, 2, 4 | `src/things.hpp`, knows no physics |
+| Which thing it is | Is there copper at a point, to which track, via, pad or area does it belong, and which tracks are one route | 1, 2, 4 | `src/things.hpp`, knows no physics |
 | Equations | Millions of unknowns, and how certain the answer is | all but the full field | `src/sparse.hpp`, for real numbers. 2 and 3 need complex ones |
-| Threads | Spreads work over the cores | all | Inside `src/sparse.hpp` |
+| Threads | One crew for the whole program: long jobs side by side, and who is free helps the longest one first | all | `Team`, inside `src/sparse.hpp` |
 | Until it is sure | Solves, sees where it is unsure, cuts finer there, says how far off it can be | 1, 2, 4 | Works, but inside `src/copper.hpp` |
 | Memory | Only what changed is worked out again | all | `src/remember.hpp`, knows no physics |
 | What to change first | Which track, via or part the answer hangs on | 1, 2, 4, 5 | `src/why.hpp`, for direct current |

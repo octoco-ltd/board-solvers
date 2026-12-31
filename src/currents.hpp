@@ -96,9 +96,10 @@ private:
         return x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x);
     }
     static bool within(const Stretch& q, const Stretch& free) { return free.of == q.of && length(free.a - q.a) + length(free.b - q.b) < length(free.b - free.a); }
-    const std::vector<int>* close(int layer, Vec at) const {
+    const std::vector<int>& close(int layer, Vec at) const {
+        static const std::vector<int> none;
         const auto here = near[layer].find({int(std::floor(at.x / kSquare)), int(std::floor(at.y / kSquare))});
-        return here == near[layer].end() ? nullptr : &here->second;
+        return here == near[layer].end() ? none : here->second;
     }
     // In the cells current is kept exactly, at every corner. So the current through a stretch is the same for whatever rises from 0 at all that lies
     // before it to 1 at all that lies after it, if every cell in which it rises is counted. A cell that can hold other copper as well, beside the
@@ -295,7 +296,7 @@ private:
         to_keep.side.assign(free.size(), 0.0);
         std::vector<std::vector<Cell>> cells(free.size());
         std::vector<char> by_formula(free.size(), 0);  // a part of it was left out of the cells
-        for (const Stretch& q : copper.straight) for (int k : *close(q.layer, q.a)) by_formula[k] = by_formula[k] || within(q, free[k]);
+        for (const Stretch& q : copper.straight) for (int k : close(q.layer, q.a)) by_formula[k] = by_formula[k] || within(q, free[k]);
         areas.resize(board.layers.size());
         std::vector<Vec> place(c.corners);
         for (const Conductor::Element& e : c.elements) {
@@ -350,6 +351,26 @@ private:
                 flow.x -= amount * ((u1 - u0) * (1 - y) + (u3 - u2) * y); flow.y -= amount * ((u2 - u0) * (1 - x) + (u3 - u1) * x);
             }
         };
+        // Cells with the edge of a pad through them: only the part of their copper beside the pad counts. Of 16 points in the cell, how many are copper, how many of those lie beside the pad, and where
+        struct Beside { Vec sum; int copper = 0, count = 0; };
+        std::vector<Beside> beside(c.elements.size());
+        c.helpers().split(int64_t(c.elements.size()), 1000, [&](int64_t first, int64_t last) { for (int64_t which = first; which < last; which++) {
+            const Conductor::Element& e = c.elements[size_t(which)];
+            const Conductor::Piece& p = c.pieces[e.piece];
+            const double size = c.h / (1 << p.level), side = e.size * size, x = e.size > 1 ? 0.5 : p.m.x / p.m.a, y = e.size > 1 ? 0.5 : p.m.y / p.m.a, area = (e.size > 1 ? 1 : p.m.a) * side * side;
+            const Vec low{c.origin.x + p.x * size, c.origin.y + p.y * size};
+            if (!areas[p.layer].by_pad[areas[p.layer].at({low.x + x * side, low.y + y * side})]) continue;
+            int under = 0;
+            for (Vec corner : {low, low + Vec{side, 0}, low + Vec{0, side}, low + Vec{side, side}}) under += pads.at(p.layer, corner).first == Thing::pad;
+            if (under == 0 || under == 4) continue;
+            Beside& q = beside[size_t(which)];
+            for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+                const Vec in{(i + 0.5) / 4, (j + 0.5) / 4}, at = low + in * side;
+                if (area < 0.999 * side * side && !all.copper(p.layer, at)) continue;
+                q.copper++;
+                if (pads.at(p.layer, at).first != Thing::pad) { q.sum = q.sum + in; q.count++; }
+            }
+        } });
         std::vector<std::vector<int>> of_layer(areas.size());  // no two layers write in the same place
         for (size_t i = 0; i < c.elements.size(); i++) of_layer[c.pieces[c.elements[i].piece].layer].push_back(int(i));
         c.helpers().run(int(areas.size()), [&](int layer) { for (int which : of_layer[layer]) {
@@ -359,7 +380,7 @@ private:
             const double x = e.size > 1 ? 0.5 : p.m.x / p.m.a, y = e.size > 1 ? 0.5 : p.m.y / p.m.a, area = (e.size > 1 ? 1 : p.m.a) * side * side;
             const int* n = e.corner;
             const Vec low{c.origin.x + p.x * size, c.origin.y + p.y * size}, middle{low.x + x * side, low.y + y * side};
-            if (const std::vector<int>* some = close(p.layer, middle)) for (int i : *some) if (!by_formula[i]) {
+            for (int i : close(p.layer, middle)) if (!by_formula[i]) {
                 const Stretch& q = free[i];
                 const double whole = length(q.b - q.a), up = up_at(q, n[0]);
                 const Vec d = (q.b - q.a) * (1 / whole), from = middle - q.a;
@@ -377,23 +398,10 @@ private:
                 }
                 continue;
             }
-            // The edge of a pad through this cell: only the part of its copper beside the pad counts
-            int under = 0;
-            if (areas[p.layer].by_pad[areas[p.layer].at(middle)]) for (Vec corner : {low, low + Vec{side, 0}, low + Vec{0, side}, low + Vec{side, side}}) under += pads.at(p.layer, corner).first == Thing::pad;
-            if (under > 0 && under < 4) {
-                Vec sum{};
-                int copper = 0, count = 0;
-                for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
-                    const Vec in{(i + 0.5) / 4, (j + 0.5) / 4}, at = low + in * side;
-                    if (area < 0.999 * side * side && !all.copper(p.layer, at)) continue;
-                    copper++;
-                    if (pads.at(p.layer, at).first != Thing::pad) { sum = sum + in; count++; }
-                }
-                if (copper) {
-                    const Vec in = sum * (1.0 / std::max(count, 1));  // the slope is even in both directions: all of them together are as many times the one in their middle
-                    if (count) put(e, p.layer, low + in * side, in.x, in.y, sheet * area / side * count / copper, area * count / copper, side / 4, true);
-                    continue;
-                }
+            if (const auto& [sum, copper, count] = beside[size_t(which)]; copper) {
+                const Vec in = sum * (1.0 / std::max(count, 1));  // the slope is even in both directions: all of them together are as many times the one in their middle
+                if (count) put(e, p.layer, low + in * side, in.x, in.y, sheet * area / side * count / copper, area * count / copper, side / 4, true);
+                continue;
             }
             put(e, p.layer, middle, x, y, sheet * area / side, area, side);
         } });
@@ -404,7 +412,7 @@ private:
             const auto flows = [&](size_t s) { return j.siemens * (c.volts[s][c.rims[j.a].hub] - c.volts[s][c.rims[j.b].hub]); };
             if (i >= straight) {
                 const Stretch& q = copper.straight[i - straight];
-                for (int k : *close(q.layer, q.a)) if (within(q, free[k])) {
+                for (int k : close(q.layer, q.a)) if (within(q, free[k])) {
                     for (size_t s = 0; s < states; s++) along[s][k] = flows(s);  // all of it goes through here
                     // and for the areas that it leads to: its ends, over a square of 1 mm
                     const Vec d = (q.b - q.a) * (1 / length(q.b - q.a)), over{-d.y, d.x};
@@ -476,7 +484,7 @@ private:
             const Vec p = at + Vec{i * 0.35, j * 0.35} * kSpot;
             if (!all.copper(layer, p) || pads.copper(layer, p)) continue;
             bool on = false;
-            if (const std::vector<int>* some = close(layer, p)) for (int k : *some) {
+            for (int k : close(layer, p)) {
                 const Stretch& q = free[k];
                 const double whole = length(q.b - q.a);
                 const Vec d = (q.b - q.a) * (1 / whole), from = p - q.a;

@@ -14,6 +14,7 @@
 // separate branches run at once.
 #pragma once
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <condition_variable>
@@ -41,72 +42,138 @@ struct Symmetric {
 
 // ---------------------------------------------------------------- threads
 
+// How many threads to use where nobody says so. In large machines half of the cores are often slow ones, or not there at all but one core that counts as two.
+inline int cores() { const int all = int(std::thread::hardware_concurrency()); return all <= 4 ? std::max(1, all) : std::clamp(all / 2, 4, 8); }
+
+// All threads of the program are one crew. A Team is the right to ask for so many of them, for one step at a time. Who is free helps where the most waits for it: first the step of the
+// longest job, then the next one. So jobs that each have steps of their own can run side by side, and while one is busy with something that can't be shared, the others go on.
 class Team {
 public:
-    explicit Team(int size) {
-        for (int i = 1; i < size; i++) helpers.emplace_back([this] { help(); });
-    }
-    ~Team() {
-        { std::lock_guard hold(lock); stop = true; }
-        wake.notify_all();
-        for (auto& h : helpers) h.join();
-    }
-    int size() const { return int(helpers.size()) + 1; }
+    explicit Team(int size) : most(std::max(1, size)) { crew().grow(most - 1); }
+    int size() const { return most; }
 
-    // Calls f(0) to f(jobs - 1), each once, on whoever is free. Not from inside another call. If one throws, the ones not
-    // yet started are left out, and the first exception comes out here once everybody has stopped.
-    void run(int jobs, const std::function<void(int)>& f) {
-        if (helpers.empty() || jobs < 2) { for (int i = 0; i < jobs; i++) f(i); return; }
-        {
-            std::lock_guard hold(lock);
-            work = &f; count = jobs; next = 0; busy = int(helpers.size()); trouble = nullptr; round++;
-        }
-        wake.notify_all();
-        share(f, jobs);
-        for (int i = 0; i < kAwake && busy; i++) std::this_thread::yield();
-        std::unique_lock hold(lock);
-        done.wait(hold, [this] { return busy == 0; });
-        if (trouble) std::rethrow_exception(std::exchange(trouble, nullptr));
+    // Calls f(0) to f(jobs - 1), each once, on whoever is free. If one throws, the ones not yet started are left out, and the first exception comes out here once everybody has stopped.
+    void run(int jobs, const std::function<void(int)>& f) const {
+        if (most == 1 || jobs < 2) { for (int i = 0; i < jobs; i++) f(i); return; }
+        Batch b{&f, jobs, most, false, turn};
+        crew().run(b);
+    }
+    // The same for long jobs that share out steps of their own, the longest first: while one of those has something to share, that goes before the next job.
+    void each(int jobs, const std::function<void(int)>& f) const {
+        if (most == 1 || jobs < 2) { for (int i = 0; i < jobs; i++) f(i); return; }
+        Batch b{&f, jobs, most, true, 0};
+        crew().run(b);
     }
     // The same for a range: f(from, to), in pieces of at least `least`.
-    void split(int64_t size, int64_t least, const std::function<void(int64_t, int64_t)>& f) {
+    void split(int64_t size, int64_t least, const std::function<void(int64_t, int64_t)>& f) const {
         const int parts = int(std::clamp<int64_t>(size / std::max<int64_t>(1, least), 1, this->size() * 4));
         run(this->size() == 1 ? 1 : parts, [&, all = this->size() == 1 ? 1 : parts](int i) { f(size * i / all, size * (i + 1) / all); });
     }
 
 private:
-    static constexpr int kAwake = 100;  // the next work often comes right after: only then to sleep
-    void share(const std::function<void(int)>& f, int jobs) {
-        try { for (int i; (i = next++) < jobs;) f(i); }
-        catch (...) {
+    struct Batch {
+        const std::function<void(int)>* f;
+        int jobs, most;
+        bool lasting;     // long jobs
+        int turn;         // of the long job that this is a step of: the longest is 0
+        std::atomic<int> next{0};
+        std::atomic<int> inside{0};  // threads at work in it. Changes only under the lock, and so does what follows
+        std::exception_ptr trouble = nullptr;
+        bool open() const { return next < jobs && inside < most; }
+    };
+    class Crew {
+    public:
+        ~Crew() {
+            { std::lock_guard hold(lock); stop = true; news++; }
+            wake.notify_all();
+            for (auto& h : helpers) h.join();
+        }
+        void grow(int size) {
+            if (count >= size) return;
             std::lock_guard hold(lock);
-            if (!trouble) trouble = std::current_exception();
-            next = jobs;
+            while (int(helpers.size()) < size) helpers.emplace_back([this] { help(nullptr); });
+            count = int(helpers.size());
         }
-    }
-    void help() {
-        for (int64_t seen = 0;;) {
-            const std::function<void(int)>* f; int jobs;
-            for (int i = 0; i < kAwake && round == seen && !stop; i++) std::this_thread::yield();
+        void run(Batch& b) {
             {
-                std::unique_lock hold(lock);
-                wake.wait(hold, [&] { return stop || round != seen; });
-                if (stop) return;
-                seen = round; f = work; jobs = count;
+                std::lock_guard hold(lock);
+                all.push_back(&b);
+                b.inside = b.lasting ? 0 : 1;
+                tell();
             }
-            share(*f, jobs);
-            { std::lock_guard hold(lock); if (--busy == 0) done.notify_one(); }
+            if (b.lasting) help(&b);
+            else {
+                share(b);
+                for (int i = 0; i < kAwake && b.inside > 1; i++) std::this_thread::yield();
+                std::unique_lock hold(lock);
+                b.inside--;
+                done.wait(hold, [&] { return b.inside == 0; });
+            }
+            {
+                std::lock_guard hold(lock);
+                all.erase(std::find(all.begin(), all.end(), &b));
+            }
+            if (b.trouble) std::rethrow_exception(b.trouble);
         }
-    }
-    std::vector<std::thread> helpers;
-    std::mutex lock;
-    std::condition_variable wake, done;
-    const std::function<void(int)>* work = nullptr;
-    std::exception_ptr trouble;
-    std::atomic<int> next{0}, busy{0};
-    std::atomic<int64_t> round{0};
-    std::atomic<bool> stop{false};
-    int count = 0;
+
+    private:
+        static constexpr int kAwake = 100;  // the next work often comes right after: only then to sleep
+        void tell() { news++; if (asleep) wake.notify_all(); }
+        void share(Batch& b) {
+            const int before = std::exchange(turn, b.turn);
+            try {
+                for (int i; (i = b.next++) < b.jobs;) {
+                    if (b.lasting) turn = i;
+                    (*b.f)(i);
+                    if (b.lasting) break;  // first see who needs help
+                }
+            } catch (...) {
+                std::lock_guard hold(lock);
+                if (!b.trouble) b.trouble = std::current_exception();
+                b.next = b.jobs;
+            }
+            turn = before;
+        }
+        // Where there is something to do, under the lock: a step before a long job, and of the steps that of the longest job. Who waits for `own` begins no long job of others.
+        Batch* find(const Batch* own) const {
+            Batch* best = nullptr;
+            for (Batch* b : all) if (b->open() && !(own && b->lasting && b != own) && (!best || std::pair(b->lasting, b->turn) < std::pair(best->lasting, best->turn))) best = b;
+            return best;
+        }
+        // Works on whatever there is: for ever, or until all of `own` is done.
+        void help(Batch* own) {
+            std::unique_lock hold(lock);
+            while (!stop) {
+                if (Batch* b = find(own)) {
+                    b->inside++;
+                    hold.unlock();
+                    share(*b);
+                    hold.lock();
+                    if (--b->inside == 0) { if (b->lasting) tell(); else done.notify_all(); }
+                    continue;
+                }
+                if (own && own->next >= own->jobs && own->inside == 0) return;
+                const int64_t seen = news;
+                hold.unlock();
+                for (int i = 0; i < kAwake && news == seen; i++) std::this_thread::yield();
+                hold.lock();
+                asleep++;
+                wake.wait(hold, [&] { return news != seen; });
+                asleep--;
+            }
+        }
+        std::vector<std::thread> helpers;
+        std::vector<Batch*> all;
+        std::mutex lock;
+        std::condition_variable wake, done;
+        std::atomic<int64_t> news{0};
+        std::atomic<int> count{0};
+        int asleep = 0;
+        bool stop = false;
+    };
+    static Crew& crew() { static Crew one; return one; }
+    static inline thread_local int turn = 0;
+    int most;
 };
 
 // ---------------------------------------------------------------- dense arithmetic (columns, one after the other)
@@ -471,7 +538,7 @@ public:
     // trust: how much doubt() is accepted. An answer can be off by about 1e-16 times the doubt, a part of 1. Only a caller
     // that corrects its answers itself should ask for more.
     explicit Sparse(int threads = 0, double trust = 1e12)
-        : team(threads > 0 ? threads : std::max(1, std::min(8, int(std::thread::hardware_concurrency())))), trust(trust) {}
+        : team(threads > 0 ? threads : cores()), trust(trust) {}
     ~Sparse() { drop(); for (auto& [size, at] : spare) std::free(at); std::free(value); }
     Sparse(const Sparse&) = delete;
     Sparse& operator=(const Sparse&) = delete;
@@ -552,8 +619,19 @@ public:
     // x holds `columns` right-hand sides of n numbers, one after the other, and gets the answers.
     void solve(double* x, int columns = 1) {
         if (!ready) throw std::logic_error("solve() needs a factor() that went well");
-        if (columns >= team.size()) team.run(columns, [&](int c) { answer(x + int64_t(c) * n, nullptr); });
-        else for (int c = 0; c < columns; c++) answer(x + int64_t(c) * n, &team);
+        // Up to four at once walk through the factor as one: that costs little more than one by itself. Each comes out the same, to the last digit, whatever is beside it.
+        const int blocks = (columns + 3) / 4;
+        const auto block = [&](int i, Team* with) {
+            double* from = x + int64_t(4) * i * n;
+            switch (std::min(4, columns - 4 * i)) {
+                case 1: return answer<1>(from, with);
+                case 2: return answer<2>(from, with);
+                case 3: return answer<3>(from, with);
+                default: return answer<4>(from, with);
+            }
+        };
+        if (blocks >= team.size()) team.run(blocks, [&](int i) { block(i, nullptr); });
+        else for (int i = 0; i < blocks; i++) block(i, &team);
     }
 
 private:
@@ -564,46 +642,51 @@ private:
 
     // ---- solving
 
+    // `kAll` right-hand sides side by side: y[i * kAll + c] is unknown i of number c.
     // What lies at `end` or beyond goes to `far`, where the rows are those of front `last`.
-    void down(int f, double* y, double* part, int end, double* far = nullptr, int last = 0) const {
+    template <int kAll> void down(int f, double* y, double* part, int end, double* far = nullptr, int last = 0) const {
         const int k = first[f + 1] - first[f], m = rows(f), r = m - k;
         const double* l = value + begin[f];
-        double* own = y + first[f];
+        double* own = y + int64_t(first[f]) * kAll;
         const int* below = row.data() + row_begin[f];
-        std::fill(part, part + r, 0.0);
+        std::fill(part, part + size_t(r) * kAll, 0.0);
         for (int j = 0; j < k; j++, l += m) {
-            const double v = own[j] /= l[j];
-            for (int i = j + 1; i < k; i++) own[i] -= l[i] * v;
+            double v[kAll];
+            for (int c = 0; c < kAll; c++) v[c] = own[j * kAll + c] /= l[j];
+            for (int i = j + 1; i < k; i++) for (int c = 0; c < kAll; c++) own[i * kAll + c] -= l[i] * v[c];
             const double* low = l + k;
-            for (int i = 0; i < r; i++) part[i] += low[i] * v;
+            for (int i = 0; i < r; i++) for (int c = 0; c < kAll; c++) part[i * kAll + c] += low[i] * v[c];
         }
         int i = 0;
-        for (; i < r && below[i] < end; i++) y[below[i]] -= part[i];
+        for (; i < r && below[i] < end; i++) for (int c = 0; c < kAll; c++) y[int64_t(below[i]) * kAll + c] -= part[i * kAll + c];
         const int *all = row.data() + row_begin[last], *at = all, *stop = row.data() + row_begin[last + 1];
-        for (; i < r; i++) { at = std::lower_bound(at, stop, below[i]); far[at - all] -= part[i]; }
+        for (; i < r; i++) { at = std::lower_bound(at, stop, below[i]); for (int c = 0; c < kAll; c++) far[(at - all) * kAll + c] -= part[i * kAll + c]; }
     }
-    void up(int f, double* y, double* part) const {
+    template <int kAll> void up(int f, double* y, double* part) const {
         const int k = first[f + 1] - first[f], m = rows(f), r = m - k;
-        double* own = y + first[f];
+        double* own = y + int64_t(first[f]) * kAll;
         const int* below = row.data() + row_begin[f];
-        for (int i = 0; i < r; i++) part[i] = y[below[i]];
+        for (int i = 0; i < r; i++) for (int c = 0; c < kAll; c++) part[i * kAll + c] = y[int64_t(below[i]) * kAll + c];
         for (int j = k - 1; j >= 0; j--) {
             const double* l = value + begin[f] + int64_t(j) * m;
             const double* low = l + k;
-            double s = own[j];
-            for (int i = j + 1; i < k; i++) s -= l[i] * own[i];
-            for (int i = 0; i < r; i++) s -= low[i] * part[i];
-            own[j] = s / l[j];
+            double s[kAll];
+            for (int c = 0; c < kAll; c++) s[c] = own[j * kAll + c];
+            for (int i = j + 1; i < k; i++) for (int c = 0; c < kAll; c++) s[c] -= l[i] * own[i * kAll + c];
+            for (int i = 0; i < r; i++) for (int c = 0; c < kAll; c++) s[c] -= low[i] * part[i * kAll + c];
+            for (int c = 0; c < kAll; c++) own[j * kAll + c] = s[c] / l[j];
         }
     }
-    // One right-hand side. With a team, separate branches at once: what a branch hands to the rest is added up afterwards.
-    void answer(double* b, Team* with) {
-        std::vector<double> y(n), part(widest);
+    // With a team, separate branches at once: what a branch hands to the rest is added up afterwards.
+    template <int kAll> void answer(double* b, Team* with) {
+        std::vector<double> y(size_t(n) * kAll), part(size_t(widest) * kAll);
+        const auto in = [&](int i) { for (int c = 0; c < kAll; c++) y[size_t(i) * kAll + c] = b[order[i] + int64_t(c) * n]; };
+        const auto out = [&](int i) { for (int c = 0; c < kAll; c++) b[order[i] + int64_t(c) * n] = y[size_t(i) * kAll + c]; };
         if (!with || with->size() == 1 || n < 5000) {
-            for (int i = 0; i < n; i++) y[i] = b[order[i]];
-            for (int f = 0; f < fronts(); f++) down(f, y.data(), part.data(), n);
-            for (int f = fronts() - 1; f >= 0; f--) up(f, y.data(), part.data());
-            for (int i = 0; i < n; i++) b[order[i]] = y[i];
+            for (int i = 0; i < n; i++) in(i);
+            for (int f = 0; f < fronts(); f++) down<kAll>(f, y.data(), part.data(), n);
+            for (int f = fronts() - 1; f >= 0; f--) up<kAll>(f, y.data(), part.data());
+            for (int i = 0; i < n; i++) out(i);
             return;
         }
         const int count = int(branches.size());
@@ -611,25 +694,23 @@ private:
         with->run(count, [&](int i) {
             const auto [lo, hi] = branches[i];
             const int end = first[hi + 1];
-            for (int f = lo; f <= hi; f++) if (owner[f] == i) for (int k = first[f]; k < first[f + 1]; k++) y[k] = b[order[k]];
-            hands[i].assign(size_t(row_begin[hi + 1] - row_begin[hi]), 0.0);  // rows beyond the branch are all rows of its last front
-            thread_local std::vector<double> mine;
-            if (int(mine.size()) < widest) mine.resize(widest);
-            for (int f = lo; f <= hi; f++) if (owner[f] == i) down(f, y.data(), mine.data(), end, hands[i].data(), hi);
+            for (int f = lo; f <= hi; f++) if (owner[f] == i) for (int k = first[f]; k < first[f + 1]; k++) in(k);
+            hands[i].assign(size_t(row_begin[hi + 1] - row_begin[hi]) * kAll, 0.0);  // rows beyond the branch are all rows of its last front
+            std::vector<double> mine(size_t(widest) * kAll);
+            for (int f = lo; f <= hi; f++) if (owner[f] == i) down<kAll>(f, y.data(), mine.data(), end, hands[i].data(), hi);
         });
-        for (int f : top) for (int k = first[f]; k < first[f + 1]; k++) y[k] = b[order[k]];
+        for (int f : top) for (int k = first[f]; k < first[f + 1]; k++) in(k);
         for (int i = 0; i < count; i++) {
             const int64_t from = row_begin[branches[i].second];
-            for (size_t p = 0; p < hands[i].size(); p++) y[row[from + p]] += hands[i][p];
+            for (size_t p = 0; p < hands[i].size(); p++) y[size_t(row[from + int64_t(p / kAll)]) * kAll + p % kAll] += hands[i][p];
         }
-        for (int f : top) down(f, y.data(), part.data(), n);
-        for (int t = int(top.size()) - 1; t >= 0; t--) up(top[t], y.data(), part.data());
+        for (int f : top) down<kAll>(f, y.data(), part.data(), n);
+        for (int t = int(top.size()) - 1; t >= 0; t--) up<kAll>(top[t], y.data(), part.data());
         with->run(count, [&](int i) {
-            thread_local std::vector<double> mine;
-            if (int(mine.size()) < widest) mine.resize(widest);
-            for (int f = branches[i].second; f >= branches[i].first; f--) if (owner[f] == i) up(f, y.data(), mine.data());
+            std::vector<double> mine(size_t(widest) * kAll);
+            for (int f = branches[i].second; f >= branches[i].first; f--) if (owner[f] == i) up<kAll>(f, y.data(), mine.data());
         });
-        with->split(n, 20000, [&](int64_t from, int64_t to) { for (int64_t i = from; i < to; i++) b[order[i]] = y[i]; });
+        with->split(n, 20000, [&](int64_t from, int64_t to) { for (int64_t i = from; i < to; i++) out(int(i)); });
     }
 
     // How far rounding can carry the answer. A pivot can't tell: what is left of it may be the rounding of other, larger
@@ -744,7 +825,7 @@ private:
         const auto bin = [&](const Region& r, int k, int i) {
             return std::clamp(int((map[2 * size_t(i) + k] - r.box[k]) * (kBins / std::max(r.box[k + 2] - r.box[k], 1e-30f))), 0, kBins - 1);
         };
-        std::vector<int> in(size, 0), other(size);  // in: the region an unknown is in, or -1 on a line
+        std::vector<int> in(size, 0);  // in: the region an unknown is in, or -1 on a line
         for (int low = 0, high = 1; low < high; low = high, high = int(regions.size())) {
             struct Job { int region, from, to; };
             std::vector<Job> jobs;
@@ -800,25 +881,28 @@ private:
                     }
                 }
             }
-            struct Sizes { int a = 0, b = 0; };
-            std::vector<Sizes> sizes(high - low);
-            team.run(high - low, [&](int k) {
-                const Line cut = line[k];
-                const Region& q = regions[low + k];
+            // which side each lies on, or on the line: piece by piece, and put together in the same order
+            struct Sides { std::vector<int> a, b, on; };
+            std::vector<Sides> sides(jobs.size());
+            team.run(int(jobs.size()), [&](int j) {
+                const Job& job = jobs[j];
+                const Line cut = line[job.region - low];
+                const Region& q = regions[job.region];
                 if (cut.axis < 0) return;
-                std::vector<int> b, on;
-                int* to = other.data() + q.from;
-                for (int p = q.from; p < q.to; p++) {
+                Sides& mine = sides[j];
+                mine.a.reserve(size_t(job.to - job.from)); mine.b.reserve(size_t(job.to - job.from));
+                for (int p = job.from; p < job.to; p++) {
                     const int i = order[p];
                     const bool right = bin(q, cut.axis, i) >= cut.cut;
                     bool touches = false;
                     if (right == bool(cut.side))
-                        for (int64_t e = near.from[i]; e < near.to[i] && !touches; e++) touches = in[near.list[e]] == low + k && (bin(q, cut.axis, near.list[e]) >= cut.cut) != right;
-                    if (touches) on.push_back(i); else if (right) b.push_back(i); else *to++ = i;
+                        for (int64_t e = near.from[i]; e < near.to[i] && !touches; e++) touches = in[near.list[e]] == job.region && (bin(q, cut.axis, near.list[e]) >= cut.cut) != right;
+                    (touches ? mine.on : right ? mine.b : mine.a).push_back(i);
                 }
-                sizes[k] = {int(to - other.data()) - q.from, int(b.size())};
-                std::copy(on.begin(), on.end(), std::copy(b.begin(), b.end(), to));
             });
+            struct Sizes { int a = 0, b = 0; };
+            std::vector<Sizes> sizes(high - low);
+            for (size_t j = 0; j < jobs.size(); j++) { sizes[jobs[j].region - low].a += int(sides[j].a.size()); sizes[jobs[j].region - low].b += int(sides[j].b.size()); }
             for (int r = low; r < high; r++) {
                 const Line cut = line[r - low];
                 if (cut.axis < 0) continue;
@@ -830,12 +914,18 @@ private:
                 regions[r].cut = b.to; regions[r].a = int(regions.size()); regions[r].b = regions[r].a + 1;
                 regions.push_back(std::move(a)); regions.push_back(std::move(b));
             }
-            team.run(high - low, [&](int k) {
-                const Region& q = regions[low + k];
+            std::vector<std::array<int, 3>> to(jobs.size());  // where each piece goes: before the line, beyond it, on it
+            for (size_t j = 0; j < jobs.size(); j++) {
+                const Region& q = regions[jobs[j].region];
+                if (q.a < 0) continue;
+                if (!j || jobs[j - 1].region != jobs[j].region) to[j] = {q.from, regions[q.b].from, q.cut};
+                else to[j] = {to[j - 1][0] + int(sides[j - 1].a.size()), to[j - 1][1] + int(sides[j - 1].b.size()), to[j - 1][2] + int(sides[j - 1].on.size())};
+            }
+            team.run(int(jobs.size()), [&](int j) {
+                const Region& q = regions[jobs[j].region];
                 if (q.a < 0) return;
-                std::copy(other.begin() + q.from, other.begin() + q.to, order.begin() + q.from);
-                for (int half : {q.a, q.b}) for (int p = regions[half].from; p < regions[half].to; p++) in[order[p]] = half;
-                for (int p = q.cut; p < q.to; p++) in[order[p]] = -1;
+                const auto put = [&](const std::vector<int>& list, int at, int region) { std::copy(list.begin(), list.end(), order.begin() + at); for (int i : list) in[i] = region; };
+                put(sides[j].a, to[j][0], q.a); put(sides[j].b, to[j][1], q.b); put(sides[j].on, to[j][2], -1);
             });
             levels.push_back(int(regions.size()));
         }

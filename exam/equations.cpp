@@ -4,6 +4,7 @@
 // A grid of equal resistors with its edge held at 0 V, fed with a current that follows a sine in every direction, has
 // that same sine as its voltages, divided by a known number. So the exact answer is known at any size.
 #include "../src/sparse.hpp"
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <random>
@@ -343,5 +344,42 @@ int main(int argc, char** argv) {
             }
         }
         refuses("a job that fails", tries, lost);
+    }
+    {   // Long jobs that share out steps of their own. Every step once, also where one of them fails; and while a job has nothing to share, the others go on: here the first one
+        // waits for the second to begin, and a step for another step beside it. Alone each would wait for ever.
+        int lost = 0, tries = 0;
+        const auto wait = [&](const std::atomic<int>& what, int until) {
+            const auto from = std::chrono::steady_clock::now();
+            while (what < until) { if (std::chrono::steady_clock::now() - from > std::chrono::seconds(5)) return false; std::this_thread::yield(); }
+            return true;
+        };
+        for (int size : {2, 3, 4, 7}) for (int round = 0; round < 60; round++) {
+            const Team team(size);
+            const int bad = round % 3 ? -1 : round % 12;  // this job fails, in one of its steps
+            std::array<std::atomic<int>, 12> steps{}, whole{};
+            std::atomic<int> begun{0}, beside{0}, late{0};
+            bool out = false;
+            tries++;
+            try {
+                team.each(12, [&](int job) {
+                    begun++;
+                    if (job == 0 && !wait(begun, 2)) late++;
+                    team.run(30, [&](int step) {
+                        if (job == bad && step == 7) throw std::bad_alloc();
+                        if (job == 0 && bad != 0 && step < 2) { beside++; if (!wait(beside, 2)) late++; }
+                        steps[size_t(job)] += step + 1;
+                    });
+                    whole[size_t(job)]++;
+                });
+            } catch (const std::bad_alloc&) { out = true; }
+            bool right = out == (bad >= 0) && !late;
+            for (size_t job = 0; job < 12; job++) {
+                if (bad < 0) right = right && whole[job] == 1 && steps[job] == 465;
+                else if (whole[job]) right = right && int(job) != bad && whole[job] == 1 && steps[job] == 465;
+            }
+            lost += !right;
+            if (late) break;  // it waited long enough
+        }
+        refuses("jobs inside jobs", tries, lost);
     }
 }

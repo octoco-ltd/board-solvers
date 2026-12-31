@@ -26,7 +26,7 @@ EQUATIONS = [
     "cube of resistors", "chain", "star", "grid 7 x 5", "grid 200 x 150", "grid 1000 x 1000", "grid 12 x 11 x 10",
     "grid 40 x 40 x 40", "3,000 random sets", "24 sets with a map", "a map that is no map", "loose pieces with a map", "floating", "floating grids", "floating grids, uneven", "floating squares",
     "held by less than nothing", "held grids", "a small loose piece", "300 random sets, both signs, 1 to 5 at once",
-    "used in the wrong way", "a job that fails",
+    "used in the wrong way", "a job that fails", "jobs inside jobs",
 ]
 SMALL = {  # networks worked out by hand: voltages, or None where it has to refuse, or "or refuse" where it may
     "net divider": ("v1 a 0 5\nr1 a b 1k\nr2 b 0 4k\nr3 b c 0\ni1 0 c 1m\n", {"a": 5, "b": 4.8, "c": 4.8}),
@@ -50,9 +50,10 @@ COPPER = [f"{shape}, cells of {cell}" for shape, cells in {
     "strip 0.5 wide at 17 degrees": (0.2,), "strip 0.15 wide at 0 degrees": (0.25,), "strip 0.15 wide at 30 degrees": (0.25,),
     "strip 0.15 wide at 71 degrees": (0.25,), "disc to ring": (0.2, 0.1), "right angle at 0 degrees": (0.2, 0.1),
     "right angle at 25 degrees": (0.2, 0.1), "step on one side": (0.2, 0.1), "step on both sides": (0.2, 0.1),
-    "two discs and a via": (0.2, 0.1), "a via past a layer": (0.2, 0.1), "a via on a wider one": (0.1,), "a via on a wider one, beside its middle": (0.1,), "a via inside another": (0.1,), "a via inside another, beside its middle": (0.1,), "hairpin": (0.1, 0.05)}.items() for cell in cells] + ["mixed sizes", "a contact of a micrometre", "more than fits in memory", "two loose pieces", "straight tracks", "meanders", "straight stretches", "one via", "parts on their pads", "pads as large as a hand", "long oval pads", "slits of a micrometre", "cut or whole", "thin necks", "small pads in large cells", "legs of any metal", *HIDDEN]
+    "two discs and a via": (0.2, 0.1), "a via past a layer": (0.2, 0.1), "a via on a wider one": (0.1,), "a via on a wider one, beside its middle": (0.1,), "a via inside another": (0.1,), "a via inside another, beside its middle": (0.1,), "hairpin": (0.1, 0.05)}.items() for cell in cells] + ["mixed sizes", "a contact of a micrometre", "more than fits in memory", "two loose pieces", "straight tracks", "meanders", "straight stretches", "one via", "parts on their pads", "pads as large as a hand", "long oval pads", "slits of a micrometre", "cut or whole", "thin necks", "small pads in large cells", "holes that copper only comes near", "legs of any metal", "legs in slots", *HIDDEN]
 OURS = {"fan-controller": "fan.kicad_pcb", "co2-light": "air-dial.kicad_pcb", "fern": "Fern.kicad_pcb"}  # with the loads in boards/loads
 CURRENTS = {  # how far off the current may be, and how unsure of it the solver may be: parts of all current in the net, for an area of its own
+    "what lies at a point": (1e-9, 1e-9),  # not one
     "every track of a tree": (5e-3, 5e-3), "a track to and fro": (5e-3, 5e-3), "an oval pad is no track": (5e-3, 5e-3), "short tracks at a fork": (5e-3, 5e-3), "short tracks between parts": (5e-3, 5e-3), "vias in a circle": (5e-3, 5e-3), "vias anywhere in a plane": (5e-3, 1e-2), "two ways round": (5e-3, 5e-3),
     "a neck in an area": (5e-3, 0.1), "the area round a pad": (1e-2, 0.1)}
 CHANGES = ["one change at a time"]
@@ -237,11 +238,11 @@ def download(url, path, seconds):
     part.rename(path)
 
 
-def run(*command, ok=(0,)):
+def run(*command, ok=(0,), minutes=2):  # for one answer. The programs in exam/ hold many cases each: they get 10
     try:
-        p = subprocess.run([str(ROOT / "tools/box"), *map(str, command)], capture_output=True, text=True, cwd=ROOT, timeout=120)
+        p = subprocess.run([str(ROOT / "tools/box"), *map(str, command)], capture_output=True, text=True, cwd=ROOT, timeout=60 * minutes)
     except subprocess.TimeoutExpired:
-        raise RuntimeError("not ready after 2 minutes") from None
+        raise RuntimeError(f"not ready after {minutes} minutes") from None
     # What the box says about itself isn't what the solver says: say it once, and judge the solver by its own words.
     box = [line for line in p.stderr.splitlines(True) if line.startswith("tools/box: ")]
     if box and not boxed:
@@ -281,7 +282,7 @@ def within(error, limit):
 # ---- the equation solver by itself
 
 def equations(program):
-    for line in run(program).stdout.splitlines():
+    for line in run(program, minutes=10).stdout.splitlines():
         name, unknowns, error, times, remark = [x.strip() for x in line.split("|")]
         if not re.match(r"[-\d.]+e|inf|nan", error):
             yield 1, name, (error == ("answered" if name == "held grids" else "refused"), None, None, 0, remark)
@@ -325,7 +326,7 @@ def grid(program, number, hashes):
 
 def copper(program, *only):
     """Right within 0.5%, never further off than it says itself (or 0.1%), and it says no more than the 0.5% that was asked."""
-    for line in run(program, *only).stdout.splitlines():
+    for line in run(program, *only, minutes=10).stdout.splitlines():
         name, cells, error, says, ms, remark = [x.strip() for x in line.split("|")]
         if name == "two loose pieces":
             yield 1, name, (error == "refused", None, None, 0, remark)
@@ -347,7 +348,7 @@ def copper(program, *only):
 
 def currents(program, limits=CURRENTS):
     """The current in every track, via and area where it is known, and through how much copper: right, and never further off than it says."""
-    for line in run(program).stdout.splitlines():
+    for line in run(program, minutes=10).stdout.splitlines():
         name, cells, error, says, ms, remark = [x.strip() for x in line.split("|")]
         outside, (limit, unsure) = int(re.search(r"outside what they say: (\d+)", remark)[1]), limits[name]
         yield 1, name, (within(float(error), limit) and within(float(says), unsure) and not outside, float(error), limit, float(ms), remark)
@@ -687,7 +688,7 @@ def changes(program, name):
 
 
 def why(program):
-    for line in run(program).stdout.splitlines():
+    for line in run(program, minutes=10).stdout.splitlines():
         name, _, error, says, ms, remark = [x.strip() for x in line.split("|")]
         outside = int((re.search(r"outside what they say: (\d+)", remark) or [0, 0])[1])
         yield 1, name, (within(float(error), WHY[name]) and within(float(says), 5e-3) and not outside, float(error), WHY[name], float(ms), remark)
@@ -844,7 +845,7 @@ def broken(only):
     """Broken solvers: one says "not a number", one says 1 whatever is asked, and one does that while net no longer corrects
     itself, so that only its check of the currents is left. And copper solvers with one fault each. Which cases let them pass?
     Each is made in a folder of its own, three at a time: nothing here is timed."""
-    line, settled, jobs = "b[order[i]] = y[i];", "if (now > 1e-12 && left > 1e-12) {", []
+    line, settled, jobs = "b[order[i] + int64_t(c) * n] = y[size_t(i) * kAll + c];", "if (now > 1e-12 && left > 1e-12) {", []
 
     def equation_solver(name, instead, loop):
         copy = BUILD / "broken" / name
@@ -852,7 +853,7 @@ def broken(only):
                                 ("src/net.cpp", ((settled, loop),)), ("exam/equations.cpp", ())):
             text = (ROOT / source).read_text()
             for old, new in edits:
-                assert old in text, old  # an answer is written in more than one place
+                assert old in text, old
                 text = text.replace(old, new)
             (copy / source).parent.mkdir(parents=True, exist_ok=True)
             (copy / source).write_text(text)
@@ -886,24 +887,24 @@ def broken(only):
         subprocess.run([str(ROOT / "tools/ftlc"), "-O3", "-o", str(program), str(copy / source)], check=True, cwd=ROOT)
         judge = {"exam/every_net.cpp": lambda n: complex_board(program, n) if n in COMPLEX else bars(program, n), "src/dc.cpp": lambda n: noticed(fooled, program, n) if n in FOOLED else noticed(changes, program, n) if n in CHANGES else noticed(promises, program, n) if n in PROMISES else noticed(followed, program, n) if n in FOLLOWED else noticed(used, program, n) if n in USE else noticed(picture_by_formula, program, n) if n in PICTURE else noticed(picture_beside_slit, program, n) if n in SLIT else noticed(picture_of_board, program, n) if n in PICTURES else board_text(program, *BOARDS[n])}.get(source)
         try:
-            results = [(n, judge(n)) for n in notice] if judge else [(n, r) for _, n, r in ({"exam/currents.cpp": currents, "exam/why.cpp": why, "exam/circuit.cpp": lambda p: currents(p, CIRCUITS)}[source](program) if source != "exam/copper.cpp" else copper(program, *notice)) if n in notice]
+            results = [(n, judge(n)) for n in notice] if judge else [(n, r) for _, n, r in ({"exam/equations.cpp": equations, "exam/currents.cpp": currents, "exam/why.cpp": why, "exam/circuit.cpp": lambda p: currents(p, CIRCUITS)}[source](program) if source != "exam/copper.cpp" else copper(program, *notice)) if n in notice]
         except RuntimeError as e:  # it stopped
             results = [(n, (False, None, None, 0, str(e))) for n in notice]
         assert len(results) == len(notice), f"{name}: {len(results)} of {len(notice)} cases ran"
         through = [n for n, r in results if r[0]]
         return len(through), (f"{'NO ' if through else 'ok '} a copper solver that {name}: {len(results) - len(through)} of {len(results)} cases notice {through or ''}")
 
-    for name, instead, loop in (("not a number", "b[order[i]] = NAN;", settled), ("always 1", "b[order[i]] = 1;", settled),
-                                ("always 1, uncorrected", "b[order[i]] = 1;", "if (false) {")):
+    for name, instead, loop in (("not a number", "b[order[i] + int64_t(c) * n] = NAN;", settled), ("always 1", "b[order[i] + int64_t(c) * n] = 1;", settled),
+                                ("always 1, uncorrected", "b[order[i] + int64_t(c) * n] = 1;", "if (false) {")):
         jobs.append((equation_solver, name, instead, loop))
-    formulas = [n for n in COPPER if n not in ("two loose pieces", "mixed sizes", "a contact of a micrometre", "more than fits in memory", "straight stretches", "cut or whole", "thin necks", *HIDDEN)]  # those compare with none, or have broken ones of their own
+    formulas = [n for n in COPPER if n not in ("two loose pieces", "mixed sizes", "a contact of a micrometre", "more than fits in memory", "straight stretches", "cut or whole", "thin necks", "legs in slots", *HIDDEN)]  # those compare with none, or have broken ones of their own
     for name, edits, source, notice in (  # and which cases have to notice
             ("never claims anything", ((" * left / whole + 5e-4;", " * left / whole + 1;"), ("(most <= certain && settled)", "(settled)")), "exam/copper.cpp", formulas),
             ("has 1% too much copper", (("double copper = 5.8e4;", "double copper = 5.858e4;"),), "exam/copper.cpp", formulas),
             ("is surer than it can be", ((" * left / whole + 5e-4;", " * left / whole / 10 + 5e-4;"), ("&& settled)", ")")), "exam/every_net.cpp", ["bars of bitaxe", "bars of openesc"]),
-            ("joins copper too early", (("        find_early();\n", ""),), "exam/copper.cpp", HIDDEN[2:3]),
+            ("joins copper too early", (("if (which == 0) find_early(); else find_seams();", "if (which) find_seams();"),), "exam/copper.cpp", HIDDEN[2:3]),
             ("doesn't feel holes in a cell", (("meets(p.edge) * side", "0 * side"), ("kHides = 0.4;", "kHides = 9;")), "exam/copper.cpp", HIDDEN[:2]),
-            ("starts with large cells where a track bends", (("level = c.narrow_places();", ""),), "exam/copper.cpp", HIDDEN[2:3]),
+            ("starts with large cells where a track bends", (("level = now_cut->narrow_places();", "level = now_cut->level;"),), "exam/copper.cpp", HIDDEN[2:3]),
             ("lets current enter a hole at points", (("4 * whole / least", "4 * whole / size(p)"),), "exam/copper.cpp", HIDDEN[3:]),
             ("takes a formula where a track isn't free", (("            touched.push_back({std::min(x, x2) - q.r, std::max(x, x2) + q.r});\n", ""),), "exam/copper.cpp", ["straight stretches"]),
             ("forgets layers that a via only passes", (("for (int l = q.from; l < q.to; l++) height += board.gap[l];", "height = board.gap[q.from];"), ("if (l > q.from) since += board.gap[size_t(l - 1)];", "if (l > q.from) since = board.gap[size_t(l - 1)];")),
@@ -915,7 +916,7 @@ def broken(only):
             ("forgets how small cells hang on large ones", (("(1 - t.part) * risen(t.a) + t.part * risen(t.b); };", "rise(free[stretch], place[size_t(corner)]); };"),), "exam/every_net.cpp", ["bars of bitaxe"]),
             ("takes a via for as long as its first layer", (("for (int l = upper; l < lower; l++) high += board.gap[l];", "high = board.gap[upper];"),), "exam/currents.cpp", ["vias in a circle"]),
             ("counts what flows inside a pad", (("            if (!beside && to.by_pad[spot] && pads.at(layer, at).first == Thing::pad) return;\n", ""),), "exam/currents.cpp", ["the area round a pad"]),
-            ("counts a cell under the edge of a pad wholly or not at all", (("if (under > 0 && under < 4) {", "if (false) {"),), "exam/every_net.cpp", ["bars of bitaxe"]),
+            ("counts a cell under the edge of a pad wholly or not at all", (("if (under == 0 || under == 4) continue;", "continue;"),), "exam/every_net.cpp", ["bars of bitaxe"]),
             ("makes one line of a track wider, not all", (("b.copper[i].net == net && route[i] == t.index", "i == t.index"),), "src/dc.cpp", ["what to change on the fern"]),
             ("forgets the copper to a second via", (("if (places.copper(l, v.at)) b.copper.push_back({net, l, {{v.at, c.at}, c.ring}});", ";"),), "exam/why.cpp", ["a second via"]),
             ("takes the edge of a pad for a track", (("if (s.at.size() == 2) edges.insert(line(l, s));", ";"),), "src/dc.cpp", ["what to change on the fan-controller"]),
@@ -938,9 +939,14 @@ def broken(only):
             ("lets metal conduct along a pad for nothing", (("double tie(double sheet) const { return pad >= 0 ? siemens", "double tie(double sheet) const { return pad >= 0 ? 4 * siemens"), ("material.solder / board.solder * area", "4 * material.solder / board.solder * area")), "exam/copper.cpp", ["parts on their pads"]),
             ("forgets that current enters at the edge of a pad", (("along[s][stretch] -= part * enters.amps[size_t(e->amps) + s];", ";"),), "exam/currents.cpp", ["short tracks between parts"]),
             ("leaves a corner halfway while a cell on it isn't counted", (("if (to - from == enters.cells[size_t(corner)]) continue;", "if (to - from <= enters.cells[size_t(corner)]) continue;"),), "exam/currents.cpp", ["short tracks between parts"]),
-            ("doesn't see what the solder misses", (("now[tile_of(e)] += solder[e.piece] *", "now[tile_of(e)] += 0 * solder[e.piece] *"),), "src/dc.cpp", ["from source to load on openesc"]),
+            ("doesn't see what the solder misses", (("tile[s] += solder[e.piece] *", "tile[s] += 0 * solder[e.piece] *"),), "src/dc.cpp", ["from source to load on openesc"]),
             ("lets current leak away under a large pad", (("        c.all = whole;\n", ""),), "exam/copper.cpp", ["pads as large as a hand"]),
             ("reads a pad of less than no size", (("if (w < 0 || h < 0) refuse(", "if (false) refuse("),), "src/dc.cpp", ["board, a pad of less than no size"]),
+            ("solves one large net after the other", (("&& !(own && b->lasting && b != own) &&", "&& !(b->lasting && b != own) &&"),), "exam/equations.cpp", ["jobs inside jobs"]),
+            ("joins a hole to copper that only comes near it", (("        if (near) return touches == no ? -1 : joined(next, mine) ? next : mine;", "        return next;"),), "exam/copper.cpp", ["holes that copper only comes near"]),
+            ("lets the current into a level slot at its far end", (("if (line < 0 || std::abs(x - at.x) > hole.r) break;", "if (line < 0) break;"), ("near = std::abs(x - at.x) < size / 3;", "near = true;")), "exam/copper.cpp", ["legs in slots"]),
+            ("looks from a spot that edges run through", (("(x + 0.51234567) * square", "(x + 0.5) * square"), ("(y + 0.48765432) * square", "(y + 0.5) * square"), ("met[y][k].first <= at", "met[y][k].first < at")), "exam/currents.cpp", ["what lies at a point"]),
+            ("takes a cell for plain that a slit runs through", (("constexpr int kFull = 1 << 16;", "constexpr int kFull = 1;"),), "exam/copper.cpp", ["cut or whole", "slits of a micrometre"]),
             ("takes a long oval pad for a track", (("if (q.at.size() == 2) add(l, q.at[0], q.at[1], q.r, -1);", "{}"),), "exam/copper.cpp", ["long oval pads"]),
             ("leaves out the lid between stacked vias", (("if (id < 0 && (in = around(q, l))) {", "if (id < 0 && (in = around(q, l))) { id = -1; in = nullptr; continue;"),), "exam/copper.cpp", ["a via on a wider one, cells of 0.1", "a via on a wider one, beside its middle, cells of 0.1"]),
             ("lets a via conduct where it was drilled away", (("!(in && in == last_in)", "true"),), "exam/copper.cpp", ["a via inside another, cells of 0.1", "a via inside another, beside its middle, cells of 0.1"]),
@@ -967,7 +973,7 @@ def broken(only):
             ("says nothing of what it leaves out", (("strange[int(f.number(n))]++;", ";"), ("nowhere[std::string(f.word(f.find(c, \"layer\")))]++; continue;", "continue;")), "src/dc.cpp", ["board, a track on a layer that isn't there", "board, a track on a net that isn't listed"]),
             ("paints no point on the border of two cells", (("const Vec aside{1.3e-6, 1.7e-6};", "const Vec aside{0, 0};"), ("int i = std::max(0, int((low - from) / step - 0.5) - 1); while (at(from, i, by) < low) i++; return i;", "return std::max(0, int(std::ceil((low - from) / step - 0.5))) + int(0 * by);")), "src/dc.cpp", USE[:1]),
             ("takes every hole for plated alike", (("(2 * v.r + b.plating) * b.plating;", "(2 * v.r + 0.018) * 0.018;"),), "exam/copper.cpp", ["one via"]),
-            ("drills blind vias right through", (("{&drilled[i], v.from, v.to, wall,", "{&drilled[i], 0, int(b.layers.size()) - 1, wall,"),), "src/dc.cpp", ["board, blind via over a pin"])):
+            ("drills blind vias right through", (("{&drilled[i], v.from, v.to, wall,", "{&drilled[i], 0, int(b.layers.size()) - 1, wall,"), ("for (int l = v.from; l <= v.to; l++) holes[l]", "for (int l = 0; l < layers; l++) holes[l]")), "src/dc.cpp", ["board, blind via over a pin"])):
         with_fault(name, edits, source)  # does it still fit? Before any of them runs
         jobs.append((copper_solver, name, edits, source, notice))
     if only: jobs = [job for job in jobs if any(o in job[1] for o in only)]

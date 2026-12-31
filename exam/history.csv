@@ -1,1 +1,479 @@
 date,compiler,note,level,case,right,error,ms
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,cube of resistors,1,1.3e-15,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,chain,1,3.3e-21,26
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,star,1,2.2e-16,33
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,grid 7 x 5,1,6.4e-16,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,grid 200 x 150,1,4e-14,19
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,grid 1000 x 1000,1,1.2e-12,1031
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,grid 12 x 11 x 10,1,2.8e-15,2
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,grid 40 x 40 x 40,1,2.4e-14,642
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"3,000 random sets",1,4e-11,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,24 sets with a map,1,2.3e-14,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,a map that is no map,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,loose pieces with a map,1,2.9e-13,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,floating,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,floating grids,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"floating grids, uneven",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,floating squares,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,held by less than nothing,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,held grids,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,a small loose piece,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"300 random sets, both signs, 1 to 5 at once",1,3.2e-15,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,used in the wrong way,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,a job that fails,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"strip 0.5 wide at 0 degrees, cells of 0.2",1,0.000306,2
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"strip 0.5 wide at 30 degrees, cells of 0.2",1,0.000165,2
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"strip 0.5 wide at 45 degrees, cells of 0.2",1,0.000129,2
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"strip 0.5 wide at 17 degrees, cells of 0.2",1,0.000237,2
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"strip 0.15 wide at 0 degrees, cells of 0.25",1,0.000479,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"strip 0.15 wide at 30 degrees, cells of 0.25",1,3.97e-05,2
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"strip 0.15 wide at 71 degrees, cells of 0.25",1,9.64e-05,2
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,straight tracks,1,0.000571,540
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,meanders,1,0.00237,6178
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,straight stretches,1,0.00238,479
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,fields of openings,1,0.000725,27688
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,slits in a large net,1,0.00322,4399
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,narrow tracks in a large net,1,0.00163,12671
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,a via at the edge of a plane,1,0.00231,4473
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,one via,1,0.00248,4459
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,parts on their pads,1,0.00132,8495
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,pads as large as a hand,1,0.0002,1547
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,long oval pads,1,0.00165,3145
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,slits of a micrometre,1,0.00245,7805
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,cut or whole,1,0.0233,3635
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,thin necks,1,0.0,614
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,small pads in large cells,1,0.00207,2512
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,legs of any metal,1,0.00112,531
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,more than fits in memory,1,0.0,2962
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"disc to ring, cells of 0.2",1,0.00197,14
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"disc to ring, cells of 0.1",1,0.00142,14
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"right angle at 0 degrees, cells of 0.2",1,0.000156,4
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"right angle at 25 degrees, cells of 0.2",1,0.000715,4
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"right angle at 0 degrees, cells of 0.1",1,0.00215,3
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"right angle at 25 degrees, cells of 0.1",1,0.000289,6
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"step on one side, cells of 0.2",1,0.00147,2
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"step on both sides, cells of 0.2",1,0.000512,3
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"step on one side, cells of 0.1",1,0.000435,6
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"step on both sides, cells of 0.1",1,0.000296,6
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"two discs and a via, cells of 0.2",1,0.00185,22
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"two discs and a via, cells of 0.1",1,0.000398,23
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"a via past a layer, cells of 0.2",1,9.96e-05,32
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"a via past a layer, cells of 0.1",1,0.000234,26
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"a via on a wider one, cells of 0.1",1,0.000126,41
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"a via inside another, cells of 0.1",1,0.000136,32
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"a via on a wider one, beside its middle, cells of 0.1",1,7.74e-05,37
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"a via inside another, beside its middle, cells of 0.1",1,6.33e-05,54
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,a contact of a micrometre,1,0.0,1472
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"hairpin, cells of 0.1",1,3.83e-05,18
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"hairpin, cells of 0.05",1,0.00117,14
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,mixed sizes,1,6.4e-06,2586
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,two loose pieces,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,short tracks between parts,1,2.92e-09,11241
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,an oval pad is no track,1,1e-10,229
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,every track of a tree,1,3.74e-10,1039
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,a track to and fro,1,5.64e-10,813
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,short tracks at a fork,1,3.93e-10,202
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,vias in a circle,1,5.71e-05,422
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,vias anywhere in a plane,1,0.0011,6326
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,two ways round,1,8.26e-05,82
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,a neck in an area,1,0.000392,283
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,the area round a pad,1,0.0099,454
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,what a row of tracks takes,1,0.00117,53
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,a second via,1,0.0,210
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,nothing helps more,1,0.0,3152
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,volts that pass zero,1,0.00802,1600
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,twice the copper,1,3.08e-16,1987
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,room for a second via,1,0.0,3792
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,pins that share a current,1,1.26e-05,548
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,every law of the circuit,1,0.000988,3460
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,diodes on one pin,1,0.000526,2847
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,what a sense pin sees,1,0.000774,158
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,meters beside a large current,1,0.00204,3394
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net divider,1,0.0,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net bridge,1,6.8960928921303e-13,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net capitals and gnd,1,9.378521959035879e-13,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net two pieces,1,0.0,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net ground comes first,1,0.0,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net nothing holds it,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net two voltages,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net has a capacitor,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net negative resistor,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net same name twice,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net nothing in it,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net endless current,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net value 2k2,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"net value 4,7k",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net value 2*3,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net value 0x10,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net value nan,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net value 1a,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net value k,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net value 1e,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net plane behind 1 M,1,0.0,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net plane behind 10 M,1,0.0,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net plane behind 100 M,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net plane behind 1e12 beside 5 uA,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net plane behind 1e14 beside 5 uA,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net plane behind 1e16 beside 5 uA,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,net plane behind 1e21 beside 5 uA,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,board with one track,1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, mask open over the track",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, zone in a footprint",1,4.4609375000170814e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, via drilled open",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, dashed copper",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, damaged",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, pin doesn't exist",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, currents don't add up",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, track doesn't arrive",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, zones not filled",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, KiCad 5",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, pads in bare holes",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, a pin called +",1,5.796969696980625e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, a pad of paste only",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, net in two pieces",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, copper in a footprint",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, copper between two nets",1,6.364062500008316e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, copper drawn over a track",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, an outline that crosses itself over a track",1,5.412500000012699e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, a track on an area that winds round twice",1,4.48374999998391e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, net tie",1,5.412500000012699e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, net tie of pads that touch",1,6.364062500008316e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, two nets that touch by mistake",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, a net tie of other pads",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, a thin track in a large net",1,1.497500000002816e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, blind via over a pin",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, loads aren't numbers",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, parts on both pads",1,6.845618354400784e-06,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, a part over the track",1,1.4169382707374112e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, pads of a sort it doesn't know",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, legs better than copper",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, a track on a layer that isn't there",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, a track on a net that isn't listed",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, nothing between two layers",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, 1.5 mm between two layers",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, copper of 35 mm",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, copper of nothing",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, a layer twice in the stackup",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, two parts of one name",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, two parts of one name that nobody asks for",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, a via drilled wider than its copper",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, a via in a bare hole",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, a track a million kilometres long",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, a track of less than no width",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, a pad of less than no size",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, a hole of less than no size",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, a drawing of less than no width",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, warm copper twice",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, begins with a mark of its alphabet",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"circuit, a word it doesn't know",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"circuit, a diode the wrong way round",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"circuit, a supply through the track",1,2.500000000016378e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, warm copper",1,2.5526205743142683e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, warm copper in one state only",1,2.5526205743142683e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"board, copper too hot to be true",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"circuit, warm copper",1,1.0732924449419201e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"circuit, a net in two pieces",1,0.00020577499999996363,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"circuit, nothing leads the current away",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"circuit, two supplies side by side",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"circuit, no such pin",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,"circuit, ohms below zero",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",3,ibm1,1,6.06e-06,14
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",3,ibm2,1,5.15e-06,141
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",3,ibm3,1,6.62e-06,2640
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",3,ibm4,1,5e-06,4034
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",3,ibm6,1,5.36e-06,1155
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,copper of fern,1,6.703408548203171e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,copper of co2-light,1,6.459404827818815e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,copper of bitaxe,1,0.0002122882096800005,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,copper of butterstick,1,0.0012005583762040306,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,copper of jetson-agx-thor,1,0.000930216979990961,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,copper of jetson-nano,1,0.0007697597230671427,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,copper of odd,1,0.00048414275294894615,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,copper of openesc,1,9.784545853408488e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,copper of thunderscope,1,0.00017022638116070965,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,copper of ulx3s,1,0.00020772228996102093,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,copper of vme-wren,1,0.0006417139214960343,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,copper of zynq-som,1,0.0007391394895863712,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,fan-controller,1,0.0015614108462290123,490
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,co2-light,1,0.0013892680263619113,2560
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,fern,1,0.0029333739029561157,884
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,one change at a time,1,,307
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,all copper in a picture,1,2.220446049250313e-16,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,options that make no sense,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,names of any bytes,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,a memory that can't be written,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,what to change on the fan-controller,1,0.0004552230859333154,668
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,what to change on the co2-light,1,0.00017645588357834418,3587
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,what to change on the fern,1,0.0011057832797600026,1155
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,what to change from source to load on fan-controller,1,0.0,2178
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,what to change from source to load on bitaxe,1,0.0003418318854146323,12580
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,what to change from source to load on jetson-nano,1,0.0021336519586973063,41549
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,from source to load on fan-controller,1,0.0,412
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,from source to load on bitaxe,1,0.00026200000000002887,1121
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,from source to load on jetson-nano,1,2.824999999997968e-05,4905
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,from source to load on openesc,1,0.001121250000000007,14209
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,a picture by formula,1,0.0017298045818729957,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,a picture beside a slit,1,0.0017892272698417453,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,"picture of fan-controller, circuit",1,0.0007461482616151284,911
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,"picture of co2-light, txt",1,0.0012313189677139106,5917
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,"picture of bitaxe, circuit",1,0.005564620602478541,2358
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,"picture of jetson-nano, circuit",1,0.0025202334858629087,8507
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,jetson-agx-thor,1,1.1e-07,21169
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,vme-wren,1,6.6e-08,33180
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,jetson-nano,1,3.6e-08,3899
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,thunderscope,1,1.8e-08,22961
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,butterstick,1,2.2e-08,5103
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,zynq-som,1,8.6e-09,5256
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,stmp157,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,a64,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,ulx3s,1,1.1e-08,5663
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,openesc,1,4.6e-08,3010
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,bitaxe,1,3.9e-09,744
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,bars of bitaxe,1,0.00243,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,bars of openesc,1,0.00255,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,bars of butterstick,1,0.00256,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,bars of jetson-nano,1,0.00255,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,bars of ulx3s,1,0.00281,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",4,bars of zynq-som,1,0.00274,0
+2026-12-31,ftlc 0.5.9 (x64-linux),"first full run on Linux, 4 cores of a Xeon, 2 in use",1,shapes that fooled it before,1,0.0016918441643773293,6056
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,cube of resistors,1,1.3e-15,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,chain,1,3.3e-21,35
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,star,1,2.2e-16,36
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,grid 7 x 5,1,6.4e-16,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,grid 200 x 150,1,4e-14,21
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,grid 1000 x 1000,1,1.2e-12,1759
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,grid 12 x 11 x 10,1,2.8e-15,2
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,grid 40 x 40 x 40,1,2.4e-14,795
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"3,000 random sets",1,4e-11,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,24 sets with a map,1,2.3e-14,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,a map that is no map,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,loose pieces with a map,1,2.9e-13,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,floating,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,floating grids,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"floating grids, uneven",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,floating squares,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,held by less than nothing,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,held grids,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,a small loose piece,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"300 random sets, both signs, 1 to 5 at once",1,3.2e-15,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,used in the wrong way,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,a job that fails,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,jobs inside jobs,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"strip 0.5 wide at 0 degrees, cells of 0.2",1,0.000306,2
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"strip 0.5 wide at 30 degrees, cells of 0.2",1,0.000165,2
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"strip 0.5 wide at 45 degrees, cells of 0.2",1,0.000129,2
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"strip 0.5 wide at 17 degrees, cells of 0.2",1,0.000237,2
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"strip 0.15 wide at 0 degrees, cells of 0.25",1,0.000479,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"strip 0.15 wide at 30 degrees, cells of 0.25",1,3.97e-05,2
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"strip 0.15 wide at 71 degrees, cells of 0.25",1,9.64e-05,2
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,straight tracks,1,0.000571,520
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,meanders,1,0.00237,6222
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,straight stretches,1,0.00238,477
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,fields of openings,1,0.000725,27152
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,slits in a large net,1,0.00322,3395
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,narrow tracks in a large net,1,0.00163,10781
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,a via at the edge of a plane,1,0.00132,3545
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,one via,1,0.00248,3412
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,parts on their pads,1,0.00132,7850
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,pads as large as a hand,1,0.0002,1162
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,long oval pads,1,0.00165,3199
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,slits of a micrometre,1,0.00245,6560
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,cut or whole,1,0.0233,3279
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,thin necks,1,0.0,622
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,small pads in large cells,1,0.00207,2450
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,holes that copper only comes near,1,0.00164,1942
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,legs of any metal,1,0.00112,464
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,legs in slots,1,0.00102,4542
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,more than fits in memory,1,0.0,2599
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"disc to ring, cells of 0.2",1,0.00197,12
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"disc to ring, cells of 0.1",1,0.00142,11
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"right angle at 0 degrees, cells of 0.2",1,0.000156,4
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"right angle at 25 degrees, cells of 0.2",1,0.000715,3
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"right angle at 0 degrees, cells of 0.1",1,0.00215,2
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"right angle at 25 degrees, cells of 0.1",1,0.000289,5
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"step on one side, cells of 0.2",1,0.00147,2
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"step on both sides, cells of 0.2",1,0.000512,3
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"step on one side, cells of 0.1",1,0.000435,5
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"step on both sides, cells of 0.1",1,0.000296,5
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"two discs and a via, cells of 0.2",1,0.00185,19
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"two discs and a via, cells of 0.1",1,0.000398,18
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"a via past a layer, cells of 0.2",1,9.96e-05,28
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"a via past a layer, cells of 0.1",1,0.000234,18
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"a via on a wider one, cells of 0.1",1,0.000126,28
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"a via inside another, cells of 0.1",1,0.000136,27
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"a via on a wider one, beside its middle, cells of 0.1",1,0.00137,25
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"a via inside another, beside its middle, cells of 0.1",1,0.000136,25
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,a contact of a micrometre,1,0.0,917
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"hairpin, cells of 0.1",1,3.83e-05,15
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"hairpin, cells of 0.05",1,0.00117,11
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,mixed sizes,1,0.00049,2255
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,two loose pieces,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,what lies at a point,1,0.0,408
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,short tracks between parts,1,2.94e-09,9876
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,an oval pad is no track,1,1.06e-10,196
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,every track of a tree,1,5.85e-10,918
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,a track to and fro,1,5.91e-10,704
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,short tracks at a fork,1,3.88e-10,200
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,vias in a circle,1,5.71e-05,340
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,vias anywhere in a plane,1,0.0011,5211
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,two ways round,1,8.26e-05,81
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,a neck in an area,1,0.000392,229
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,the area round a pad,1,0.0099,322
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,what a row of tracks takes,1,0.00117,49
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,a second via,1,0.0,204
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,nothing helps more,1,0.0,3123
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,volts that pass zero,1,0.00802,1401
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,twice the copper,1,1.54e-15,1594
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,room for a second via,1,0.0,3818
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,pins that share a current,1,1.26e-05,418
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,every law of the circuit,1,0.000988,2762
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,diodes on one pin,1,0.000526,2344
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,what a sense pin sees,1,0.000774,134
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,meters beside a large current,1,0.00204,2636
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net divider,1,0.0,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net bridge,1,6.8960928921303e-13,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net capitals and gnd,1,9.378521959035879e-13,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net two pieces,1,0.0,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net ground comes first,1,0.0,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net nothing holds it,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net two voltages,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net has a capacitor,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net negative resistor,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net same name twice,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net nothing in it,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net endless current,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net value 2k2,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"net value 4,7k",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net value 2*3,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net value 0x10,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net value nan,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net value 1a,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net value k,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net value 1e,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net plane behind 1 M,1,0.0,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net plane behind 10 M,1,0.0,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net plane behind 100 M,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net plane behind 1e12 beside 5 uA,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net plane behind 1e14 beside 5 uA,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net plane behind 1e16 beside 5 uA,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,net plane behind 1e21 beside 5 uA,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,board with one track,1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, mask open over the track",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, zone in a footprint",1,4.4609375000170814e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, via drilled open",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, dashed copper",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, damaged",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, pin doesn't exist",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, currents don't add up",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, track doesn't arrive",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, zones not filled",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, KiCad 5",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, pads in bare holes",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, a pin called +",1,5.796969696980625e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, a pad of paste only",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, net in two pieces",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, copper in a footprint",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, copper between two nets",1,6.364062500008316e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, copper drawn over a track",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, an outline that crosses itself over a track",1,5.412500000012699e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, a track on an area that winds round twice",1,4.48374999998391e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, net tie",1,5.412500000012699e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, net tie of pads that touch",1,6.364062500008316e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, two nets that touch by mistake",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, a net tie of other pads",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, a thin track in a large net",1,1.497500000002816e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, blind via over a pin",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, loads aren't numbers",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, parts on both pads",1,6.845618354400784e-06,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, a part over the track",1,1.4169382707374112e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, pads of a sort it doesn't know",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, legs better than copper",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, a track on a layer that isn't there",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, a track on a net that isn't listed",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, nothing between two layers",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, 1.5 mm between two layers",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, copper of 35 mm",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, copper of nothing",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, a layer twice in the stackup",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, two parts of one name",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, two parts of one name that nobody asks for",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, a via drilled wider than its copper",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, a via in a bare hole",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, a track a million kilometres long",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, a track of less than no width",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, a pad of less than no size",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, a hole of less than no size",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, a drawing of less than no width",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, warm copper twice",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, begins with a mark of its alphabet",1,2.5578125000036422e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"circuit, a word it doesn't know",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"circuit, a diode the wrong way round",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"circuit, a supply through the track",1,2.500000000016378e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, warm copper",1,2.5526205743142683e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, warm copper in one state only",1,2.5526205743142683e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"board, copper too hot to be true",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"circuit, warm copper",1,1.0732924449419201e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"circuit, a net in two pieces",1,0.00020577499999996363,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"circuit, nothing leads the current away",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"circuit, two supplies side by side",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"circuit, no such pin",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,"circuit, ohms below zero",1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,3,ibm1,1,6.06e-06,12
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,3,ibm2,1,5.15e-06,124
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,3,ibm3,1,6.62e-06,2944
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,3,ibm4,1,5e-06,2661
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,3,ibm6,1,5.36e-06,947
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,copper of fern,1,6.703408548203171e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,copper of co2-light,1,6.459404827818815e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,copper of bitaxe,1,0.0002122882096800005,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,copper of butterstick,1,0.0012005583762040306,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,copper of jetson-agx-thor,1,0.000930216979990961,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,copper of jetson-nano,1,0.0007697597230671427,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,copper of odd,1,0.00048414275294894615,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,copper of openesc,1,9.784545853408488e-05,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,copper of thunderscope,1,0.00017022638116070965,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,copper of ulx3s,1,0.00020772228996102093,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,copper of vme-wren,1,0.0006417139214960343,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,copper of zynq-som,1,0.0007391394895863712,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,fan-controller,1,0.0015614108462290123,276
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,co2-light,1,0.0013892680263619113,1342
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,fern,1,0.0029333739029561157,456
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,one change at a time,1,,246
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,all copper in a picture,1,2.220446049250313e-16,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,options that make no sense,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,names of any bytes,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,a memory that can't be written,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,what to change on the fan-controller,1,0.0004179533595996283,519
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,what to change on the co2-light,1,0.00017645588357834418,3691
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,what to change on the fern,1,0.0011057832797600026,575
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,what to change from source to load on fan-controller,1,0.0,1234
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,what to change from source to load on bitaxe,1,0.0003418318854146323,6212
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,what to change from source to load on jetson-nano,1,0.0021336519586973063,19191
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,from source to load on fan-controller,1,0.0,250
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,from source to load on bitaxe,1,0.00026200000000002887,703
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,from source to load on jetson-nano,1,2.824999999997968e-05,2859
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,from source to load on openesc,1,0.001121250000000007,10204
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,a picture by formula,1,0.0017298045818729957,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,a picture beside a slit,1,0.0017892272698417453,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,"picture of fan-controller, circuit",1,0.0007463155715979832,580
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,"picture of co2-light, txt",1,0.0012313189677139106,3426
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,"picture of bitaxe, circuit",1,0.0055646724406415715,1527
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,"picture of jetson-nano, circuit",1,0.0025202334858629087,5174
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,jetson-agx-thor,1,9.5e-08,17778
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,vme-wren,1,7.2e-08,24160
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,jetson-nano,1,5.3e-08,5355
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,thunderscope,1,1.7e-08,17952
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,butterstick,1,1.6e-08,7501
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,zynq-som,1,9.1e-09,7773
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,stmp157,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,a64,1,,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,ulx3s,1,1e-08,5733
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,openesc,1,4.7e-08,4183
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,bitaxe,1,2.3e-09,1100
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,bars of bitaxe,1,0.00243,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,bars of openesc,1,0.00255,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,bars of butterstick,1,0.00256,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,bars of jetson-nano,1,0.00255,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,bars of ulx3s,1,0.00391,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,4,bars of zynq-som,1,0.00274,0
+2026-12-31,ftlc 0.5.9 (x64-linux),holes that copper only comes near; one crew of threads; 4 cores of a Xeon that had other work too,1,shapes that fooled it before,1,0.0016918441643773293,4269
