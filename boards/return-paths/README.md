@@ -63,7 +63,7 @@ of it have no copper. Copper conducts 5.8e7 S/m, as at 20 °C, and is 35 µm thi
 ## The answers
 
 `<board>.json` holds one value for each frequency of `hertz`: 41 from 1 kHz to 10 MHz, ten to a decade, each rounded to
-two digits. The values have four significant digits, and all are for 1 A along the track.
+two digits. The values are rounded to four significant digits, and all are for 1 A along the track.
 
 | Key | What it is |
 |---|---|
@@ -141,9 +141,9 @@ frequencies.
 
 **With smaller cells.** With cells of 0.125 mm instead of 0.25 mm, at nine frequencies (a steady current, 1, 10, 30, 100
 and 300 kHz, 1, 3 and 10 MHz), on the boards with one ground: the share moves by at most 0.07 point, the error on `shared`
-by 0.13%, the inductance by 0.3% and the area by 1.3%, most on `split` at 10 MHz, where the current crowds through the
-narrow bridge, four cells wide. On the boards with two grounds: the share by at most 0.08 point, the inductance by 0.3%,
-the area by 0.5% and the place where the return changes layers by 0.05 mm.
+by 0.13%, the inductance by 0.3% and the area by 1.4%, most on `split` at 10 MHz, where the current crowds through the
+narrow bridge, four cells wide. On the boards with two grounds: the share by at most 0.08 point, the inductance by 0.32%,
+the area by 0.52%, `between` by 2.4% and the place where the return changes layers by 0.05 mm.
 
 **What it leaves out.**
 

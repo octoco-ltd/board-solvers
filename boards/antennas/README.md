@@ -77,7 +77,7 @@ A case has exactly one `feed`, `probe` or `chip`.
 | `sphere` | 30 and 60: the size of the gain grid in the field file |
 | `planes` | The pictures in the field file. `normal` 0, 1 or 2: a plane across x, y or z, at `at` mm. Its two axes, u and v, are y and z across x, x and z across y, x and y across z. A picture is `wide` x `high` places `step` mm apart: the place in column i and row j lies at u = `u0` + (i + 0.5) `step`, v = `v1` - (j + 0.5) `step`. `electric`: below |
 | `copper` | The grid of the current in the copper, in the same way: x = `x0` + (i + 0.5) `step`, y = `y1` - (j + 0.5) `step` |
-| `lines` | Only where there are wires: for each wire, its ends `from` and `to`, mm, and in `amps` its current, A, brick by brick from `from`: the real and the imaginary part in turn, for 1 W available ([phase](#the-phase)). The bricks along a wire are `brick` long at its ends and at the radio, and longer between; where their borders lie isn't stored |
+| `lines` | Only where there are wires: for each wire, its ends `from` and `to`, mm, and in `amps` its current, A, positive when it flows from `from` towards `to`, brick by brick from `from`: the real and the imaginary part in turn, for 1 W available ([phase](#the-phase)). The bricks along a wire are `brick` long at its ends and at the radio, and longer between; where their borders lie isn't stored |
 | `thick` | mm of laminate; 0 without a board |
 | `art` | What a page draws: a letter for its kind, x, y, its length along x and along y, z and its height. `b` laminate, `c` copper on the upper face or on both, `u` copper on the lower face, `m` a metal sheet, `k` a block, a chip's too. Only `m` has a z, and only `k` a z and a height: the rest have 0 there |
 | `seam`, `left` | How the run went: see [How sure](#how-sure) |
@@ -118,7 +118,8 @@ pulse, divided by the pulse's size at `at` but not by its phase φ: to refer it 
 cos φ - j sin φ. φ is -162.98° on the 38 cases with the band 2 3 2.44, 106.59° on `gander-2440` and -172.33° on
 `gander-868`. It is -360° x `at` x t0 - 90°, where t0 = 11.34 / (π (F1 - F0)) is when the pulse is strongest and F0 to
 F1 its band: 1.125 to 3.875 GHz in the 38 cases, 0.45 to 3 GHz on Gander. On `wire` and the eight `upright` cases, the
-current where the wire meets the radio, so turned, is 20 V / (Z + 50 ohm) within 1.1° and 2.5%.
+current where the wire meets the radio, so turned, is 20 V / (Z + 50 ohm) within 1.1° and 2.6%; within 0.6% on all
+but `upright-3`.
 
 ## Gander
 
@@ -161,8 +162,13 @@ one way only, so the files can't show this.
    is one line, which acts as a strip 0.92 of a brick wide. A coil or a resistance is one brick. A wire is one line of
    brick edges, which acts as a round wire with a radius of 0.23 of a brick (Noda and Yokoyama): 0.138 mm in these cases.
 4. What is inside the chip antennas isn't published. Here each is a block of ceramic of its size (permittivity 7.5, no
-   loss) with a strip in it that has a coil and a resistance in its middle: 4.05 nH and 6 ohm in 2450AT18A0100001E,
-   31.7 nH and 13 ohm in 0868AT43A0020001E.
+   loss). Copper covers its two end faces from the board up to a strip 0.8 mm above the board (0.4 mm in the 868 MHz
+   chip), half as wide as the block, that runs from each end towards the middle and stops half a brick short of it. A
+   coil and a resistance in series join the two halves across that gap of one brick: 4.05 nH and 6 ohm in
+   2450AT18A0100001E, 31.7 nH and 13 ohm in 0868AT43A0020001E. A radio of 50 ohm drives the gap of one brick between the
+   ground's edge and the feed, a strip of copper one brick wide on the board that runs to the inner end of the nearer
+   pad. `art` holds the pads, the feed (from the ground's edge, the gap included), the block and the fold of the 868 MHz
+   chip.
 
 ## How sure
 
@@ -227,7 +233,7 @@ is an estimate.
   whose 0.868 GHz lies between two of its frequencies, the nearest gives 0.0065 less.
 - A picture is the solver's own field up to the bricks that swallow the waves, and beyond them the field worked out from
   the box ([step 2](#how-the-solver-worked)). In the 3 mm before those bricks the two agree within 1% (`seam`, the root
-  of the mean square of their difference over that of the field), but within 1.7 to 2.1% with the plate 2 to 7 mm
+  of the mean square of their difference over that of the field), but differ by 1.7 to 2.1% with the plate 2 to 7 mm
   behind the board.
 - Every run stopped quiet: `left`, the loudest the ports still were in its last stretch against their loudest, is at
   most 1e-4.
