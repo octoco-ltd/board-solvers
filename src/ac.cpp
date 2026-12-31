@@ -1,13 +1,13 @@
 // ac.cpp: alternating current in the copper of a KiCad board: what a loop takes to drive, and where its current flows.
 //   ac board.kicad_pcb question.txt [--change] [--network board.sub] [--certain 1] [--cell 0.5] [--answer a.json] [--threads 6]
-//   ac board.kicad_pcb --farads /SCK GND [--laminate 4.3] [--certain 1]      the capacitance between these nets, and to all other copper round them
+//   ac board.kicad_pcb --farads /SCK GND [--laminate 4.3] [--certain 1]      the capacitance between these nets (or the nets of these pins), and to all other copper round them
 //   ac coil.txt question.txt --want 1e-5       which turns and width give a coil so many henries: the file has a question mark for them, coil L1 round turns ? outer 40 wide ? gap 0.2
 //
 // For boards much smaller than the wavelength: every current goes round in the copper, none through the air. It says so when the pins in the file lie more than a tenth of that apart.
 //
 // --change: which capacitor or via helps most, and which can go. Works when each state drives one line with amps.
 // --network: a file for the copper between all pins of the question, as a subcircuit of resistors, coils and sources for any circuit program that reads SPICE. For the whole range of hertz, and at rest.
-//   The parts of the question aren't in it: they are for the circuit to add. No capacitance yet.
+//   The parts of the question aren't in it: they are for the circuit to add. The capacitance between the nets is, with --laminate or what the board says of its laminate, else er 4.3.
 // --certain: how far off the volts of what is driven may be, in percent. Cells get smaller where that needs it. From 0.3 to 20.
 // --cell: mm, the size to start with where nothing asks for smaller ones.
 // --answer: a file for everything below as JSON: {"states": [...], "facts": [{"fact": "seen", "from": "U1.3", "to": "U1.4", "hertz": 1e6, "ohms": 0.0123, ...}, ...]}
@@ -133,16 +133,21 @@ int main(int argc, char** argv) try {
         Facts facts;
         std::vector<int> nets;
         for (const std::string& name : charged) {
-            const auto at = std::find(b.nets.begin() + 1, b.nets.end(), name);
-            if (at == b.nets.end()) throw std::runtime_error("the board has no net " + name);
-            if (std::find(nets.begin(), nets.end(), int(at - b.nets.begin())) == nets.end()) nets.push_back(int(at - b.nets.begin()));
+            int n = int(std::find(b.nets.begin(), b.nets.end(), name) - b.nets.begin());
+            if (n == int(b.nets.size())) { n = 0; for (const Pad& p : b.pads) if (p.name == name) n = p.net; }  // a pin does too
+            if (n <= 0) {
+                std::string like;
+                for (size_t k = 1; k < b.nets.size() && like.size() < 80; k++) if (b.nets[k].find(name) != std::string::npos || (!like.empty() && b.nets.size() < 12)) like += (like.empty() ? "" : ", ") + b.nets[k];
+                throw std::runtime_error("the board has no net and no pin " + name + (like.empty() ? "" : ". Is it one of these: " + like + "?"));
+            }
+            if (std::find(nets.begin(), nets.end(), n) == nets.end()) nets.push_back(n);
         }
         if (!(er > 0)) er = b.laminate;
         if (!(er > 0)) { er = 4.3; facts.add("note").s("  ", "text", "neither the board nor --laminate says how the laminate takes charge: er 4.3, as for usual FR-4").say(); }
         const Charges all(b, nets, er, team, certain);
         const size_t many = all.names.size();
-        for (size_t i = 0; i < many; i++) for (size_t j = i + 1; j < many; j++)
-            facts.add("farads").s(" ", "from", all.names[i]).s(" to ", "to", all.names[j]).n("  farads ", "farads", std::max(0.0, all.farads[i * many + j]), "%.4g").off("off farads", all.off * std::min(all.farads[i * many + i], all.farads[j * many + j])).say();
+        for (size_t i = 0; i < many; i++) for (size_t j = i + 1; j < many; j++) if (all.turn[i] || all.turn[j])
+            facts.add("farads").s(" ", "from", all.names[i]).s(" to ", "to", all.names[j]).n("  farads ", "farads", std::max(0.0, all.farads[i * many + j]), "%.4g").off("off farads", all.off * (!all.turn[i] ? all.farads[j * many + j] : !all.turn[j] ? all.farads[i * many + i] : std::min(all.farads[i * many + i], all.farads[j * many + j]))).say();
         write_answer(answer_to, {}, facts);
         fprintf(stderr, "all %.1f ms | %zu cells\n", ms(t0, Clock::now()), all.cells);
         return 0;
@@ -172,7 +177,9 @@ int main(int argc, char** argv) try {
         facts.add("note").n("  at ", "hertz", top, "%.4g").n(" Hz these pins lie ", "wavelengths", waves, "%.2g").text(" of a wavelength apart: more than a tenth, so part of the current goes through the laminate and the air, and that isn't in this answer").say();
     size_t cells = 0;
     if (!network_to.empty()) {
-        const Network net(b, questions[0], team, certain, cell);
+        Network net(b, questions[0], team, certain, cell);
+        const double laminate = er > 0 ? er : b.laminate > 0 ? b.laminate : 4.3;
+        net.charge(b, laminate, team, std::max(certain, 0.02));
         std::string name;
         for (char c : network_to.substr(network_to.find_last_of('/') + 1)) { if (c == '.') break; name += isalnum((unsigned char)c) ? c : '_'; }
         const std::string all = net.spice(name.empty() || !isalpha((unsigned char)name[0]) ? "board" + name : name);

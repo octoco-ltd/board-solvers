@@ -8,6 +8,7 @@
 // can never start to ring by itself. The rates w_k are fixed beforehand, close enough together for any copper; the matrices come from least squares.
 #pragma once
 #include "ask.hpp"
+#include "charges.hpp"
 #include "../parts/facts.hpp"
 
 // Symmetric matrices, row by row: the values that belong to directions of their own (by Jacobi's turns). Of a: on its diagonal; v: the directions, one in each row
@@ -35,6 +36,10 @@ class Network {
 public:
     using C = std::complex<double>;
     std::vector<std::string> pins;             // of all nets, in their order
+    std::vector<int> net;                      // of each pin
+    std::vector<Vec> place;
+    struct Between { int from, to; double farads; };
+    std::vector<Between> plates;               // between two pins
     std::vector<int> piece, star, node;        // of each pin: its piece of copper; its current in the matrix (-1: the middle of a star, where that comes out); the first pin of the same name
     size_t cells = 0;
     std::vector<double> hertz;
@@ -54,7 +59,7 @@ public:
         open.parts.clear(); open.ohms = [](double) { return std::vector<C>(); }; open.hertz = {from, to};
         // Points outside of the board are the circuit's too
         std::vector<int> number;  // of each pin of the question: here, or -1
-        std::erase_if(open.nets, [&](const Driven& d) { for (const Terminal& t : d.pins) number.push_back(d.net < 0 ? -1 : (pins.push_back(t.name), int(pins.size()) - 1)); return d.net < 0; });
+        std::erase_if(open.nets, [&](const Driven& d) { for (const Terminal& t : d.pins) number.push_back(d.net < 0 ? -1 : (pins.push_back(t.name), net.push_back(d.net), place.push_back(middle_of(b, t)), int(pins.size()) - 1)); return d.net < 0; });
         node.resize(pins.size());
         for (size_t p = 0; p < pins.size(); p++) node[p] = int(p);
         // Pads of one name hang on one point outside: to the circuit they are one pin
@@ -90,6 +95,29 @@ public:
         }
         fit();
     }
+
+    // The capacitance between the nets, shared out over the pins of the one, each to the nearest pin of the other. What goes to copper that isn't in the question counts as going to the widest net
+    void charge(const Board& b, double er, Team& team, double certain) {
+        std::vector<int> nets;
+        for (int n : net) if (std::find(nets.begin(), nets.end(), n) == nets.end()) nets.push_back(n);
+        if (nets.size() < 2) return;
+        const Charges all(b, nets, er, team, certain);
+        const size_t many = all.names.size();
+        size_t plane = 0;
+        for (size_t i = 0; i < nets.size(); i++) if (!all.turn[i]) plane = i;
+        for (size_t i = 0; i < nets.size(); i++) for (size_t j = 0; j < i; j++) {
+            const bool with = i == plane || j == plane;
+            const size_t other = i == plane ? j : i;
+            const double c = all.farads[(all.turn[i] ? i : j) * many + (all.turn[i] ? j : i)] + (with && many > nets.size() ? all.farads[other * many + many - 1] : 0);
+            std::vector<size_t> mine, theirs;
+            for (size_t p = 0; p < pins.size(); p++) if (node[p] == int(p)) { if (net[p] == nets[with ? other : i]) mine.push_back(p); if (net[p] == nets[with ? plane : j]) theirs.push_back(p); }
+            if (!(c > 0) || mine.empty() || theirs.empty()) continue;
+            for (size_t p : mine) { const size_t q = *std::min_element(theirs.begin(), theirs.end(), [&](size_t x, size_t y) { return length(place[x] - place[p]) < length(place[y] - place[p]); }); plates.push_back({int(p), int(q), c / double(mine.size())}); }
+        }
+        cells += all.cells;
+        charge_off = all.off;
+    }
+    double charge_off = 0;
 
     // R, L and all A of the sum above, each stars x stars
     std::vector<double> rates;                 // 1/s: of the third term and further on
@@ -167,7 +195,7 @@ public:
         const auto say = [&](const char* format, auto... v) { char t[400]; snprintf(t, sizeof t, format, v...); all += t; };
         const auto called = [&](size_t p) { std::string n = pins[size_t(node[p])]; for (char& c : n) if (!isalnum((unsigned char)c)) c = '_'; return n; };
         say("* The copper between %zu pins as a network that gives the same volts for the same currents, from %.3g to %.3g Hz and at rest: within %.2g%%.\n", pins.size(), hertz.front(), hertz.back(), std::max(0.01, 100 * off));
-        say("* That comes on top of what the solver itself can be off: %.2g%% of the volts. Pins that no copper joins only feel each other's currents. No capacitance in it.\n.subckt %s", 100 * unsure, name.c_str());
+        say("* That comes on top of what the solver itself can be off: %.2g%% of the volts. Pins that no copper joins feel each other's currents%s.\n.subckt %s", 100 * unsure, plates.empty() ? "; no capacitance in it" : ", and the capacitance between their nets is shared out over them", name.c_str());
         for (size_t p = 0; p < pins.size(); p++) if (node[p] == int(p)) say(" %s", called(p).c_str());
         all += "\n";
         std::vector<std::string> middle(static_cast<size_t>(pieces)), into(static_cast<size_t>(stars)), end(static_cast<size_t>(stars));
@@ -200,9 +228,11 @@ public:
         }
         for (const std::string& e : chain) all += e;
         for (int i = 0; i < stars; i++) say("V%dend s%d_%d %s 0\n", i, i, count[size_t(i)], end[size_t(i)].c_str());
+        for (size_t c = 0; c < plates.size(); c++) say("C%zu %s %s %.6g\n", c, called(size_t(plates[c].from)).c_str(), called(size_t(plates[c].to)).c_str(), plates[c].farads);
         return all + ".ends\n";
     }
 
 private:
+    static Vec middle_of(const Board& b, const Terminal& t) { Vec sum{0, 0}; double n = 0; for (int i : t.pads) for (const Shape& s : b.pads[size_t(i)].shapes) for (Vec v : s.at) { sum = sum + v; n++; } return n > 0 ? sum * (1 / n) : sum; }
     C term(size_t k, C s) const { return k == 0 ? C(1) : k == 1 ? s : s / (s + rates[k - 2]); }
 };

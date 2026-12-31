@@ -907,6 +907,7 @@ def subcircuit(text, w, parts, drive):
         a, b = nodes[t[1]], nodes[t[2]]
         if t[0][0] == "R": branch(a, b, 1 / float(t[3]))
         elif t[0][0] == "L": branch(a, b, 1 / (1j * w * float(t[3])))
+        elif t[0][0] == "C": branch(a, b, 1j * w * float(t[3]))
         elif t[0][0] == "F":
             k = many + amps[t[3]]
             add(a, k, float(t[4])); add(b, k, -float(t[4]))
@@ -1093,7 +1094,10 @@ def asked(program, name):
             z = subcircuit(sub.read_text(), w, {(f"{k}_1", f"{k}_2"): complex(r, w * l - 1 / (w * c)) for k, (c, r, l) in parts.items()}, ("U1_1", "U1_2"))
             want = f["size"] * complex(math.cos(math.radians(f["degrees"])), math.sin(math.radians(f["degrees"])))
             if (off := abs(z / want - 1)) > worst: worst, where = off, f"at {f['hertz']:g} Hz: {abs(z):.4g} ohms, the board {f['size']:.4g}"
-        return within(worst, 0.01), worst, 0.01, 1e3 * (time.monotonic() - start), f"8 pins, {sub.read_text().count(chr(10))} lines; worst {where}"
+        # Its capacitance: that of the two planes, 0.4 mm of laminate between them
+        plates = sum(float(l.split()[3]) for l in sub.read_text().splitlines() if l[0] == "C")
+        good = 1 < plates / (8.854e-15 * 4.3 * 23 * 20 / 0.4) < 1.1  # and a little for the rim
+        return within(worst, 0.01) and good, worst, 0.01, 1e3 * (time.monotonic() - start), f"8 pins, {sub.read_text().count(chr(10))} lines, {1e12 * plates:.1f} pF; worst {where}"
     odd = {"pin on\nU1.1 U1.2 amps 1\nC1.1 C1.2 ohms 0\n": "a line with its frequencies", "pin on\nhertz 1e6\nU1.1 U1.2 amps 1\nC1.1 C1.2 drop 0.5\n": "a diode bends", "pin on\nhertz 1e6\nU1.1 U1.2 amps 1\n": "currents at U1.1 don't add up to zero",
            "pin on\nhertz 0\nU1.1 U1.2 amps 1\n": "hertz from 1", "pin on\nhertz 1e6 to 1e3\nU1.1 U1.2 amps 1\n": "the higher one", "pin on\nhertz\nU1.1 U1.2 amps 1\n": "hertz 1e5 to 1e8", "pin on\nhertz 1e6\nU1.1 U9.2 amps 1\n": "no pin U9.2",
            "pin on\nhertz 1e6\nU1.1 U1.2 amps 1\nC1.1 C1.2 farads 0\n": "farads needs a number above 0", "pin on\nhertz 1e6\nU1.1 U1.2 amps 1\nC1.1 C1.2 farads 1e-9 volts 3\n": "not volts", "pin on\nhertz 1e6\nC1.1 C1.2 ohms 1\n": "nothing is driven"}

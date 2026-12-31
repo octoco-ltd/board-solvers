@@ -34,6 +34,8 @@ public:
         double mx, my, bend;         // the middle of that copper, and how far it spreads round it: all in sides
         double edge[3];              // of its edge: the sum of nx nx, nx ny, ny ny along it, in sides
         Vec out;                     // which way that edge faces: the sum of nx and ny along it
+        Vec way;                     // the same direction, as its neighbours see it too
+        double lean = 0, slant = 1;  // of that edge: 0 along the lattice, 1 at 45 degrees; and how much more its number counts because it is longer in the cell than the cell is wide
         int corner[4];
     };
     struct Branch {
@@ -77,6 +79,7 @@ public:
             branches.push_back(q);
         }
         find_edges(t);
+        straighten(t.tied.size());
         for (const Share& p : at_pin) piece.push_back(p.empty() ? -1 : t.root(p[0].first));
         number(t);
         join_slivers();
@@ -88,11 +91,6 @@ public:
     }
 
     size_t corners() const { return made.size(); }
-    // A slanted edge is longer in each cell than the cell is wide, and the copper beside it narrower than it looks along the lattice: what it takes goes with the square of the current it has per length
-    static double slant(const Cell& c) {
-        const double l = length(c.out), all = c.edge[0] + c.edge[2], most = std::max(std::abs(c.out.x), std::abs(c.out.y));
-        return l > 0.9 * all && l > 0 ? most * most / (l * l) : 1;  // round a corner: as they are
-    }
 
     // Other currents into the same pins: amps[state][pin], counted through all nets. In each piece of copper they have to add up to nothing (piece[pin] says which that is)
     void drive(const std::vector<std::vector<double>>& amps) {
@@ -441,6 +439,14 @@ private:
             corner_of[i][size_t(n)] = c;
         }
         ties = t.tied;
+        // Right at an edge the current changes in a way of its own, and what that adds is in the edge's own number: there neither counts
+        steady.assign(ties.size(), 1);
+        for (const Cell& c : cells) if (c.edge[0] + c.edge[2] > 0.1) for (int k : c.corner) steady[size_t(k)] = 0;
+        for (const Group& g : groups) for (int i : g.member) for (int k : cells[size_t(i)].corner) steady[size_t(k)] = 0;
+        const std::vector<char> own = steady;
+        for (size_t c = 0; c < ties.size(); c++) for (const auto& [j, w] : ties[c]) if (!own[size_t(j)]) steady[c] = 0;
+        bends.assign(cells.size(), 1);
+        for (size_t i = 0; i < cells.size(); i++) for (int c : cells[i].corner) if (!steady[size_t(c)]) bends[i] = 0;
     }
 
     // Of a full cell: the sides with nothing beyond them. Scan lines don't meet a level edge that lies right on the border of two cells.
@@ -458,13 +464,32 @@ private:
         }
     }
 
+    // Which way an edge runs. A few scan lines through one cell show that only roughly, but an edge is straight over many cells: so together with the cells that share a corner, unless it turns there
+    void straighten(size_t corners) {
+        std::vector<Vec> sum(corners);
+        std::vector<double> whole(corners, 0);
+        for (const Cell& c : cells) for (int k : c.corner) { sum[size_t(k)] = sum[size_t(k)] + c.out; whole[size_t(k)] += c.edge[0] + c.edge[2]; }
+        for (Cell& c : cells) {
+            const double own = c.edge[0] + c.edge[2];
+            if (!(own > 0)) continue;
+            Vec way = c.out; double all = own;
+            for (int k : c.corner) { way = way + (sum[size_t(k)] - c.out); all += whole[size_t(k)] - own; }
+            if (!(length(way) > 0.95 * all)) { way = c.out; all = own; }
+            c.way = way;
+            const double l = length(way), x = std::abs(way.x), y = std::abs(way.y);
+            if (!(l > 0.9 * all)) continue;  // round a corner: as it is
+            c.lean = std::min(x, y) / std::max(x, y);
+            c.slant = std::pow(std::max(x, y) / l, 2);  // longer in the cell than the cell is wide, and the copper beside it narrower than it looks along the lattice
+        }
+    }
+
     // Where the edge leaves less than half of a cell, that and the cell inside of it have the same current along the edge
     void join_slivers() {
         constexpr int side[4][2] = {{0, 2}, {1, 3}, {0, 1}, {2, 3}};
-        const auto inward = [](const Cell& c) { return std::abs(c.out.x) > std::abs(c.out.y) ? (c.out.x > 0 ? 0 : 1) : c.out.y > 0 ? 2 : 3; };  // the side away from its edge
+        const auto inward = [](const Cell& c) { return std::abs(c.way.x) > 0.95 * std::abs(c.way.y) ? (c.way.x > 0 ? 0 : 1) : c.way.y > 0 ? 2 : 3; };  // the side away from its edge
         std::map<std::pair<int, int>, int> open;
         std::vector<char> is(made.size(), 0);
-        for (size_t i = 0; i < cells.size(); i++) if (const Cell& c = cells[i]; c.full < kSliver && length(c.out) > 0.1) {
+        for (size_t i = 0; i < cells.size(); i++) if (const Cell& c = cells[i]; c.full < kSliver && c.edge[0] + c.edge[2] > 0 && length(c.way) > 0.1) {
             const int d = inward(c), a = c.corner[side[d][0]], b = c.corner[side[d][1]];
             open[{a, b}] = int(i); is[a] = is[b] = 1;
         }
@@ -478,7 +503,7 @@ private:
             const int i = at->second;
             const Cell &c = cells[i], &e = cells[j];
             if (inward(c) != (d ^ 1) || e.full <= c.full || e.full < kSliver || e.level != c.level || joined[i]) continue;
-            const Vec along = Vec{-c.out.y, c.out.x} * (1 / length(c.out));
+            const Vec along = Vec{-c.way.y, c.way.x} * (1 / length(c.way));
             const auto [g, is_new] = with.try_emplace(int(j), int(groups.size()));
             if (is_new) groups.push_back({{int(j)}, along, 0, 0});
             Group& q = groups[g->second];
@@ -561,7 +586,7 @@ private:
                 q.bend = q.even + jw * k * flat * 0.1;
                 if (c.edge[0] + c.edge[2] > 1e-6 && !joined[i]) {
                     const double depths = t * std::sqrt(w * mu * material.copper / 2);
-                    const C more = ((c.full < kSliver ? at_edge(c.side * std::max(c.full, .1) / t, depths) : at_edge(c.side / t, depths, c.full)) + leaning(c.side / t, depths, lean(c), c.full)) * (w * mu * slant(c)) * c.full * c.side;
+                    const C more = ((c.full < kSliver ? at_edge(c.side * std::max(c.full, .1) / t, depths) : at_edge(c.side / t, depths, c.full)) + leaning(c.side / t, depths, c.lean, c.full)) * (w * mu * c.slant) * c.full * c.side;
                     q.xx = more * c.edge[2]; q.yy = more * c.edge[0]; q.xy = -more * c.edge[1];
                 }
                 const C mean = jw * k * (flat + apart) / 2. * c.full, less = jw * k * (flat - apart) / 2. * c.full;
@@ -578,7 +603,7 @@ private:
                 const Cell& c = cells[g.member[m]];
                 const double both = c.full + inner.full;
                 const double depths = t * std::sqrt(w * mu * material.copper / 2);
-                g.volts += (at_edge(c.side / t, depths, c.full) + leaning(c.side / t, depths, lean(c), c.full)) * (w * mu * slant(c) * (c.edge[0] + c.edge[2]) * both * both * c.side / g.full);
+                g.volts += (at_edge(c.side / t, depths, c.full) + leaning(c.side / t, depths, c.lean, c.full)) * (w * mu * c.slant * (c.edge[0] + c.edge[2]) * both * both * c.side / g.full);
             }
             const auto& [flat, apart] = self[inner.layer].at(inner.level);
             const double size = std::abs(plate[inner.layer].first + jw * mu / (4 * pi) * (flat + apart) / 2. * g.full + g.volts);
@@ -595,10 +620,6 @@ private:
         equations();
     }
 
-    static double lean(const Cell& c) {  // 0 along the lattice, 1 at 45 degrees; round a corner 0
-        const double l = length(c.out), x = std::abs(c.out.x), y = std::abs(c.out.y);
-        return l > 0.9 * (c.edge[0] + c.edge[2]) && l > 0 ? std::min(x, y) / std::max(x, y) : 0;
-    }
     static void slopes(const Cell& c, double (&g)[3][4]) {  // of the volts at its corners: along x and y in the middle of the copper, and how those change across it
         const double x = c.mx, y = c.my, s = 1 / c.side;
         const double all[3][4] = {{y - 1, 1 - y, -y, y}, {x - 1, -x, 1 - x, x}, {1, -1, -1, 1}};
@@ -659,7 +680,7 @@ private:
         for (size_t i = 0; i < cells.size(); i++) for (size_t d : {0, 1}) {
             const C mine = from(i, d);
             const double part = cells[i].full * cells[i].side * cells[i].side / 12;
-            for (int c : corner_of[i]) { const C off = (at[2 * size_t(c) + d] - mine) * part; first[2 * size_t(c) + d] += off; to[2 * i + d] -= off; }
+            for (int c : corner_of[i]) if (steady[size_t(c)]) { const C off = (at[2 * size_t(c) + d] - mine) * part; first[2 * size_t(c) + d] += off; to[2 * i + d] -= off; }
         }
         for (size_t c = 0; c < ties.size(); c++) for (const auto& [j, w] : ties[c]) for (size_t d : {0, 1}) there[2 * size_t(j) + d] += first[2 * c + d] * w;
         for (size_t i = 0; i < cells.size(); i++) for (size_t c = 0; c < 4; c++) for (size_t d : {0, 1}) to[2 * i + d] += there[2 * size_t(corner_of[i][c]) + d] * part_of[i][c];
@@ -674,7 +695,7 @@ private:
         // The bend of the current in a cell also makes a field further away, as if the cells round it had a little more and a little less
         const std::vector<C> sharp = sharpened([&](size_t i, size_t d) { return v[i * values + d]; });
         std::vector<C> bent(2 * ties.size()), first(2 * ties.size());
-        for (size_t i = 0; i < n; i++) { const C b = v[i * values + 2] * (area[i * values + 2] / 4); for (int c = 0; c < 4; c++) { C* const to = &first[2 * size_t(corner_of[i][size_t(c)])]; to[0] += c > 1 ? b : -b; to[1] += c & 1 ? b : -b; } }
+        for (size_t i = 0; i < n; i++) if (bends[i]) { const C b = v[i * values + 2] * (area[i * values + 2] / 4); for (int c = 0; c < 4; c++) { C* const to = &first[2 * size_t(corner_of[i][size_t(c)])]; to[0] += c > 1 ? b : -b; to[1] += c & 1 ? b : -b; } }
         for (size_t c = 0; c < ties.size(); c++) for (const auto& [j, w] : ties[c]) for (size_t d : {0, 1}) bent[2 * size_t(j) + d] += first[2 * c + d] * w;
         team.split(int64_t(n), 4096, [&](int64_t from, int64_t to) {
             for (int64_t i = from; i < to; i++) {
@@ -718,7 +739,7 @@ private:
             return k * (two ? C(p[0], p[1]) + C(p[4 * n], p[4 * n + 1]) : 2. * C(p[0], p[1])) / 2. + own[i].even * v[i * values + d];
         });
         for (size_t i = 0; i < n; i++) for (size_t d : {0, 1}) r[i * values + d] += clear[2 * i + d] / area[i * values + d];
-        for (size_t i = 0; i < n; i++) for (size_t c = 0; c < 4; c++) { const C* const f = &at[2 * size_t(corner_of[i][c])]; r[i * values + 2] += ((c > 1 ? f[0] : -f[0]) + (c & 1 ? f[1] : -f[1])) / 4.; }
+        for (size_t i = 0; i < n; i++) if (bends[i]) for (size_t c = 0; c < 4; c++) { const C* const f = &at[2 * size_t(corner_of[i][c])]; r[i * values + 2] += ((c > 1 ? f[0] : -f[0]) + (c & 1 ? f[1] : -f[1])) / 4.; }
         for (const Group& g : groups) {
             const C* const a = &v[size_t(g.member[0]) * values];
             const C more = (a[0] * g.along.x + a[1] * g.along.y) * g.volts;
@@ -882,6 +903,7 @@ private:
     std::vector<char> joined;                             // of each cell: is it a sliver in one of those
     std::vector<Share> ties;                       // every corner as a mixture of those that count
     mutable std::vector<std::pair<int, double>> facing;
+    std::vector<char> steady, bends;               // of each corner: whether no edge touches it; of each cell: whether none of its corners has one
     std::vector<std::array<int, 4>> corner_of;     // of each cell, and how much its mean says about each
     std::vector<std::array<double, 4>> part_of;
     std::vector<double> area, weight, count, amps4, volts4;

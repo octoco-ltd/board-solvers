@@ -1,6 +1,6 @@
 // charges.hpp: the capacitance between nets. Charge sits on both faces of all copper, in the same cells as alternating current, and every square feels every other one by 1/distance.
 //
-// Each named net in turn gets 1 V and all other copper none; what charge that takes, net by net, is the answer. The laminate answers a charge with images of it, as a mirror that lets part through: its two faces
+// Each named net in turn gets 1 V and all other copper none; what charge that takes, net by net, is the answer. (Of several the widest one, the plane as a rule, has no turn: only the others ask for small cells.) The laminate answers a charge with images of it, as a mirror that lets part through: its two faces
 // throw them to and fro, so there is a row of them, each (er - 1) / (er + 1) times the one before. Solder mask is left out, and all laminate counts as one.
 // At an edge the charge crowds together as a fast alternating current does, and what a cell can't show of that is learnt in the same way (at_rest_edge).
 #pragma once
@@ -31,7 +31,8 @@ inline std::vector<Coupling::Image> in_laminate(double from, double to, double h
 class Charges {
 public:
     std::vector<std::string> names;             // of the nets asked for, then "all other copper"
-    std::vector<double> farads;                 // names x names: between two of them. With itself: to everything together
+    std::vector<double> farads;                 // names x names: between two of them. With itself: to everything together. Only for those that had their turn, and with those
+    std::vector<char> turn;                     // which had it
     double off = 0;                             // each can be so much off, as a part of the largest that its net has
     size_t cells = 0;
 
@@ -60,6 +61,8 @@ public:
             driven.push_back(std::move(d));
         }
         const size_t many = names.size();
+        turn.assign(many, 0);
+        for (size_t k = 0; k < nets.size(); k++) turn[k] = nets.size() == 1 || nets[k] != widest;
         const auto kind = [&](int k) { return std::min(size_t(k), nets.size()); };
         Sizes sizes(b, driven, 0.25, 8);
         for (size_t k = 0; k < driven.size(); k++) for (size_t l = 0; l < b.layers.size(); l++) sizes.at_most(int(k), int(l), low - Vec{reach, reach}, high + Vec{reach, reach}, kind(int(k)) < nets.size() && driven[k].net != widest ? 1 : 2);
@@ -77,8 +80,8 @@ public:
             farads = solve(mesh, [&](int k) { return kind(k); }, many, laminate, er, doubt);
             const double whole = std::accumulate(doubt.begin(), doubt.end(), 0.0);
             double moved = before.empty() ? 1 : 0;
-            if (!before.empty()) for (size_t i = 0; i < many; i++) for (size_t j = 0; j < many; j++) moved = std::max(moved, std::abs(farads[i * many + j] - before[i * many + j]) / farads[i * many + i]);
-            off = moved + 0.3 * whole + 0.01;
+            if (!before.empty()) for (size_t i = 0; i < many; i++) for (size_t j = 0; j < many; j++) if (turn[i]) moved = std::max(moved, std::abs(farads[i * many + j] - before[i * many + j]) / farads[i * many + i]);
+            off = moved + 0.5 * whole + 0.01;
             if ((moved < certain && whole < 3 * certain) || cells > 150'000 || round == 9) break;
             before = farads;
             std::vector<int> order(doubt.size());
@@ -118,12 +121,12 @@ private:
         for (const auto& g : mesh.groups) {
             const auto& in = cell[size_t(g.member[0])];
             double volts = 0;
-            for (size_t m = 1; m < g.member.size(); m++) { const auto& c = cell[size_t(g.member[m])]; const double both = c.full + in.full; as[size_t(g.member[m])] = g.member[0]; volts += k4 * at_rest_edge(c.side / board.thick[size_t(c.layer)], c.full) * Alternating::slant(c) * (c.edge[0] + c.edge[2]) * both * both * c.side / g.full / near(c); }
+            for (size_t m = 1; m < g.member.size(); m++) { const auto& c = cell[size_t(g.member[m])]; const double both = c.full + in.full; as[size_t(g.member[m])] = g.member[0]; volts += k4 * at_rest_edge(c.side / board.thick[size_t(c.layer)], c.full) * c.slant * (c.edge[0] + c.edge[2]) * both * both * c.side / g.full / near(c); }
             for (int i : g.member) edge[size_t(i)] = volts;
         }
         for (size_t i = 0; i < n; i++) if (const auto& c = cell[i]; c.edge[0] + c.edge[2] > 1e-6 && as[i] == int(i) && edge[i] == 0)
             // a crumb of copper on its own holds what a square of its own size does, and not what the whole cell would
-            edge[i] = c.full < 0.5 ? 2.97 * (1 / std::sqrt(std::max(c.full, 1e-6)) - 1) * c.full * c.side / near(c) : k4 * at_rest_edge(c.side / board.thick[size_t(c.layer)], c.full) * Alternating::slant(c) * (c.edge[0] + c.edge[2]) * c.full * c.side / near(c);
+            edge[i] = c.full < 0.5 ? 2.97 * (1 / std::sqrt(std::max(c.full, 1e-6)) - 1) * c.full * c.side / near(c) : k4 * at_rest_edge(c.side / board.thick[size_t(c.layer)], c.full) * c.slant * (c.edge[0] + c.edge[2]) * c.full * c.side / near(c);
         std::vector<double> area(n), weight(2 * n, 0), own(2 * n);
         for (size_t i = 0; i < n; i++) area[i] = cell[i].full * cell[i].side * cell[i].side;
         for (size_t i = 0; i < n; i++) for (size_t f : {0, 1}) weight[f * n + size_t(as[i])] += area[i];
@@ -142,12 +145,20 @@ private:
             }
             return r;
         };
+        // From each layer to the nearest copper on another one
+        std::vector<char> used(board.layers.size(), 0);
+        for (const auto& q : cell) used[size_t(q.layer)] = 1;
+        std::vector<double> clear(used.size(), 1e9);
+        for (size_t l = 0; l < used.size(); l++) for (size_t m = 0; m < used.size(); m++) if (m != l && used[m]) clear[l] = std::min(clear[l], std::max(0.01, std::abs(at[2 * l + (m > l)] - at[2 * m + (m < l)])));
         std::vector<double> c(many * many, 0);
         doubt.assign(n, 0);
         constexpr double e0 = 8.8541878128e-15;  // farads for each mm
-        for (size_t first = 0; first < many; first += 4) {
+        std::vector<size_t> who;
+        for (size_t k = 0; k < many; k++) if (turn[k]) who.push_back(k);
+        for (size_t first = 0; first < who.size(); first += 4) {
+            const size_t last = std::min(who.size(), first + 4);
             std::vector<double> u(2 * n * 4, 0), r(2 * n * 4, 0), p, z(2 * n * 4);
-            for (size_t i = 0; i < n; i++) if (const size_t k = kind(cell[i].net); k >= first && k < first + 4) for (size_t f : {0, 1}) r[(f * n + size_t(as[i])) * 4 + k - first] += area[i];
+            for (size_t i = 0; i < n; i++) for (size_t w = first; w < last; w++) if (kind(cell[i].net) == who[w]) for (size_t f : {0, 1}) r[(f * n + size_t(as[i])) * 4 + w - first] += area[i];
             const std::vector<double> given = r;
             std::array<double, 4> rz{}, start{};
             const auto dot = [&](const std::vector<double>& a, const std::vector<double>& b) { std::array<double, 4> s{}; for (size_t i = 0; i < a.size(); i++) s[i % 4] += a[i] * b[i]; return s; };
@@ -167,14 +178,20 @@ private:
             }
             const auto mine = dot(u, given);
             std::vector<double> corner(mesh.corners() * 4), count(mesh.corners());
-            for (size_t v = 0; v < 4 && first + v < many; v++) {
+            for (size_t v = 0; first + v < last; v++) {
+                const size_t me = who[first + v];
                 std::vector<double> charge(many, 0);
                 for (size_t i = 0; i < n; i++) charge[kind(cell[i].net)] += area[i] * (u[size_t(as[i]) * 4 + v] + u[(n + size_t(as[i])) * 4 + v]);
-                for (size_t k = 0; k < many; k++) c[(first + v) * many + k] = charge[k] * k4 * e0;
+                for (size_t k = 0; k < many; k++) c[me * many + k] = charge[k] * k4 * e0;
                 // Where the charge changes much from cell to cell, small ones are needed
                 for (size_t f : {0, 1}) {
                     std::fill(corner.begin(), corner.end(), 0.0); std::fill(count.begin(), count.end(), 0.0);
                     for (size_t i = 0; i < n; i++) for (int k : cell[i].corner) { corner[size_t(k)] += area[i] * u[(f * n + size_t(as[i])) * 4 + v]; count[size_t(k)] += area[i]; }
+                    if (f) for (size_t i = 0; i < n; i++) if (const auto& q = cell[i]; q.edge[0] + q.edge[2] > 0.1) {
+                        // An edge was learnt with no other copper as near as a cell is wide. And the charge of a cell that is only partly copper is taken as spread over the whole square: to copper that near, that looks like more plate
+                        const double near_by = std::min(1.0, q.side / clear[size_t(q.layer)] / 2), share = std::abs((u[size_t(as[i]) * 4 + v] + u[(n + size_t(as[i])) * 4 + v]) * area[i]) * (kind(q.net) == me ? 1 : 0) / std::max(mine[v], 1e-300);
+                        doubt[i] = std::max(doubt[i], share * near_by * (0.05 + (1 / std::max(q.full, 0.1) - 1)));
+                    }
                     if (f) for (size_t i = 0; i < n; i++) {  // copper narrower than its cell: its charge is taken as spread over the whole square
                         const auto& c = cell[i];
                         const double edges = c.edge[0] + c.edge[2];
@@ -185,7 +202,7 @@ private:
             }
         }
         std::vector<double> between(many * many);
-        for (size_t i = 0; i < many; i++) for (size_t j = 0; j < many; j++) between[i * many + j] = i == j ? c[i * many + i] : -(c[i * many + j] + c[j * many + i]) / 2;
+        for (size_t i = 0; i < many; i++) for (size_t j = 0; j < many; j++) between[i * many + j] = i == j ? c[i * many + i] : -(c[i * many + j] + c[j * many + i]) / (turn[i] && turn[j] ? 2 : 1);
         return between;
     }
     const Board& board;

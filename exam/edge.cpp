@@ -38,10 +38,12 @@ public:
         std::vector<double> within(size_t(n) * n), slope(size_t(n) * n);  // slope: of what squares have, how much it grows across a square, in half
         for (int i = 0; i < n; i++) for (int side : {-1, 1}) {
             const int j = i + side;
+            const bool calm = i > 0 && i < n - 1 && !open(i) && !open(i - 1) && !open(i + 1);  // no edge touches it
             const double other = j >= 0 && j < n ? full[j] / (full[i] + full[j]) : 0;
-            slope[size_t(i) * n + i] += side * (1 - other) / 2;
+            if (calm) slope[size_t(i) * n + i] += side * (1 - other) / 2;
             if (other == 0) continue;
-            slope[size_t(i) * n + j] += side * other / 2;
+            if (calm) slope[size_t(i) * n + j] += side * other / 2;
+            if (open(i) || open(j)) continue;
             const double w = full[i] * s / 6 * other * other;
             within[size_t(i) * n + i] += w; within[size_t(j) * n + j] += w; within[size_t(i) * n + j] -= w; within[size_t(j) * n + i] -= w;
         }
@@ -81,6 +83,7 @@ public:
     }
 private:
     int group(int i) const { return i == 0 && full[0] < 0.5 ? 1 : i == n - 1 && full[n - 1] < 0.5 ? n - 2 : i; }
+    bool open(int i) const { return group(i) == group(0) || group(i) == group(n - 1); }  // at an edge
     double s;
     int n;
     std::vector<double> full;
