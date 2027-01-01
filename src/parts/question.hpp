@@ -3,6 +3,7 @@
 #pragma once
 #include "cells.hpp"
 #include "limits.hpp"
+#include <algorithm>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -20,13 +21,14 @@ J4.1+J4.2 @bus   ohms    0        several pins joined outside of the copper: how
 Q1.3  Q1.1*      ohms    0.002    the same for a pin that is drawn as several pads, such as the three legs of a transistor's source
 C5.1  C5.2       farads  1e-7  ohms 0.01  henries 5e-10    a capacitor, with its own losses and its own coil. For direct current it is open
 L1.1  L1.2       henries 4.7e-6  ohms 0.03                 a coil. For direct current only its ohms count
-hertz 1e5 1e6 1e7                 alternating current: at these frequencies. hertz 1e5 to 1e8: three for each decade. Every amps is then a peak, and a supply holds its volts still
+hertz 1e5 1e6 1e7                 alternating current: at these frequencies, answered from the lowest up. hertz 1e5 to 1e8: three for each decade. Every amps is then a peak, and a supply holds its volts still
 ferrite below 0.2  thick 0.5  mu 100    a sheet of ferrite so far under the lowest copper, or above the highest. Only for alternating current
 limit U1.1 U1.2  ohms 0.025       what a chip may see at its supply pins at most, at every frequency; dip 0.05 jump 2 is the same: 50 mV when it takes 2 A more
 limit U3.1 U3.2  volts 3.2        direct current: at least so many volts between two pins
 limit copper     A/mm2 35         direct current: no track, via, leg or area with more than that
-accept U1.1 U1.2  ohms 0.031 because it sleeps then      a limit that isn't kept there, looked at and found good: quiet until it gets worse than that
-accept area F.Cu /FUSED  A/mm2 112 because it is 1 mm long      the same for a track, via, leg or area of a net on a layer
+accept U1.1 U1.2  ohms 0.031 in sleep because its clock stands still      a limit that isn't kept there, looked at and found good: quiet until it gets worse
+                                  than that. In which state, or in all; not needed when there is only one
+accept area F.Cu /FUSED  A/mm2 112 at 12.5 40.25 because it is 1 mm long      the same for a track, via, leg or area of a net on a layer, within 1 mm of that place
 switching        4e5              a converter runs at this frequency: does that or a multiple of it fall on a peak?
 copper celsius   85      20       how warm all copper is. Without this line 20
 copper plating   0.025            mm of copper on the walls of the holes. Without this line 0.018, the least that IPC class 2 allows anywhere
@@ -129,18 +131,37 @@ inline Loads read_loads(const std::string& path) {
                 for (int i = 0; i <= n; i++) l.hertz.push_back(from * std::pow(to / from, double(i) / n));
             } else for (size_t i = 1; i < w.size(); i++) l.hertz.push_back(number_of(w[i]));
             if (l.hertz.empty()) throw std::runtime_error(where + "hertz 1e5 1e6, or hertz 1e5 to 1e8");
+            std::sort(l.hertz.begin(), l.hertz.end());  // whoever comes after takes the first for the lowest and the last for the highest
+            l.hertz.erase(std::unique(l.hertz.begin(), l.hertz.end()), l.hertz.end());
             continue;
         }
         if (w[0] == "accept") {
+            // accept U1.1 U1.2 ohms 0.031 in sleep because ..., or accept track F.Cu /BUS A/mm2 112 at 12.5 40.25 in all because ...
             const auto because = std::find(w.begin(), w.end(), "because");
-            const size_t n = size_t(because - w.begin());
-            const bool copper = n > 1 && (w[1] == "track" || w[1] == "via" || w[1] == "leg" || w[1] == "area");
-            char* end = nullptr;
-            const double v = n == (copper ? 6u : 5u) ? strtod(w[n - 1].c_str(), &end) : 0;
-            if (!end || *end || !std::isfinite(v) || because == w.end() || because + 1 == w.end()) throw std::runtime_error(where + "accept U1.1 U1.2 ohms 0.031 because it sleeps then, or accept area F.Cu /FUSED A/mm2 112 because it is 1 mm long");
-            std::string why;
-            for (auto i = because + 1; i != w.end(); ++i) why += (why.empty() ? "" : " ") + *i;
-            if (copper) l.accepted.push_back({w[1] + " " + w[2] + " of " + w[3], "", w[4], why, v}); else l.accepted.push_back({w[1], w[2], w[3], why, v});
+            const bool copper = w.size() > 1 && (w[1] == "track" || w[1] == "via" || w[1] == "leg" || w[1] == "area");
+            const auto wrong = [&](const std::string& more) { return std::runtime_error(where + "accept U1.1 U1.2 ohms 0.031 in sleep because its clock stands still, or accept area F.Cu /FUSED A/mm2 112 at 12.5 40.25 in all because it is 1 mm long" + more); };
+            if (because == w.end() || because + 1 == w.end()) throw wrong(": why is missing");
+            std::vector<std::string> said(w.begin() + 1, because);
+            const auto number_of = [&](const std::string& x) { char* end = nullptr; const double v = strtod(x.c_str(), &end); if (x.empty() || *end || !std::isfinite(v)) throw wrong(": not a number: " + x); return v; };
+            Accepted g{"", "", "", "", 0, ""};
+            if (said.size() > 2 && said[said.size() - 2] == "in") {
+                g.state = said.back();
+                if (g.state != "all" && std::find(l.states.begin(), l.states.end(), g.state) == l.states.end()) throw wrong(": there is no state " + g.state);
+                if (g.state == "all") g.state = "";
+                said.resize(said.size() - 2);
+            } else if (l.states.size() > 1) throw wrong(": say in which state, or in all");
+            if (copper) {
+                if (said.size() != 8 || said[5] != "at") throw wrong(": a track, via, leg or area needs its layer, its net, A/mm2 and its place, as the limit line of the answer says them");
+                g.at = {number_of(said[6]), number_of(said[7])};
+                said.resize(5);
+                g.from = said[0] + " " + said[1] + " of " + said[2];
+            } else {
+                if (said.size() != 4) throw wrong("");
+                g.from = said[0]; g.to = said[1];
+            }
+            g.what = said[said.size() - 2]; g.value = number_of(said.back());
+            for (auto i = because + 1; i != w.end(); ++i) g.why += (g.why.empty() ? "" : " ") + *i;
+            l.accepted.push_back(g);
             continue;
         }
         if (w[0] == "limit" || w[0] == "switching") {
@@ -168,7 +189,7 @@ inline Loads read_loads(const std::string& path) {
             if (!given.insert(w[0] + w[1]).second) throw std::runtime_error(where + "ferrite " + w[1] + " is there twice");
             double v[3];
             for (int i = 0; i < 3; i++) { char* end = nullptr; v[i] = strtod(w[size_t(2 + 2 * i)].c_str(), &end); if (*end || !std::isfinite(v[i])) throw std::runtime_error(where + "not a number: " + w[size_t(2 + 2 * i)]); }
-            if (!(v[0] >= 0.001 && v[1] > 0 && v[2] >= 1)) throw std::runtime_error(where + "ferrite lies 0.001 mm or more from the copper, has some thickness, and a mu of 1 or more");
+            if (!(v[0] >= 0.001 && v[1] > 0 && v[2] >= 1 && v[2] <= 1e4)) throw std::runtime_error(where + "ferrite lies 0.001 mm or more from the copper, has some thickness, and a mu from 1 to 10000 (beyond that hardly anything changes)");
             (w[1] == "above" ? l.above : l.below) = {v[0], v[1], v[2]};
             continue;
         }

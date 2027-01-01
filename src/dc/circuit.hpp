@@ -77,6 +77,34 @@ public:
         for (const Ends& e : ends) for (const End& q : {e.a, e.b}) if (q.net >= 0) asked[q.net] = 1;
     }
 
+    // Throws why there can be no answer, as far as that shows before any copper is worked out: currents that nothing leads back, or a part of `joined_by` whose two ends nothing joins. Each net counts as one
+    // piece of copper here, and every part as one that carries if it can: so what this refuses is so, and solve() may still find more
+    void closed(const std::vector<size_t>& joined_by) const {
+        for (size_t s = 0; s < states; s++) {
+            const int first = int(nets.size()), nodes = first + int(points.size());
+            const auto node = [&](const End& q) { return q.net < 0 ? first + q.at : q.net; };
+            std::vector<int> group(nodes);
+            std::iota(group.begin(), group.end(), 0);
+            const auto root = [&](int i) { while (group[i] != i) i = group[i] = group[group[i]]; return i; };
+            for (size_t k = 0; k < parts.size(); k++) if (parts[k].kind != Part::amps && std::isfinite(parts[k].value[s])) group[root(node(ends[k].a))] = root(node(ends[k].b));
+            std::vector<double> sum(nodes, 0.0), much(nodes, 0.0);
+            const auto into = [&](int i, double a) { sum[root(i)] += a; much[root(i)] += std::abs(a); };
+            for (size_t n = 0; n < nets.size(); n++) for (double a : file[n][s]) into(int(n), a);
+            for (size_t k = 0; k < parts.size(); k++) if (parts[k].kind == Part::amps) { into(node(ends[k].a), -parts[k].value[s]); into(node(ends[k].b), parts[k].value[s]); }
+            for (int i = 0; i < nodes; i++) if (root(i) == i && std::abs(sum[i]) > 1e-6 * much[i] + 1e-15) {
+                std::string names;
+                for (int j = 0; j < nodes; j++) if (root(j) == i) names += (names.empty() ? "" : ", ") + name_of(j);
+                throw std::runtime_error("the currents into " + names + " don't add up to zero: " + std::to_string(sum[i]) + " A is left over, and no part leads it away");
+            }
+            for (size_t k : joined_by) if (root(node(ends[k].a)) != root(node(ends[k].b))) throw std::runtime_error("limit " + parts[k].from + " " + parts[k].to + ": nothing joins the two");
+        }
+    }
+    std::string name_of(int node) const {  // of a net, or after those of a point outside
+        if (node < int(nets.size())) return board->nets[nets[node].net];
+        for (const auto& [p, at] : points) if (at == node - int(nets.size())) return p[0] == '+' ? p.substr(1) : p;
+        return "?";
+    }
+
     std::vector<std::vector<std::vector<double>>> volts;  // of each net in each state at each pin, by the last solve()
 
     // The nets with their final currents. If no part sits on any pin, that is all there is to it.

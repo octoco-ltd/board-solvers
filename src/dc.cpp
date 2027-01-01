@@ -91,6 +91,32 @@ static double edges(const Board& b, const std::vector<Net>& nets) {
     return edge;
 }
 
+// What can't be had and shows before any copper is worked out, each with its reason. --check says all of them and the run stops at the first, so the two can't differ. It adds the meters that the limits in
+// volts need, and the one of --against. `found`: all pins are there, so the circuit can be looked at too
+static std::vector<std::string> refusals(const Board& b, Loads& l, const std::string& file, const std::string& state, const std::string& ask, const std::string& other, bool found, std::vector<size_t>& metered_by) {
+    std::vector<std::string> why;
+    if (!state.empty() && std::find(l.states.begin(), l.states.end(), state) == l.states.end()) why.push_back(file + " has no state " + state);
+    if (!other.empty()) l.parts.push_back({Part::amps, ask, other, std::vector<double>(l.states.size(), 0.0)});  // a meter between the two
+    metered_by.assign(l.limits.size(), 0);  // of each limit in volts: the meter between its pins
+    std::vector<size_t> meters;
+    for (size_t i = 0; i < l.limits.size(); i++) {
+        const Loads::Limit& q = l.limits[i];
+        if (q.what == "ohms") why.push_back("limit " + q.from + " " + q.to + " ohms: that is one for alternating current. For direct current: volts 3.2");
+        if (q.what != "volts") continue;
+        metered_by[i] = l.parts.size();
+        meters.push_back(l.parts.size());
+        l.parts.push_back({Part::amps, q.from, q.to, std::vector<double>(l.states.size(), 0.0)});
+    }
+    if (!l.switching.empty()) why.push_back("switching is for alternating current");
+    if (found) try {
+        const Circuit circuit(b, l);
+        if (!ask.empty() && ask != "worst" && other.empty() && std::none_of(circuit.nets.begin(), circuit.nets.end(), [&](const Net& n) { return std::any_of(n.pins.begin(), n.pins.end(), [&](const Terminal& t) { return t.name == ask; }); }))
+            why.push_back(ask + " isn't in " + file);
+        circuit.closed(meters);
+    } catch (const std::exception& e) { why.push_back(e.what()); }
+    return why;
+}
+
 int main(int argc, char** argv) try {
     if (helped(argc, argv, {{"options", kOptions}, {"question", kQuestion}, {"answer", kAnswer}})) return 0;
     double cell = 0, certain = 0.005;
@@ -124,32 +150,26 @@ int main(int argc, char** argv) try {
         fputs("dc board.kicad_pcb question.txt [--check] [--why J3.1 --against J3.2] [--answer a.json] [--picture page.html] ...: dc --help says all of it\n", stderr);
         return 2;
     }
-    for (const std::string& to : {answer_to, picture_to, keep}) if (!to.empty()) may_write(to, files);  // before the long work, not after it
+    const std::string fresh = keep.empty() ? "" : keep + ".new";  // the memory is written there first (remember.hpp)
+    if (const std::string to = written_twice({answer_to, picture_to, keep}); !to.empty()) { fprintf(stderr, "dc: %s would be written twice, the second over the first: give --answer, --picture and --memory a file each\n", to.c_str()); return 2; }
+    for (const std::string& to : {answer_to, picture_to, keep, fresh}) if (!to.empty()) may_write(to, files);  // before the long work, not after it
     const auto t0 = Clock::now();
     Board b = read_board(read(files[0]));
     Loads l = read_loads(files[1]);
     if (l.plating > 0) b.plating = l.plating;
     if (l.legs > 0) b.legs = l.legs;
     if (!l.even) b.solder = 0.05;
+    std::vector<size_t> metered_by;
     if (check) {
         Facts facts;
         bool good = look(b, l, false, facts);
-        if (good) try { const double s = 0.2 + 1e-4 * edges(b, Circuit(b, l).nets); takes_about(facts, s / 3, s * (ask.empty() ? 7 : 20)); /* measured on five boards: 0.2 to 11 s */ } catch (const std::exception& e) { good = false; facts.add("missing").s("  ", "why", e.what()).say(); }
+        for (const std::string& why : refusals(b, l, files[1], only, ask, other, good, metered_by)) { good = false; facts.add("missing").s("  ", "why", why).say(); }
+        if (good) { const double s = 0.2 + 1e-4 * edges(b, Circuit(b, l).nets); takes_about(facts, s / 3, s * (ask.empty() ? 7 : 20)); }  // measured on five boards: 0.2 to 11 s
         if (!answer_to.empty()) { std::string all; for (const std::string& f : facts.all) all += (all.empty() ? "\n" : ",\n") + f; write(answer_to, "{\"facts\":[" + all + "\n]}\n", files); }
         return good ? 0 : 1;
     }
-    if (!only.empty() && std::find(l.states.begin(), l.states.end(), only) == l.states.end()) throw std::runtime_error(files[1] + " has no state " + only);
     const size_t rows = l.parts.size();
-    if (!other.empty()) l.parts.push_back({Part::amps, ask, other, std::vector<double>(l.states.size(), 0.0)});  // a meter between the two
-    std::vector<size_t> metered_by(l.limits.size());  // of each limit in volts: the meter between its pins
-    for (size_t i = 0; i < l.limits.size(); i++) {
-        const Loads::Limit& q = l.limits[i];
-        if (q.what == "ohms") throw std::runtime_error("limit " + q.from + " " + q.to + " ohms: that is one for alternating current. For direct current: volts 3.2");
-        if (q.what != "volts") continue;
-        metered_by[i] = l.parts.size();
-        l.parts.push_back({Part::amps, q.from, q.to, std::vector<double>(l.states.size(), 0.0)});
-    }
-    if (!l.switching.empty()) throw std::runtime_error("switching is for alternating current");
+    if (const std::vector<std::string> why = refusals(b, l, files[1], only, ask, other, true, metered_by); !why.empty()) throw std::runtime_error(why[0]);
     Memory memory = keep.empty() ? Memory() : Memory(keep);
     const auto t1 = Clock::now();
     Work work{b, memory, cell, certain, threads};
@@ -208,6 +228,7 @@ int main(int argc, char** argv) try {
         if (std::isnan(t.volts)) fact.text("  volts unknown: no part joins the two ends").only("volts", "null");
         else fact.n("  volts ", "volts", t.volts, "%.7g").off("off volts", t.off_volts).n("  watts ", "watts", t.amps * t.volts, "%.4g");
         if (t.blocks) fact.text("  it blocks").only("blocks", "true");
+        if (l.parts[k].kind == Part::amps) fact.only("asked", "true");  // the question said these amps: compare looks whether two answers had the same
         fact.say();
     }
     // What is allowed
@@ -216,18 +237,33 @@ int main(int argc, char** argv) try {
         const Through& t = circuit.through[metered_by[i]][s];
         if (std::isnan(t.volts)) throw std::runtime_error("limit " + q.from + " " + q.to + ": nothing joins the two");
         limits.judge(q.from, q.to, l.states[s], "volts", t.volts, t.off_volts, q.allowed);
-    } else {  // for each net, layer and kind of copper what carries the most; those that are too much, or else the one that is nearest to it
+    } else {  // for each net, layer and kind of copper what carries the most; those that are too much, or else the one that is nearest to it. What was accepted is told by itself, and doesn't hide the next one
         struct Place { double dense, off; Vec at; };
-        std::map<std::string, Place> most_of;
-        for (size_t n = 0; n < nets.size(); n++) for (const Load& x : answers[n].loads[s]) if (x.amps > 0) {
-            const std::string name = std::string(std::array{"track", "via", "leg", "pad", "area"}[x.what.kind]) + " " + b.layers[x.what.layer] + " of " + b.nets[nets[n].net];
-            Place& p = most_of.try_emplace(name, Place{0, 0, {}}).first->second;
-            if (x.amps / x.across > p.dense) p = {x.amps / x.across, x.off / x.across, x.at};
+        std::map<std::string, std::vector<Place>> places;
+        for (size_t n = 0; n < nets.size(); n++) for (const Load& x : answers[n].loads[s]) if (x.amps > 0)
+            places[std::string(std::array{"track", "via", "leg", "pad", "area"}[x.what.kind]) + " " + b.layers[x.what.layer] + " of " + b.nets[nets[n].net]].push_back({x.amps / x.across, x.off / x.across, x.at});
+        struct Told { std::string name; Place place; int more; };
+        std::vector<Told> all;
+        for (auto& [name, of] : places) {
+            std::stable_sort(of.begin(), of.end(), [](const Place& x, const Place& y) { return x.dense > y.dense; });
+            std::set<const Accepted*> had;
+            size_t first = all.size(), most = first;  // the first one that nobody accepted
+            bool open = false;
+            for (const Place& p : of) {
+                const bool much = p.dense + p.off > q.allowed.value;
+                if (!much && (open || !had.empty())) break;
+                const Accepted* const good = much ? limits.by(name, "", l.states[s], "A/mm2", p.dense, q.allowed, std::array{p.at.x, p.at.y}) : nullptr;
+                if (good) { if (had.insert(good).second) all.push_back({name, p, 0}); continue; }
+                if (!open) { open = true; most = all.size(); all.push_back({name, p, 0}); } else all[most].more++;
+                if (!much) break;
+            }
         }
-        std::vector<std::pair<std::string, Place>> all(most_of.begin(), most_of.end());
-        std::sort(all.begin(), all.end(), [](const auto& x, const auto& y) { return x.second.dense > y.second.dense; });
-        for (size_t k = 0; k < all.size(); k++) if (const auto& [name, p] = all[k]; !k || p.dense + p.off > q.allowed.value)
-            limits.judge(name, "", l.states[s], "A/mm2", p.dense, p.off, q.allowed, [&, spot = p.at](auto& fact) { fact.text("  at " + printed("%.2f", spot.x) + " " + printed("%.2f", spot.y)).only("at", at(spot)); });
+        std::stable_sort(all.begin(), all.end(), [](const Told& x, const Told& y) { return x.place.dense > y.place.dense; });
+        for (size_t k = 0; k < all.size(); k++) if (const auto& [name, p, others] = all[k]; !k || p.dense + p.off > q.allowed.value)
+            limits.judge(name, "", l.states[s], "A/mm2", p.dense, p.off, q.allowed, [&, spot = p.at, count = others](auto& fact) {
+                fact.text("  at " + printed("%.2f", spot.x) + " " + printed("%.2f", spot.y)).only("at", at(spot));
+                if (count) fact.n(" and ", "other places", count).text(count == 1 ? " other place there" : " other places there");
+            }, std::array{p.at.x, p.at.y});
     }
     limits.leftovers();
     for (const Circuit::Joined& j : circuit.joined) for (size_t s = 0; s < l.states.size(); s++) {

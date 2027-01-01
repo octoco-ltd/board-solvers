@@ -159,6 +159,18 @@ inline Board read(const std::string& text) {
         } else throw wrong("a line begins with stack, coil, area, track, via or pad, not " + w[0]);
     }
     if (b.copper.empty() && b.pads.empty()) throw std::runtime_error("no copper in it");
+    // Copper of two nets that touches is one net, and then the answer would be about something else than what is asked
+    struct Piece { int net, layer; const Shape* shape; Vec low, high; };
+    std::vector<Piece> all;
+    const auto piece = [&](int net, int layer, const Shape& s) { Piece p{net, layer, &s, {1e30, 1e30}, {-1e30, -1e30}}; for (Vec v : s.at) { p.low = {std::min(p.low.x, v.x - s.r), std::min(p.low.y, v.y - s.r)}; p.high = {std::max(p.high.x, v.x + s.r), std::max(p.high.y, v.y + s.r)}; } all.push_back(p); };
+    for (const Copper& c : b.copper) piece(c.net, c.layer, c.shape);
+    for (const Pad& p : b.pads) for (int k : p.layers) for (const Shape& s : p.shapes) piece(p.net, k, s);
+    std::sort(all.begin(), all.end(), [](const Piece& x, const Piece& y) { return x.low.x < y.low.x; });
+    for (size_t i = 0; i < all.size(); i++) for (size_t j = i + 1; j < all.size() && all[j].low.x < all[i].high.x; j++) if (const Piece &p = all[i], &q = all[j]; p.net != q.net && p.layer == q.layer && p.low.y < q.high.y && p.high.y > q.low.y && kicad::overlap(*p.shape, *q.shape)) {
+        char place[80];
+        snprintf(place, sizeof place, " near %.4g %.4g", std::max(p.low.x, q.low.x), std::max(p.low.y, q.low.y));
+        throw std::runtime_error("copper of " + b.nets[size_t(p.net)] + " and of " + b.nets[size_t(q.net)] + " touches on layer " + b.layers[size_t(p.layer)] + place + ": give both the same name, or leave room between them");
+    }
     return b;
 }
 }  // namespace shapes

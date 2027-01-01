@@ -8,6 +8,7 @@
 //
 // A program that was changed in any way forgets everything: its fingerprint is a part of the file. So does a damaged file.
 #pragma once
+#include "tool.hpp"
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -55,11 +56,11 @@ public:
         const std::string all = bytes_of(path);
         const auto word = [&](size_t i) { uint64_t v; std::memcpy(&v, all.data() + 8 * i, 8); return v; };
         const size_t n = all.size() / 8;
-        if (all.size() % 8 || n < 4) return;
+        if (all.size() % 8 || n < 7 || !all.starts_with(kMemoryStart)) return;  // three words that say what it is, two of the program, and two at the end over all of it
         Fingerprint sum;
         sum.add(std::string_view(all).substr(0, 8 * (n - 2)));
-        if (Key{word(0), word(1)} != self || Key{word(n - 2), word(n - 1)} != sum.key()) return;
-        for (size_t i = 2; i + 3 <= n - 2;) {
+        if (Key{word(3), word(4)} != self || Key{word(n - 2), word(n - 1)} != sum.key()) return;
+        for (size_t i = 5; i + 3 <= n - 2;) {
             const size_t size = word(i + 2);
             if (size > n - 2 - (i + 3)) { known.clear(); return; }
             std::vector<double> v(size);
@@ -85,7 +86,7 @@ public:
     // What this run used is always kept; older answers as long as there is room, so that going back to an earlier board is quick too.
     bool save(size_t room = size_t(64) << 20) {  // false: it couldn't be written
         if (path.empty() || !changed) return true;
-        std::string all;
+        std::string all = kMemoryStart;
         const auto word = [&](uint64_t v) { all.append(reinterpret_cast<const char*>(&v), 8); };
         word(self.first); word(self.second);
         for (const bool used : {true, false}) for (const auto& [k, e] : known) if (e.used == used && (used || all.size() < room)) {

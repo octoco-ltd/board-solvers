@@ -2,6 +2,7 @@
 // state at each frequency.
 #pragma once
 #include <string>
+// tool.hpp knows a page of ours by its first lines, up to the title
 inline const char* kPage = R"page(<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Copper</title>
@@ -36,7 +37,7 @@ const words=s=>{const b=atob(s),n=b.length/2,o=new Uint16Array(n);for(let i=0;i<
 const plain=s=>s.replace(/ {2,}/g,", ");  // the text of a fact has two spaces between its parts
 const short=x=>{const a=Math.abs(x);return a===0?"0":a>=100?x.toFixed(0):a>=1?x.toPrecision(3):String(+x.toPrecision(3))};
 const volts=v=>Math.abs(v)<1?short(v*1e3)+" mV":short(v)+" V";
-const hz=h=>{const [d,u]=h>=1e9?[1e9,"GHz"]:h>=1e6?[1e6,"MHz"]:h>=1e3?[1e3,"kHz"]:[1,"Hz"];return +(h/d).toPrecision(4)+" "+u};
+const hz=h=>{const [d,u]=h>=1e9?[1e9,"GHz"]:h>=1e6?[1e6,"MHz"]:h>=1e3?[1e3,"kHz"]:[1,"Hz"];return +(h/d).toPrecision(12)+" "+u};
 const si=(x,u)=>{if(x==null)return "";const e=x?Math.max(-15,Math.min(9,3*Math.floor(Math.log10(Math.abs(x))/3))):0;return short(x/10**e)+" "+["f","p","n","µ","m","","k","M","G"][e/3+5]+u};
 for(const l of M.layers){l.runs=words(l.runs);l.at=null;for(const s of l.states){if(!ac)s.v=words(s.volts);s.a=words(s.amps);s.volts=s.amps=0}}
 const V=(s,i)=>s.least+(s.most-s.least)*s.v[i]/65535,J=(s,i)=>s.dense*(s.a[i]/65535)**2;
@@ -104,7 +105,7 @@ function alternating(){
   table("Parts that could go",F("spare").filter(f=>f.state===s),[["part",f=>pins(f.from,f.to)],["matters most at",f=>hz(f.hertz),1],["size there, ohms",f=>num(f.size),1],["without",f=>after(f.without,f["percent without"]),1]]);
   table("Pairs",F("pair").filter(f=>f.hertz===h),[["line",f=>pins(f.from,f.to)],["with",f=>pins(f.with,f.and)],["henries",f=>si(f.henries,"H"),1],["coupling",f=>num(f.coupling),1],["link at best",f=>f["link %"]==null?"":short(f["link %"])+"%",1],
     ["load, ohms",f=>num(f.load),1],["farads in a row",f=>f.farads==null?"":si(f.farads,"F")+" and "+si(f["farads of the other"],"F"),1]]);
-  table("Notes",F("note"),[["",f=>f.text||"At "+hz(f.hertz)+" these pins lie "+f.wavelengths+" of a wavelength apart: more than a tenth, so part of the current goes through the laminate and the air, and that isn't in this answer"]])}
+  table("Notes",F("note"),[["",f=>f.text]])}
 function tables(){
   $("tables").replaceChildren();if(ac){alternating();return}const s=A.states[$("state").value],on=k=>F(k).filter(f=>f.state===s),A2=f=>f["A/mm2"];
   const why=F("why")[0];

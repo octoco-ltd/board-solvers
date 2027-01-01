@@ -5,7 +5,7 @@ voltage at every pin, the current in every track and via, **what to change first
 
 Built by [Octoco](https://octoco.ltd), who build software, hardware and IoT products.
 
-Made for AI agents and people who design boards: C++ without libraries, no network, and an answer in 0.2 to 2 seconds for most boards, up to 14 for the largest we know. Alternating current takes 1 to 5 seconds for each frequency, and 46 on that largest board.
+Made for AI agents and people who design boards: C++ without libraries, no network, and an answer in 0.2 to 2 seconds for most boards, up to 14 for the largest we know. Alternating current takes 1 to 10 seconds for one frequency on most boards, and up to 45 on the largest ones.
 
 | Solver | Answers | State |
 |---|---|---|
@@ -77,7 +77,7 @@ JSON. `--help` says the rest, in pieces: `--help question` what a question can h
 - `limit U3.5 U3.8 volts 3.2` in the question makes it judge: how much room is left, and the program ends with 3 when it isn't kept, or too near to tell. `accept ... because ...` keeps a place quiet that you looked
   at and found good, until it gets worse.
 - `compare before.json after.json` says what got better and what got worse from one version of a board to the next, by the names of pins, parts and nets.
-- Nothing ever writes over a board.
+- Nothing ever writes over a board, not through a link and not over one whose name is in capitals. A file that is there already is written over only if it is empty or one of these programs wrote it.
 
 ## Can I trust it?
 

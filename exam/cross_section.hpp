@@ -84,4 +84,28 @@ inline std::vector<Section> bars(const std::vector<Bar>& all, double resistivity
     for (int i = 0; i < n; i++) { C a = 0; for (int c = 0; c < k; c++) a += m[size_t(i) * (n + k) + n + c] * out[c].volts; out[of[i]].watts += std::norm(a) * resistivity / (cells[i].w * cells[i].t); }
     return out;
 }
+// One bar alone, by a quarter of it: left and right, top and bottom are alike. nx and ny: how many pieces half of it has. Volts per metre for 1 A
+inline C alone(double w, double t, int nx, int ny, double resistivity, double hertz) {
+    std::vector<Cell> cells;
+    for (int i = 0; i < nx; i++) for (int j = 0; j < ny; j++) {  // small at the surface
+        const auto at = [](int k, int n) { return std::sin(pi / 2 * k / n) / 2; };
+        const double x0 = at(i, nx) * w, x1 = at(i + 1, nx) * w, y0 = at(j, ny) * t, y1 = at(j + 1, ny) * t;
+        cells.push_back({(x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0});
+    }
+    const int n = int(cells.size());
+    std::vector<C> m(size_t(n) * (n + 1));
+    across(n, [&](int i) {
+        C* row = &m[size_t(i) * (n + 1)];
+        for (int j = 0; j < n; j++) {
+            double logs = 0;
+            for (double x : {1., -1.}) for (double y : {1., -1.}) logs += mean_log(cells[i], {x * cells[j].x, y * cells[j].y, cells[j].w, cells[j].t});
+            row[j] = C(i == j ? resistivity / (cells[i].w * cells[i].t) : 0, -hertz * mu0 * logs);
+        }
+        row[n] = 1;
+    });
+    eliminate(m, n, 1);
+    C all = 0;
+    for (int i = 0; i < n; i++) all += 4. * m[size_t(i) * (n + 1) + n];
+    return 1. / all;
+}
 }  // namespace known

@@ -51,7 +51,7 @@ build/compare before.json after.json                                      # both
 ```
 limit   U3.5 U3.8   volts 3.2                                             # at least so many between the two
 limit   copper      A/mm2 35                                              # at most so much in any track, via, leg or area
-accept  area F.Cu /3V3  A/mm2 41 because it is 1 mm long, beside the pad  # looked at and found good: quiet until it gets worse than that
+accept  area F.Cu /3V3  A/mm2 41 at 12.5 40.25 because it is 1 mm long, beside the pad  # looked at and found good: quiet until it gets worse, there
 ```
 
 A program that isn't within its limits, or too near to one to tell, ends with 3, so a script can stop there.
