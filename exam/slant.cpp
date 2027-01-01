@@ -110,11 +110,13 @@ int main(int argc, char** argv) {
         std::vector<C> all(std::size(edge::kLean));
         const auto at = [](int row, int cell, int depth) { return (size_t(row) * edge::kLeanCells + cell) * edge::kLeanDepths + depth; };
         table.assign(all.size(), {0, 0});
-        const int only = argc > 2 ? atoi(argv[2]) : -1;  // one size of cell, the others as they are
-        if (only >= 0) for (size_t i = 0; i < all.size(); i++) all[i] = {edge::kLean[i][0], edge::kLean[i][1]};
+        const bool deeper = argc > 2 && !std::strcmp(argv[2], "deeper");  // the last columns only, when the table got more of them
+        const int only = argc > 2 && !deeper ? atoi(argv[2]) : -1, from = deeper ? 5 : 0;  // one size of cell, the others as they are
+        if (only >= 0 || deeper) for (size_t i = 0; i < all.size(); i++) all[i] = {edge::kLean[i][0], edge::kLean[i][1]};
         for (int cell = 2; cell < edge::kLeanCells; cell++) if (only < 0 || cell == only) {  // the first two are smaller than any cell may be
             std::array<C, kRows> number{};
-            for (int depth = 0; depth < edge::kLeanDepths; depth++) {
+            if (from > 0) for (int row = 0; row < kRows; row++) number[size_t(row)] = {edge::kLean[at(row, cell, from - 1)][0], edge::kLean[at(row, cell, from - 1)][1]};
+            for (int depth = from; depth < edge::kLeanDepths; depth++) {
                 number = learn({std::exp2(edge::kLeanCell0 + edge::kLeanCellStep * cell), std::exp2(edge::kLeanDepth0 + depth)}, cell, depth, team, number, only >= 0);
                 for (int row = 0; row < kRows; row++) for (int c = cell == 2 ? 0 : cell; c <= cell; c++) all[at(row, c, depth)] = number[size_t(row)];
                 fprintf(stderr, "%d %d done\n", cell, depth);
@@ -130,7 +132,7 @@ int main(int argc, char** argv) {
     const auto any = [&](double a, double b) { return std::uniform_real_distribution<double>(a, b)(dice); };
     struct Try { Strip s; double degrees, shift; C off, before; };
     std::vector<Try> all;
-    for (int k = 0; k < kTries; k++) all.push_back({{std::exp2(any(-1.5, 3)), std::exp2(any(-1, 2.5)), 12 + std::floor(any(0, 12))}, k % 3 ? any(-45, 45) : k % 2 ? 45 : -45, any(0, 1), 0, 0});  // a third at 45 degrees, as on boards
+    for (int k = 0; k < kTries; k++) all.push_back({{std::exp2(any(-1.5, 3)), std::exp2(any(-1, k % 4 ? 2.5 : 5)), 12 + std::floor(any(0, 12))}, k % 3 ? any(-45, 45) : k % 2 ? 45 : -45, any(0, 1), 0, 0});  // a third at 45 degrees, as on boards
     Team team(std::max(1, std::min(8, int(std::thread::hardware_concurrency()))));
     team.run(kTries, [&](int k) {
         Try& q = all[k];

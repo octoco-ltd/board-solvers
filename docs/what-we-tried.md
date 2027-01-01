@@ -155,6 +155,20 @@ What worked, what didn't, and why. Look here before you try something again: mos
   that is, and is itself the best thing to add to the mixture. The first measure for it took each cell on its own and called 13% where the ohms were right to 0.03%; with the field that those leftovers make it is right within a factor of two.
 - **Wishes that nobody read.** Where the answer is unsure the solver asks for smaller cells, in squares of 0.25 mm. The mesh looked those up every 0.5 mm. So some were missed, the next round looked the same as the one before, and that counted as
   certainty.
+- **What the first reviewer found: 31 faults, and five of them gave a wrong number that looked sure.** Copper of other nets was left out unless it was an area: a ring of track under another one takes more than half of its henries away. Copper on no net
+  counts for the same reason. The equations were called solved when little was left over compared with the whole, which says nothing about ohms that are a thousandth of the whole: 37% off. Now a solution counts once its ohms stand still. Copper of 64 skin
+  depths and more had no numbers for its edges. And a track that ends in a high resistance came out at 2.9 times its volts: each try added up at every corner to one part in a thousand million, and through a part of a megohm even that is a lot. Those are
+  made to add up twice now.
+- **Weights that are only a means can still cost everything.** In each try a cell counts for the size of its volts per ampere. We took the whole of it, with what a cell does to itself. A small cell beside a large one carries the currents of its large
+  neighbours as well, and that makes it much stiffer than it looks. With that in the weights, and each step beginning with what the one before already knew, the loop on the largest board that took 112 s takes 39, and two questions on real boards that had
+  no answer after 300 rounds have one.
+- **For the same problem, tried and dropped:** solving small stacks of cells exactly inside each try (fewer rounds, each so much dearer that nothing was left of it); beginning with cells of 4 or 8 mm (no answer in 300 rounds).
+- **Copper that only answers needs no fine cells.** When copper of other nets began to count, it got cells as small as those of the tracks that were asked about: 146,000 to begin with on the largest board. It is looked at twice now, first in squares of
+  0.2 mm and where that says it may matter in squares of 0.05, and gets cells half as fine again as its width: 42,000, and the same answers.
+- **Capacitance with other copper near.** What the edge of a plate adds was learnt with nothing near it. Two plates closer together than a cell is wide crowd their charge at the edge only as far as they are apart, so that number has to get less, by the square
+  of the distance over the cell. Without that, two plates of 5 mm, 0.1 apart, were 10% off at first and took 31,000 cells to come within half a percent; with it they begin 0.2% off and take 1,100. In very small cells at a corner the same number took
+  off more than there was, and the equations had no answer. And our own known answer was wrong by 0.3%: the formula counts what goes from each plate to far away as well, and the distance it wants is between the faces.
+- **A network that is right "at rest" has to be asked at rest.** Made from 10 MHz upwards it had 31% too many ohms for direct current, and said 0.01%. Now it is solved at 1 Hz as well.
 
 ## Speed
 

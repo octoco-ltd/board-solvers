@@ -52,6 +52,8 @@ public:
     struct Search { Values start; std::vector<Values> way; std::vector<std::vector<C>> h; std::vector<C> left, turn; std::vector<double> lean; double whole; };  // the ways tried so far, and what is left over
     struct Felt { std::vector<double> cells; std::vector<C> posts; };  // what the currents of one state do to all cells and vias from a distance, which no frequency changes
     struct Answer {
+        std::vector<C> copper;                // of each state: what the copper alone takes (real), and what swings in and out of its field (imaginary), in volts times amps. What a coil and farads take from each other doesn't make it less
+        std::vector<C> open;                  // states x states: by how much the ohms and the reactance still changed in the last step towards the solution
         std::vector<C> ohm;                   // states x states: the volts that one state's pins see for the currents of another
         std::vector<std::vector<C>> amps;     // of each state: A/mm in each cell (along x, along y, the bend, and with two faces what the upper has more, x and y), then A in each branch
         std::vector<std::vector<C>> volts;    // of each state, at each pin: against one place of all the copper and parts that hang together, as a meter sees it whose leads leave the board at right angles
@@ -111,9 +113,12 @@ public:
     }
 
     size_t unknown_values() const { return count.size(); }
-    // `certain`: how small a part of the volts may be left over. ohm[s][s] is then off by about the square of that, currents and volts in one place by as much. `ohms`: of each part, at this frequency.
+    // `certain`: how small a part of the volts may be left over. Currents and volts in one place are then off by about as much, ohm[s][s] by the square of that. But where the volts of two currents nearly
+    // cancel, as in a track close to its plane, what is left over can hide far more: so it goes on until the ohms of the copper change by less than half of `certain` (or a thousandth) from one step to the next, and
+    // keeps by how much they still did (`open`). `ohms`: of each part, at this frequency.
+    // `near`: an answer at another frequency, or with the larger cells of `other`: what it knows is where the search begins.
     // `from`: an answer for the same cells, parts and frequency to go on from, if that one was told to `keep` what this takes. It can do that once
-    Answer at(double hertz, double certain = 1e-3, const std::vector<C>& ohms = {}, const Answer* from = nullptr, bool keep = false, bool remember = false) {
+    Answer at(double hertz, double certain = 1e-3, const std::vector<C>& ohms = {}, const Answer* from = nullptr, bool keep = false, bool remember = false, const Alternating* other = nullptr, const Answer* near = nullptr) {
         if (!(hertz > 0)) throw std::runtime_error("alternating current needs a frequency above 0");
         if (ohms.size() != branches.size() - first_link) throw std::logic_error("not one impedance for each part");
         const double t0 = now();
@@ -123,12 +128,30 @@ public:
         a.hertz = hertz; a.values = values; a.ms_begin = now() - t0;
         const double t1 = now();
         std::vector<Values> volts;
+        std::vector<std::pair<Values, Values>> before;  // amps and volts of each state one step before its last
         for (size_t s = 0; s < states; s++) {
-            Search way = from && from->search ? std::move((*from->search)[s]) : Search{project(Values(count.size()), &source[s]), {}, {}, {}, {}, {}, 0};
-            a.amps.push_back(improve(way, certain, a.rounds));
+            Search way = from && from->search ? std::move((*from->search)[s]) : Search{project(near ? carried(other ? *other : *this, *near, s) : Values(count.size()), &source[s]), {}, {}, {}, {}, {}, 0};
+            constexpr double kStep = 3;
+            const double still = std::max(certain / 2, 1e-3);
+            const auto seen = [&](const Values& k, const Values& v) { C sum = 0; for (size_t i = 0; i < count.size(); i++) sum += v[i] * k[i] * area[i]; return sum; };
+            Values k = improve(way, kStep * certain, a.rounds), v = field_of(k);
+            for (double left = certain;; left /= kStep) {
+                Values next = improve(way, left, a.rounds), its = field_of(next);
+                const C change = seen(next, its) - seen(k, v);
+                C own = 0;
+                for (size_t i = 0; i < count.size() - ohms.size(); i++) own += its[i] * std::conj(next[i]) * area[i];
+                before.emplace_back(std::move(k), std::move(v));
+                k = std::move(next); v = std::move(its);
+                if ((std::abs(change.real()) <= still * own.real() && std::abs(change.imag()) <= still * std::abs(own)) || left < 1e-8) break;
+                before.pop_back();
+            }
+            a.amps.push_back(std::move(k));
             if (keep) { if (!a.search) a.search = std::make_shared<std::vector<Search>>(); a.search->push_back(std::move(way)); }
             if (remember) a.felt.emplace_back();
             volts.push_back(field_of(a.amps.back(), remember ? &a.felt.back() : nullptr));
+            C own = 0;
+            for (size_t i = 0; i < count.size() - ohms.size(); i++) own += volts.back()[i] * std::conj(a.amps.back()[i]) * area[i];
+            a.copper.push_back(own);
             const std::vector<C> of = potential(volts.back());
             a.volts.push_back({});
             for (const Share& pin : at_pin) { C v = 0; for (const auto& [i, w] : pin) for (const auto& [u, q] : made[i]) v += w * q * of[u]; a.volts.back().push_back(v); }
@@ -138,6 +161,9 @@ public:
             C sum = 0;
             for (size_t i = 0; i < count.size(); i++) sum += volts[s][i] * a.amps[q][i] * area[i];
             a.ohm.push_back(sum);
+            C then = 0;
+            for (size_t i = 0; i < count.size(); i++) then += before[s].second[i] * before[q].first[i] * area[i];
+            a.open.push_back(C(std::abs((sum - then).real()), std::abs((sum - then).imag())));
         }
         for (size_t s = 0; s < states; s++) {
             const std::vector<C> k = at_corners([&](size_t i, size_t d) { return a.amps[s][i * values + d]; }), e = at_corners([&](size_t i, size_t d) { return volts[s][i * values + d]; });
@@ -148,6 +174,7 @@ public:
             }
         }
         a.ms_rounds = now() - t1;
+        for (const C& z : a.ohm) if (!std::isfinite(z.real()) || !std::isfinite(z.imag())) throw std::runtime_error("the calculation gave no number. That is a fault of ours: please tell us which board and question");
         return a;
     }
 
@@ -306,6 +333,15 @@ public:
             if (narrow[i]) few = 0.2;
             if (!few && one > 0.1) for (int c : q.corner) for (Vec o : {first[size_t(c)], facing[size_t(c)]}) if (q.out.x * o.x + q.out.y * o.y < -0.3 * one * one) few = 0.2;
             if (few > 0) all[i] += omega * mu / (2 * pi) * few * square * q.full * q.full * q.side * q.side * q.side;
+        }
+        // Copper of two nets in one square: each is taken for spread over all of it, as if they lay in each other
+        list();
+        for (size_t p = 0; p < listed.size(); p++) for (size_t r = p + 1; r < listed.size() && listed[r].first == listed[p].first; r++) {
+            const size_t i = size_t(listed[p].second), j = size_t(listed[r].second);
+            const Cell& c = cells[i];
+            const double both = std::sqrt((std::norm(k[i * a.values]) + std::norm(k[i * a.values + 1])) * (std::norm(k[j * a.values]) + std::norm(k[j * a.values + 1])));
+            const double wrong = omega * mu / (4 * pi) * self[size_t(c.layer)].at(c.level).flat * c.full * cells[j].full * c.side * c.side * both;
+            all[i] += wrong; all[j] += wrong;
         }
         const std::vector<double> hidden = unseen(k, a.values);
         for (size_t i = 0; i < cells.size(); i++) all[i] += omega * mu / (2 * pi) * kUnseen * hidden[i];
@@ -527,7 +563,7 @@ private:
             const int hub = base + r.hub;
             for (const Cells::Part& p : r.around.parts) {
                 const double all = p.w[0] + p.w[1] + p.w[2] + p.w[3];
-                if (all <= 0) continue;
+                if (all <= 0 || !(r.siemens > 0)) continue;  // a ring that no copper goes straight into hangs on its corners alone
                 Branch q{{}, r.siemens / r.around.all * all, -1, -1, 0, {}};
                 for (int i = 0; i < 4; i++) q.ends.push_back({base + c.pieces[p.piece].corner[i], p.w[i] / all});
                 q.ends.push_back({hub, -1.});
@@ -601,6 +637,18 @@ private:
         for (const Group& g : groups) for (int i : g.member) for (int k : cells[size_t(i)].corner) steady[size_t(k)] = 0;
         const std::vector<char> own = steady;
         for (size_t c = 0; c < ties.size(); c++) for (const auto& [j, w] : ties[c]) if (!own[size_t(j)]) steady[c] = 0;
+        // How stiff that makes each cell (sharpened): at a corner of a large cell the small ones have most of the say, so they carry its slope. Their weight has to know that, or the way to the answer takes
+        // ten times the rounds
+        const auto twelfth = [&](const Cell& c) { return c.full * c.side * c.side / 12; };
+        std::vector<double> there(ties.size(), 0), free(ties.size(), 0);
+        for (const Cell& q : cells) for (int c : q.corner) if (steady[size_t(c)]) there[size_t(c)] += twelfth(q);
+        for (size_t c = 0; c < ties.size(); c++) for (const auto& [j, w] : ties[c]) free[size_t(j)] += w * w * there[c];
+        carries.assign(cells.size(), 1);
+        for (size_t i = 0; i < cells.size(); i++) {
+            double sum = 0;
+            for (size_t n = 0; n < 4; n++) { const size_t c = size_t(corner_of[i][n]); const double part = part_of[i][n]; sum += part * part * free[c] + (steady[c] ? twelfth(cells[i]) * (1 - 2 * part) : 0); }
+            carries[i] += std::max(0., sum) / (12 * twelfth(cells[i]));
+        }
     }
 
     // Of a full cell: the sides with nothing beyond them. Scan lines don't meet a level edge that lies right on the border of two cells.
@@ -738,7 +786,8 @@ private:
                 }
                 const C mean = jw * k * (flat + apart) / 2. * c.full, less = jw * k * (flat - apart) / 2. * c.full;
                 double* const s = &weight[size_t(i) * values];
-                s[0] = std::abs(q.even + mean + q.xx); s[1] = std::abs(q.even + mean + q.yy); s[2] = std::abs(q.even + mean);
+                const double more = carries[size_t(i)];
+                s[0] = std::abs((q.even + mean * more) * more + q.xx); s[1] = std::abs((q.even + mean * more) * more + q.yy); s[2] = std::abs(q.bend);
                 if (values == 5) s[3] = s[4] = std::abs(q.odd + less);
             }
         });
@@ -760,8 +809,10 @@ private:
         for (size_t i = 0; i < first_link; i++) ohms_of[i] = 1 / branches[i].siemens;
         for (int i : pipes) ohms_of[i] *= branches[i].solid ? in_a_wire(branches[i].r, board.legs * material.copper, w) : in_a_tube(board.plating, material.copper, w);
         for (size_t i = first_link; i < branches.size(); i++) ohms_of[i] = impedance[i - first_link];
-        for (size_t i = 0; i < branches.size(); i++) weight[n * values + i] = std::max(kLeast, std::abs(ohms_of[i]));
+        // (A weight only says how much a value counts on the way to the answer. With all the ohms of a large part in it, a track that hangs on the rest through that part alone would hardly hang there)
+        for (size_t i = 0; i < branches.size(); i++) weight[n * values + i] = std::clamp(std::abs(ohms_of[i]), kLeast, i < first_link ? 1e30 : kHold);
         for (size_t i = 0; i < pipes.size(); i++) { double& s = weight[n * values + pipes[i]]; s = std::abs(C(s, w * posts->own(i))); }
+        precise = std::any_of(ohms_of.begin() + std::ptrdiff_t(first_link), ohms_of.end(), [](C z) { return std::abs(z) > kHold; });
         count.resize(weight.size());
         for (size_t i = 0; i < count.size(); i++) count[i] = weight[i] * area[i];
         equations();
@@ -817,6 +868,52 @@ private:
         for (size_t i = 0; i < cells.size(); i++) for (size_t d : {0, 1}) { const C v = of(i, d); for (size_t c = 0; c < 4; c++) there[2 * size_t(corner_of[i][c]) + d] += v * part_of[i][c]; }
         for (size_t c = 0; c < ties.size(); c++) for (const auto& [j, w] : ties[c]) for (size_t d : {0, 1}) at[2 * c + d] += there[2 * size_t(j) + d] * w;
         return at;
+    }
+
+    // What the currents of another answer would take here, in volts: so that project() makes them add up again with the least change. In a cell that is a part of a larger one the current is what the
+    // corners of that one show in this place
+    Values carried(const Alternating& other, const Answer& a, size_t s) const {
+        Values v(count.size());
+        const std::vector<C>& k = a.amps[s];
+        const size_t n = cells.size(), m = other.cells.size(), had = size_t(a.values), both = std::min(had, size_t(values));
+        if (&other == this) {
+            for (size_t i = 0; i < n; i++) for (size_t d = 0; d < both; d++) v[i * values + d] = k[i * had + d];
+            for (size_t i = 0; i < branches.size(); i++) v[n * values + i] = k[n * had + i];
+        } else {
+            other.list();
+            const std::vector<C> at = other.at_corners([&](size_t i, size_t d) { return k[i * had + d]; });
+            team.split(int64_t(n), 1024, [&](int64_t from, int64_t to) { for (int64_t i = from; i < to; i++) {
+                const Cell& c = cells[size_t(i)];
+                const int l = other.holds(c);
+                if (l < 0) continue;
+                const Cell& q = other.cells[size_t(l)];
+                const double x = (c.x + c.side / 2 - q.x) / q.side, y = (c.y + c.side / 2 - q.y) / q.side, part[4] = {(1 - x) * (1 - y), x * (1 - y), (1 - x) * y, x * y};
+                for (size_t d = 0; d < both; d++) {
+                    v[size_t(i) * values + d] = k[size_t(l) * had + d];
+                    if (d < 2 && q.level != c.level) for (int e = 0; e < 4; e++) v[size_t(i) * values + d] += at[2 * size_t(other.corner_of[size_t(l)][e]) + d] * (part[e] - 0.25);
+                }
+            } });
+            if (pipes.size() == other.pipes.size()) for (size_t i = 0; i < pipes.size(); i++) v[n * values + size_t(pipes[i])] = k[m * had + size_t(other.pipes[i])];
+            if (branches.size() - first_link == other.branches.size() - other.first_link) for (size_t i = first_link; i < branches.size(); i++) v[n * values + i] = k[m * had + other.first_link + i - first_link];
+        }
+        for (size_t i = 0; i < v.size(); i++) v[i] *= weight[i];
+        return v;
+    }
+    static uint64_t place_of(int layer, int level, int64_t x, int64_t y) { return uint64_t(layer) << 58 ^ uint64_t(level) << 53 ^ uint64_t(x & 0x3ffffff) << 26 ^ uint64_t(y & 0x3ffffff); }
+    void list() const {
+        if (!listed.empty()) return;
+        listed.reserve(cells.size());
+        for (size_t i = 0; i < cells.size(); i++) { const Cell& c = cells[i]; listed.push_back({place_of(c.layer, c.level, std::lround(c.x / c.side), std::lround(c.y / c.side)), int(i)}); }
+        std::sort(listed.begin(), listed.end());
+    }
+    // Which cell of the same net lies where this one does, as large or larger: -1 if there is none
+    int holds(const Cell& c) const {
+        const int64_t x = std::lround(c.x / c.side), y = std::lround(c.y / c.side);
+        for (int up = 0; up <= c.level; up++) {
+            const uint64_t key = place_of(c.layer, c.level - up, x >> up, y >> up);
+            for (auto f = std::lower_bound(listed.begin(), listed.end(), std::pair(key, -1)); f != listed.end() && f->first == key; ++f) if (cells[size_t(f->second)].net == c.net) return f->second;
+        }
+        return -1;
     }
 
     // Within a cell both the current and the volts that drive it change, and the product of their means leaves out what those changes have together: a twelfth of the side squared, times both slopes.
@@ -930,7 +1027,14 @@ private:
     }
 
     // The currents nearest to volts / weight that add up at every corner, to nothing or to what `in` brings there
+    // Once leaves a billionth of the currents open, and a part of many ohms would make volts of those. Then what is left open is balanced as well
     Values project(Values r, const std::vector<double>* in = nullptr) {
+        Values v = balanced(std::move(r), in);
+        if (!precise) return v;
+        for (size_t i = 0; i < v.size(); i++) v[i] *= weight[i];
+        return balanced(std::move(v), in);
+    }
+    Values balanced(Values r, const std::vector<double>* in) {
         together(r);
         const size_t n = cells.size(), m = size_t(unknowns);
         std::vector<double> b = into_corners(r);
@@ -1026,7 +1130,9 @@ private:
             Values r = driven ? *driven : project(field_of(v));
             if (!driven) for (C& q : r) q = -q;
             const double first = std::sqrt(dot(r, r).real());
-            whole = std::sqrt(dot(v, v).real());
+            whole = 0;  // of the copper: what the parts take is known, and can be so much that nothing of the copper would be looked at
+            for (size_t i = 0; i < v.size() - (branches.size() - first_link); i++) whole += std::norm(v[i]) * count[i];
+            whole = std::sqrt(std::max(whole, 1e-8 * dot(v, v).real()));  // (where a current only runs in parts there is nothing else to look at)
             left.push_back(first);
             if (!(first > certain * whole)) { if (first > 0) for (C& q : r) q /= first; way.push_back(std::move(r)); return v; }
             whole = std::max(whole, first);
@@ -1064,6 +1170,7 @@ private:
     static constexpr double kSliver = 0.5;    // less copper than this in a cell can't have an edge on its own
     static constexpr int kMost = 300;
     static constexpr double kLeast = 1e-7;    // ohms: what counts as nothing for the equations
+    static constexpr double kHold = 10;       // ohms: the most that a part counts for
     struct Own { double flat = 0, apart = 0; };           // of a square of this size: the field of its own current, in its sheet and across the copper
     struct Self { C even, odd, bend, xx, xy, yy; };       // volts/mm for each A/mm
     const Board& board;
@@ -1079,6 +1186,9 @@ private:
     std::vector<Share> made;                              // each corner as a mixture of unknowns
     std::vector<Share> at_pin;                            // of each pin of each net: the corners where its current enters
     std::vector<std::string> name;                        // and what it is called
+    bool precise = false;
+    mutable std::vector<std::pair<uint64_t, int>> listed;  // the cells by their place
+    std::vector<double> carries;  // of each cell: what it has to do with the slopes in all cells round it, its own copper being 1
     size_t first_link = 0;                                // the parts are the last of the branches
     std::vector<C> impedance, ohms_of;                    // of each part, and of every branch
     std::vector<float> map;

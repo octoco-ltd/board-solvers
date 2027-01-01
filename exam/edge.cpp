@@ -83,7 +83,8 @@ private:
 };
 static C learn(double c, double t, double rho, double f, int cells, double full) {  // the number that makes a strip alone right
     const double half = (cells / 2. + (full < 1 ? full : 0)) * c, middle = cells % 2 * c / 2;
-    const C want = bars({{0, 0, 2 * half, t, 2 * half > 3e-3 ? 80 : 50, 9, 1.}}, rho, f)[0].volts;
+    const double depths = t * std::sqrt(pi * f * mu0 / rho), finer = std::max(depths, 8.);  // no filament at the surface thicker than a quarter of a skin depth or so
+    const C want = alone(2 * half, t, int(std::ceil(pi / 4 * std::sqrt(finer * 2 * half / t / 0.25))), int(std::ceil(pi / 4 * std::sqrt(finer / 0.25))), rho, f);
     const Lattice strip(middle - half, middle + half, t, c, rho, f);
     const auto off = [&](C z) { return strip.volts([&](double) { return z; }) - want; };
     C z0 = 0, z1 = C(1, 1) * 2. * pi * f * mu0 * 0.01, e0 = off(z0), e1 = off(z1);
@@ -180,7 +181,7 @@ int main(int argc, char** argv) {
         std::mt19937 g(5);
         const int tries = partly ? 90 : 60;
         std::vector<double> cell(tries), depth(tries), full(tries, 1.), error(tries);
-        for (int k = 0; k < tries; k++) { cell[k] = std::exp2(std::uniform_real_distribution<double>(-1.5, 4.5)(g)); depth[k] = std::exp2(std::uniform_real_distribution<double>(-1, 3)(g)); }
+        for (int k = 0; k < tries; k++) { cell[k] = std::exp2(std::uniform_real_distribution<double>(-1.5, 4.5)(g)); depth[k] = std::exp2(std::uniform_real_distribution<double>(-1, 6)(g)); }
         if (partly) for (double& a : full) a = std::uniform_real_distribution<double>(0.02, 1)(g);
         team.run(tries, [&](int k) { const C want = afresh(cell[k], depth[k], full[k]); error[k] = std::abs(at_edge(cell[k], depth[k], full[k]) - want) / std::max(std::abs(want), partly ? std::abs(at_edge(cell[k], depth[k])) : 0); });
         const int worst = int(std::max_element(error.begin(), error.end()) - error.begin());

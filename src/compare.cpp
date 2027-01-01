@@ -11,7 +11,10 @@ compare before.json after.json [--worse 1] [--all] [--answer c.json]
 
 What got better and what got worse from one version of a board to the next. Both files come from --answer of the same program (dc or ac), asked the same question.
 
-It pairs pins, parts and nets by their names, never by where they lie: a part that got another name is one that is gone and one that is new, and it says so.
+It pairs pins, parts and nets by their names, never by where they lie: a part that got another name is one that is gone and one that is new, and it says so. Two facts of one name, such as two limits
+in ohms on one pair of pins, are told apart by their order in the file: the second is #2.
+Volts of a pin are against the first pin of its net in the question. Where the two answers took other pins there, both are brought to one and the line says which; where that can't be done, a note says so.
+When the two were asked with other currents, the first line says so: then better and worse say nothing about the board.
 A number counts as changed only when it moved by more than both answers can be off, and by more than 0.1%. The volts of a pin can be off by as large a part of the most in their net as the heat of that net.
 The room of a limit is a part of that limit: from 5% to 4% is 1% worse.
 --worse: percent. It ends with 3 when anything got worse by more than this, or when a limit isn't kept that was kept before. Without it 1.
@@ -56,10 +59,15 @@ Named named(const Json& facts, const Kind& k) {
         for (const char* key : k.name) {
             const Json* j = f.get(key);
             if (!j) continue;
-            const std::string v = j->kind == Json::number ? printed("%.4g", j->value) : j->word;
+            std::string v = j->word;
+            if (j->kind == Json::number) for (int digits = 4; digits <= 17; digits++) { char format[8]; snprintf(format, sizeof format, "%%.%dg", digits); v = printed(format, j->value); if (strtod(v.c_str(), nullptr) == j->value) break; }  // as it is in the file
             name += (key == std::string("to") ? " to " : key == k.name[0] ? " " : key == std::string("against") ? " against " : "  " + std::string(key) + " ") + v;
         }
-        all.try_emplace(name, &f);
+        // Several limits can be on one place: in ohms, volts or A/mm2
+        if (std::string(k.fact) == "limit") for (const char* of : {"ohms", "volts", "A/mm2"}) if (f.get(of)) name += "  " + std::string(of);
+        std::string next = name;  // two of one name are told apart by their order in the file
+        for (int i = 2; all.contains(next); i++) next = name + "  #" + std::to_string(i);
+        all.emplace(next, &f);
     }
     return all;
 }
@@ -70,6 +78,15 @@ std::map<std::string, std::pair<double, double>> most_loaded(const Json& facts) 
         const double dense = f.num("A/mm2"), amps = f.num("amps", f.num("amps for each mm")), off = f.num("off", 0);
         auto& m = all[std::string("most loaded ") + what + " of " + f.str("net") + "  state " + f.str("state")];
         if (dense > m.first) m = {dense, amps > 0 ? dense * off / amps : 0};
+    }
+    return all;
+}
+// The amps that the question gave: at pins, and of the lines that drive. By name, so that two answers to one question have the same
+std::map<std::string, double> asked(const Json& facts) {
+    std::map<std::string, double> all;
+    for (const Json& f : facts.all) if (const std::string kind = f.str("fact"); f.get("amps")) {
+        if (kind == "pin") all["at " + f.str("pin") + " in state " + f.str("state")] = f.num("amps");
+        else if (kind == "seen" || kind == "meter" || (kind == "part" && f.get("asked"))) all["from " + f.str("from") + " to " + f.str("to") + " in state " + f.str("state")] = f.num("amps");
     }
     return all;
 }
@@ -115,9 +132,14 @@ int main(int argc, char** argv) try {
     if (!every) facts.screen(kScreen, {"worse", "gone", "new", "better", "note", "same", "other"});
     const auto states = [](const Json& j) { std::string t; if (const Json* s = j.get("states")) for (const Json& w : s->all) t += " " + w.word; return t; };
     if (states(a) != states(b)) facts.add("note").s("  ", "text", "the two were asked about other states:" + states(a) + ", and" + states(b)).say();
+    const auto amps_was = asked(*x), amps_is = asked(*y);
+    for (const auto& [name, amps] : amps_was) if (const auto other = amps_is.find(name); other != amps_is.end() && other->second != amps) {
+        facts.add("note").s("  ", "text", "the two were asked with other currents, such as " + printed("%g", amps) + " and " + printed("%g", other->second) + " A " + name + ": better and worse say nothing about the board").must().say();
+        break;
+    }
     bool worse = false;
     size_t same = 0, compared = 0;
-    const auto weigh = [&](const std::string& name, const char* what, double was, double is, double unsure, int good) {
+    const auto weigh = [&](const std::string& name, const char* what, double was, double is, double unsure, int good, const std::string& against = "") {
         compared++;
         const bool room = std::string(what) == "room %";
         const double from = good < 0 ? std::abs(was) : was, to = good < 0 ? std::abs(is) : is, moved = std::abs(to - from), part = room ? moved / 100 : moved / std::max(std::abs(from), 1e-300);
@@ -126,31 +148,51 @@ int main(int argc, char** argv) try {
         worse |= good && !better && 100 * part > allowed;
         auto fact = facts.add(good == 0 ? "other" : better ? "better" : "worse");
         fact.rank(part).s("  ", "name", name).s("  ", "what", what).n(" ", "before", was, "%.5g").n(" to ", "after", is, "%.5g");
-        if (room) fact.say();  // a part of a part says nothing
-        else fact.n("  ", "%", 100 * part, "%.3g").text(to > from ? "% more" : "% less").say();
+        if (!room) fact.n("  ", "%", 100 * part, "%.3g").text(to > from ? "% more" : "% less");  // a part of a part says nothing
+        if (!against.empty()) fact.s("  against ", "against", against);
+        fact.say();
     };
     const Unsure off_was(*x), off_is(*y);
+    std::map<std::array<std::string, 4>, std::string> apart;  // pins whose volts can't be compared: by net, state, and the pin that each file has them against
     for (const Kind& k : kKinds) {
         const Named was = named(*x, k), is = named(*y, k);
         for (const auto& [name, f] : was) {
             const auto g = is.find(name);
             if (g == is.end()) { facts.add("gone").s("  ", "name", name).say(); continue; }
+            // The volts of a pin are against the first pin of its net, which hangs on the order of the question's lines. Where the two answers took different ones, the volts of one come
+            // against the pin of the other by taking off those of that pin in the same file: where copper joins the two there
+            double less_was = 0, less_is = 0, rounded = 0;
+            std::string against;
+            if (const std::string one = f->str("against"), other = g->second->str("against"); std::string(k.fact) == "pin" && one != other) {
+                const auto named_as = [&](const std::string& pin) { return "pin " + pin + "  net " + f->str("net") + "  state " + f->str("state"); };
+                const auto at = [&](const Named& all, const std::string& pin, const std::string& own) -> const Json* {
+                    const auto r = all.find(named_as(pin));
+                    return r != all.end() && r->second->str("against") == own ? r->second : nullptr;
+                };
+                // The first file's pin, if the second one has it. It has to be on the same copper there: else the copper was cut between the two
+                if (const Json* r = at(is, one, other)) less_is = r->num("volts"), against = one;
+                else if (const Json* q = is.contains(named_as(one)) ? nullptr : at(was, other, one)) less_was = q->num("volts"), against = other;
+                else { std::string& pins = apart[{f->str("net"), f->str("state"), one, other}]; pins += (pins.empty() ? "" : ", ") + f->str("pin"); continue; }
+                rounded = 1e-5 * (std::abs(less_was) + std::abs(less_is));  // the file has six digits
+            }
             for (const Measure& m : k.measures) {
                 const double u = f->num(m.what), v = g->second->num(m.what);
                 if (std::isnan(u) || std::isnan(v)) continue;
-                weigh(name, m.what, u, v, off_was(*f, m) + off_is(*g->second, m), m.good);
+                const bool looked_at = g->second->str("verdict") == "accepted";  // somebody looked at it and found it good: less room there is no news
+                weigh(name, m.what, u - less_was, v - less_is, off_was(*f, m) + off_is(*g->second, m) + rounded, looked_at ? 0 : m.good, against);
             }
             if (std::string(k.fact) == "limit") if (const std::string u = f->str("verdict"), v = g->second->str("verdict"); u != v) {
-                const bool bad = v != "kept" && v != "accepted";
+                const bool bad = v != "kept" && v != "accepted", found_good = u == "kept" && v == "accepted";  // not kept, but somebody looked at it: neither way
                 worse |= bad && (u == "kept" || u == "accepted");
-                facts.add(bad ? "worse" : "better").rank(1e9).s("  ", "name", name).s("  was ", "before", u).s(", is ", "after", v).say();
+                facts.add(found_good ? "other" : bad ? "worse" : "better").rank(1e9).s("  ", "name", name).s("  was ", "before", u).s(", is ", "after", v).say();
             }
         }
         for (const auto& [name, f] : is) if (!was.contains(name)) facts.add("new").s("  ", "name", name).say();
     }
+    for (const auto& [of, pins] : apart) facts.add("note").s("  ", "text", "volts of " + pins + " on net " + of[0] + " in state " + of[1] + " aren't compared: the first file has them against " + of[2] + ", the second against " + of[3] + ", and there is no telling what lies between those two").say();
     const auto u = most_loaded(*x), v = most_loaded(*y);
     for (const auto& [name, m] : u) if (const auto g = v.find(name); g != v.end()) weigh(name, "A/mm2", m.first, g->second.first, m.second + g->second.second, -1);
-    if (!compared) throw std::runtime_error("nothing in the two has the same name");
+    if (!compared && apart.empty()) throw std::runtime_error("nothing in the two has the same name");
     facts.add("same").n("  ", "numbers", double(same)).text(" numbers").say();
     if (!answer_to.empty()) {
         std::string all;

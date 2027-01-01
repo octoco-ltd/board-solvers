@@ -73,6 +73,7 @@ public:
         }
         const double laminate = [&] { double h = 0; for (size_t l = 0; l + 1 < b.layers.size(); l++) h += b.gap[l]; return h - (b.thick.front() + b.thick.back()) / 2; }();
         std::vector<double> before;
+        double last = 1;
         for (int round = 1;; round++) {
             const Alternating mesh(b, driven, 0.5, [&](int net, int layer, Vec at) { return sizes(net, layer, at); }, team);
             cells = mesh.cells.size();
@@ -81,8 +82,10 @@ public:
             const double whole = std::accumulate(doubt.begin(), doubt.end(), 0.0);
             double moved = before.empty() ? 1 : 0;
             if (!before.empty()) for (size_t i = 0; i < many; i++) for (size_t j = 0; j < many; j++) if (turn[i]) moved = std::max(moved, std::abs(farads[i * many + j] - before[i * many + j]) / farads[i * many + i]);
-            off = 1.5 * moved + 0.5 * whole + 0.01;  // from round to round it halves, so as much again is still to come
-            if ((moved < certain / 2 && whole < 4 * certain) || cells > 150'000 || round == 9) break;
+            off = 1.5 * std::max(moved, round > 2 && moved > certain / 5 ? last / 2 : 0) + 0.5 * whole + 0.01;  // from round to round it halves or a little less, so as much again and half is still to come
+            // One quiet round after a loud one can be chance, so two are looked at together; unless this one was very quiet
+            if (((moved < certain / 5 || moved + last < 1.5 * certain) && whole < 4 * certain) || cells > 150'000 || round == 9) break;
+            last = moved;
             before = farads;
             std::vector<int> order(doubt.size());
             std::iota(order.begin(), order.end(), 0);
@@ -127,6 +130,16 @@ private:
         for (size_t i = 0; i < n; i++) if (const auto& c = cell[i]; c.edge[0] + c.edge[2] > 1e-6 && as[i] == int(i) && edge[i] == 0)
             // a crumb of copper on its own holds what a square of its own size does, and not what the whole cell would
             edge[i] = c.full < 0.5 ? 2.97 * (1 / std::sqrt(std::max(c.full, 1e-6)) - 1) * c.full * c.side / near(c) : k4 * at_rest_edge(c.side / board.thick[size_t(c.layer)], c.full) * c.slant * (c.edge[0] + c.edge[2]) * c.full * c.side / near(c);
+        // From each layer to the nearest copper on another one
+        std::vector<char> used(board.layers.size(), 0);
+        for (const auto& q : cell) used[size_t(q.layer)] = 1;
+        std::vector<double> clear(used.size(), 1e9);
+        for (size_t l = 0; l < used.size(); l++) for (size_t m = 0; m < used.size(); m++) if (m != l && used[m]) clear[l] = std::min(clear[l], std::max(0.01, std::abs(at[2 * l + (m > l)] - at[2 * m + (m < l)])));
+        // An edge takes 0.17 to 0.19 off what a cell does by itself, and up to 0.26 where the cell is smaller than the copper is thick, at a corner twice that. Among cells that small, neighbours of opposite charge
+        // would have less than nothing left of it, and the equations no answer. So there it is never more than 0.2
+        for (size_t i = 0; i < n; i++) if (const auto& q = cell[i]; as[i] == int(i) && q.side < 1.3 * board.thick[size_t(q.layer)]) edge[i] = std::max(edge[i], -0.2 * 2.97 * q.side * q.full / near(q));
+        // And it was learnt with no other copper near. With some nearer than a cell is wide, the charge crowds at the edge only as far as that copper is away: of plates and tracks that close, the square is right within 0.5%
+        for (size_t i = 0; i < n; i++) if (edge[i] < 0) edge[i] *= std::pow(std::min(1., clear[size_t(cell[i].layer)] / cell[i].side), 2);
         std::vector<double> area(n), weight(2 * n, 0), own(2 * n);
         for (size_t i = 0; i < n; i++) area[i] = cell[i].full * cell[i].side * cell[i].side;
         for (size_t i = 0; i < n; i++) for (size_t f : {0, 1}) weight[f * n + size_t(as[i])] += area[i];
@@ -145,11 +158,6 @@ private:
             }
             return r;
         };
-        // From each layer to the nearest copper on another one
-        std::vector<char> used(board.layers.size(), 0);
-        for (const auto& q : cell) used[size_t(q.layer)] = 1;
-        std::vector<double> clear(used.size(), 1e9);
-        for (size_t l = 0; l < used.size(); l++) for (size_t m = 0; m < used.size(); m++) if (m != l && used[m]) clear[l] = std::min(clear[l], std::max(0.01, std::abs(at[2 * l + (m > l)] - at[2 * m + (m < l)])));
         std::vector<double> c(many * many, 0);
         doubt.assign(n, 0);
         constexpr double e0 = 8.8541878128e-15;  // farads for each mm
@@ -164,12 +172,13 @@ private:
             const auto dot = [&](const std::vector<double>& a, const std::vector<double>& b) { std::array<double, 4> s{}; for (size_t i = 0; i < a.size(); i++) s[i % 4] += a[i] * b[i]; return s; };
             const auto guess = [&] { for (size_t i = 0; i < 2 * n; i++) for (size_t v = 0; v < 4; v++) z[i * 4 + v] = r[i * 4 + v] * own[i]; };
             guess(); p = z; rz = dot(r, z); start = rz;
-            for (int round = 0; round < 400; round++) {  // conjugate gradients. What is left counts squared in the answer
+            for (int round = 0;; round++) {  // conjugate gradients. What is left counts squared in the answer
                 if (!std::any_of(rz.begin(), rz.end(), [&](const double& x) { return x > 1e-6 * start[size_t(&x - rz.data())]; })) break;
+                if (round == 400) throw std::runtime_error("the capacitance doesn't settle. That is a fault of ours: please tell us which board and nets");
                 const std::vector<double> q = apply(p);
                 const auto pq = dot(p, q);
                 std::array<double, 4> step{};
-                for (size_t v = 0; v < 4; v++) step[v] = pq[v] > 0 ? rz[v] / pq[v] : 0;
+                for (size_t v = 0; v < 4; v++) { if (rz[v] > 1e-6 * start[v] && !(pq[v] > 0)) throw std::runtime_error("the capacitance has no answer. That is a fault of ours: please tell us which board and nets"); step[v] = pq[v] > 0 ? rz[v] / pq[v] : 0; }
                 for (size_t i = 0; i < u.size(); i++) { u[i] += step[i % 4] * p[i]; r[i] -= step[i % 4] * q[i]; }
                 guess();
                 const auto next = dot(r, z);

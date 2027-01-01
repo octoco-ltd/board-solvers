@@ -142,7 +142,7 @@ static void large_cells_first(Team& team) {
     const std::string name = "what it says where it begins with large cells";
     if (!asked(name)) return;
     const double t0 = now();
-    double worst = 0, most = 0; std::string where; size_t cells = 0; int count = 0, outside = 0;
+    double worst = 0, most = 0; std::string where; size_t cells = 0; int count = 0, outside = 0, rounds = 0;
     const std::vector<double> hertz{1e5, 1e7, 1e8};
     for (bool beside : {false, true}) for (double wide : {0.2, 1.}) {
         const double gap = beside ? wide : 0, edge = wide / 2 + gap, l = 30, far = 12;
@@ -155,7 +155,7 @@ static void large_cells_first(Team& team) {
         for (double x : {0., l - 0.2}) { q.pin(1, 0, track(x, x + 0.2), x == 0 ? 1 : -1); q.pin(2, beside ? 0 : 1, beside ? q.box(x, edge, x + 0.2, edge + 0.2) : track(x, x + 0.2), x == 0 ? -1 : 1); }
         const Alternating::Size small = [&](int net, int, Vec v) { const double y = std::max(0., std::abs(v.y - q.middle.y) - edge); return net == 0 ? wide / 6 : beside ? std::max(wide / 6, y / 5) : std::max(0.125, std::abs(v.y) / 6); };
         Alternating fine(q.b, q.nets, 0.5, small, team);
-        const Sure s = alternating(q.b, {q.nets, {}, [](double) { return std::vector<C>(); }, hertz}, team, 0.01, 2);
+        const Sure s = alternating(q.b, {q.nets, {}, [](double) { return std::vector<C>(); }, hertz}, team, 0.01, 2, [&](Alternating&, const std::vector<Alternating::Answer>& n, double) { for (const auto& a : n) rounds = std::max(rounds, a.rounds); });
         cells = std::max(cells, s.solver->cells.size());
         for (size_t f = 0; f < hertz.size(); f++) {
             const C is = s.at[f].ohm[0], want = fine.at(hertz[f], 1e-3).ohm[0];
@@ -169,7 +169,11 @@ static void large_cells_first(Team& team) {
         }
     }
     // It was asked to have the volts within 1%, and has to: that it says more doubt isn't enough
-    line(name, cells, outside || most > 0.01 ? 1 : worst, 0.05, now() - t0, text("%d numbers, %d outside what it says; volts within %.2f%% where 1%% was asked; worst: %s", count, outside, 100 * most, where.c_str()));
+    // And cells of 2 mm beside others of 0.03 must not make the way there long
+    constexpr int kRounds = 60;
+    // Nor may small ones be needed everywhere: when a large cell sees what runs above it, half as many do
+    constexpr size_t kCells = 70'000;
+    line(name, cells, outside || most > 0.01 || rounds > kRounds || cells > kCells ? 1 : worst, 0.05, now() - t0, text("%d numbers, %d outside what it says; volts within %.2f%% where 1%% was asked; at most %d rounds (%d allowed) and %zu cells (%zu allowed); worst: %s", count, outside, 100 * most, rounds, kRounds, cells, kCells, where.c_str()));
 }
 
 // Parts between nets, against the laws they obey. A track over a plane, driven at the one end and closed at the other: by a pin's current of its own, by a part, or by two parts side by side.
@@ -351,6 +355,47 @@ static void side_by_side(Team& team) {
     line(name, cells, worst, 0.02, now() - t0, text("%d numbers against the cross-section, worst: %s", count, where.c_str()));
 }
 
+// A track close over the edge of a plane that ends under its middle: the volts of both nearly cancel, so the little that is left over of the equations hides more than elsewhere. With low and high
+// frequencies in one question it was 37% off in the ohms. Against the cross-section, and never further off than it says. The two ends come from finer cells
+static void at_the_rim(Team& team) {
+    const std::string name = "a track over the rim of its plane";
+    if (!asked(name)) return;
+    const double t0 = now(), wide = 0.2, high = 0.085, half = 3, l = 10, e = 0.1;
+    double worst = 0, loose = 0; std::string where; size_t cells = 0; int count = 0, outside = 0;
+    const std::vector<double> hertz{1e5, 1e7, 1e8};
+    for (double degrees : {0., 31.}) {
+        const auto board = [&](double long_) {
+            Bench q(2, {high}, degrees);
+            q.copper(1, 0, q.box(0, -wide / 2, long_, wide / 2)); q.copper(2, 1, q.box(0, 0, long_, 2 * half));
+            for (double x : {0., long_ - e}) { q.pin(1, 0, q.box(x, -wide / 2, x + e, wide / 2), x == 0 ? 1 : -1); q.pin(2, 1, q.box(x, 0, x + e, wide), x == 0 ? -1 : 1); }
+            return q;
+        };
+        std::vector<C> ends[2];
+        for (int k : {0, 1}) {
+            const Bench q = board(l / 2 * (k + 1));
+            const auto small = [&](int net, int, Vec v) { const double y = kicad::turned(v - q.middle, -q.degrees).y; return net < 1 ? wide / 12 : std::max(wide / 12, (y - wide / 2) / 5); };
+            Alternating fine(q.b, q.nets, 0.5, small, team);
+            for (double f : hertz) ends[k].push_back(fine.at(f, 1e-4).ohm[0]);
+        }
+        const Bench q = board(l);
+        const Sure s = alternating(q.b, {q.nets, {}, [](double) { return std::vector<C>(); }, hertz}, team);
+        cells = std::max(cells, s.solver->cells.size());
+        // Here the volts of the two currents nearly cancel, so what is left over in the equations hides more than elsewhere. Solved from nothing and only until little is left, the ohms have to stand still all the same
+        loose = std::max(loose, std::abs(s.solver->at(1e8, 2e-2).ohm[0].real() / s.solver->at(1e8, 1e-5).ohm[0].real() - 1));
+        for (size_t f = 0; f < hertz.size(); f++) {
+            const auto v = bars({{0, 0, wide * 1e-3, 35e-6, 40, 9, 1.}, {half * 1e-3, -high * 1e-3, 2 * half * 1e-3, 35e-6, 150, 9, -1.}}, kRho, hertz[f]);
+            const C want = (v[0].volts - v[1].volts) * (l * 1e-3) + 2. * ends[0][f] - ends[1][f], is = s.at[f].ohm[0];
+            for (const auto& [v1, w, says, what] : {std::tuple(is.real(), want.real(), s.off[f][0].ohms, "ohms"), std::tuple(is.imag(), want.imag(), s.off[f][0].reactance, "henries")}) {
+                const double off = std::abs(v1 / w - 1);
+                count++; outside += std::abs(v1 - w) > says || says > 0.1 * w;
+                if (getenv("EACH")) printf("  %g degrees, %g Hz, %s: %.4g, %.2f%% off, says %.2f%%\n", degrees, hertz[f], what, w, 100 * off, 100 * says / w);
+                if (!(off <= worst)) { worst = off; where = text("%s at %g Hz, %g degrees, says %.1f%%", what, hertz[f], degrees, 100 * says / w); }
+            }
+        }
+    }
+    line(name, cells, outside || loose > 2e-3 ? 1 : worst, 0.05, now() - t0, text("%d numbers, %d outside what it says; solved only roughly the ohms are within %.2f%% (0.2%% allowed); worst: %s", count, outside, 100 * loose, where.c_str()));
+}
+
 // What a track picks up that lies beside another one over the same plane, from strong to weak, with the cells that the solver chooses: against the cross-section, and never further off than it says.
 // Little comes across, and nothing that the driven loop needs shows which cells matter for that: with cells for that loop alone it was up to 28% off. The two ends come from finer cells
 static void picked_up(Team& team) {
@@ -397,14 +442,15 @@ static void picked_up(Team& team) {
     line(name, cells, outside ? 1 : worst, 0.03, now() - t0, text("%d numbers, %d outside what it says, down to %.2g%% of what drives the other; worst: %s", count, outside, 100 * least, where.c_str()));
 }
 
-// The same against each other, with the cells that the solver chooses, wherever the tracks lie on them: is any number further off than it says? The two ends come from finer cells
+// The same against each other, with the cells that the solver chooses, wherever the tracks lie on them: is any number further off than it says? The two ends come from finer cells. The narrowest two
+// lie in one square of the first cells, and at 100 kHz their field is a small part of what drives them: nothing else asks for finer cells there
 static void facing_edges(Team& team) {
     const std::string name = "what it says between two edges";
     if (!asked(name)) return;
     const double t0 = now();
     double worst = 0; std::string where; size_t cells = 0; int count = 0, outside = 0;
     const std::vector<double> hertz{1e5, 1e6, 1e7, 1e8};
-    for (const auto& [wide, gap, degrees] : {std::array{1., 0.3, 45.}, std::array{0.5, 0.2, 0.}, std::array{0.2, 0.15, 10.}, std::array{1., 0.3, 30.}, std::array{0.8, 0.125, 22.}, std::array{1.95, 0.125, 7.}}) {
+    for (const auto& [wide, gap, degrees] : {std::array{1., 0.3, 45.}, std::array{0.5, 0.2, 0.}, std::array{0.2, 0.15, 10.}, std::array{1., 0.3, 30.}, std::array{0.8, 0.125, 22.}, std::array{1.95, 0.125, 7.}, std::array{0.15, 0.2, 0.}}) {
         const double l = 10 * (wide + gap);
         std::vector<C> z[2], want;
         for (int k : {0, 1}) { const Bench q = two_tracks(wide, gap, degrees, -1, (k + 1) * l / 2, 0.0125); Alternating s(q.b, q.nets, 0.5, [&, wide = wide, gap = gap](int, int, Vec) { return std::min(gap, wide) / 12; }, team); for (double f : hertz) z[k].push_back(s.at(f, 1e-5).ohm[0]); }
@@ -775,6 +821,7 @@ int main(int argc, char** argv) {
     side_by_side(team);
     facing_edges(team);
     picked_up(team);
+    at_the_rim(team);
     loops(team);
     made_up(team);
     round_things();

@@ -43,12 +43,14 @@ That is fast enough to go on to the next solver (5 s for our boards and a minute
 | Two tracks side by side, currents with and against each other, 100 kHz to 100 MHz, the same way | within 1.5% | 2% |
 | What a track picks up from another over the same plane, from strong to weak (1% of what drives the other), 100 kHz to 100 MHz, against the cross-section | within 1.8%, and it says 3 to 6% | 3% |
 | Current that spreads from one pad to another between two planes, 100 kHz to 100 MHz, by formula | within 0.9% | 1% |
+| A track over the rim of its plane, 100 kHz to 100 MHz, against the cross-section | within 3% | 5% |
+| A ring of track right above a closed one of another net, by formula; a plane made of many small areas; a plane far from the pins | within 0.7% | 2% |
 | A rectangle of track; two vias between planes, by formula | within 0.4%; within 1.5% | 2% |
 | What one ring induces in another, further away and shifted, by formula | within 1.3% | 2% |
 | A ring over a copper sheet that nobody drives, 10 kHz to 10 MHz, by formula | within 0.2% | 2% |
 | Volts between two places of one track, by formula | within 0.1% | 2% |
-| Capacitance: two plates, a track over a plane and between two, by formula | within 1% | 1 to 2% |
-| A board as a network of resistors, coils and capacitors: with three capacitors on it, against the board itself, 300 kHz to 30 MHz | within 0.2% | 1% |
+| Capacitance: two plates, 0.1 to 1 mm apart, against a calculation in tiny rectangles; a track over a plane and between two, by formula | within 0.5%; within 1% | 1%; 2% |
+| A board as a network of resistors, coils and capacitors: with three capacitors on it, against the board itself, 300 kHz to 30 MHz; and at rest, when it was made from 10 or 100 MHz upwards | within 0.3% | 1% |
 | Which capacitor or via helps most: what it promises, against solving again without that one or with two | within 0.1% of the ohms | 0.5% |
 | A wire over a large sheet: how close to it the current comes back, by formula | within 0.4% of the current | 2% |
 | Coils from their measures, round, square and rectangular, on 1 to 4 layers, against rings and bars that all feel each other | within 0.2% | 2% |
@@ -57,12 +59,14 @@ That is fast enough to go on to the next solver (5 s for our boards and a minute
 | Wireless charging: the best link that it promises, against the same two coils with its capacitors and its load put in as parts | within 0.02%, and any other load gets less | 0.2% |
 | Is a supply good enough when its load jumps: the peak between two capacitors, where it lies and how high it is, and between which frequencies it is too much, by formula | within 1.3% | 2% |
 | The leg of a part as the frequency rises: a round wire, exact | the same | |
+| What the edge of copper adds, up to 64 skin depths in its thickness, against filaments | within 5% of that addition | 5% |
 | The clock wire of our board Gander: how much of its current comes back within 2 mm, against an earlier solver of ours that works in another way | within 0.9% of the current | 2% |
 
 **Is what it says about itself true?** On made-up loops (bends, vias, slots in the plane, two planes, any angle), pairs of tracks, tracks over and between
-large areas, and current that spreads between planes, none of the 268 numbers in the exam is further off than it says, ohms and henries each on their own. It mostly says 2 to 7%, and is 0.1 to 1% off. A reviewer hasn't tried it yet.
+large areas, and current that spreads between planes, none of the 268 numbers in the exam is further off than it says, ohms and henries each on their own. It mostly says 2 to 7%, and is 0.1 to 1% off. A first reviewer, who tried to break it, found 31 faults, among them five wrong numbers that looked sure. Each of them is a case in the exam now. A second one, who counts, comes next.
 
-**How fast**, on 4 cores of a rented Linux machine: the switching loop of our fan controller 1.6 s for one frequency and 14 s for ten; a supply loop of 18 mm on the largest board we know (ten layers, 107,000 pieces of copper) 46 s, and another one there 112 s. A coil by its measures takes about a second.
+**How fast**, on 4 cores of a rented Linux machine: the switching loop of our fan controller 1.8 s for one frequency and 8 s for ten; two supply loops on the largest board we know (ten layers, 107,000 pieces of copper) 36 and 43 s. One on a Jetson Nano takes 45 s for one
+frequency and 192 s for four, up to 100 MHz. A limit over a range on a large board takes minutes: 210 s on a computer module with 81 zones of copper. A coil by its measures takes about a second.
 
 ## Networks and equations
 

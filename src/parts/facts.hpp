@@ -5,7 +5,8 @@
 //     pin   J1.1  net /BUS  volts -0.0123
 //     {"fact":"pin","name":"J1.1","net":"/BUS","volts":-0.0123}
 //
-//   facts.screen(30, {"limit", "why", "part"});    no more lines of text than fit on a screen: these kinds first, in this order, and of one kind those with the highest rank()
+//   facts.screen(30, {"limit", "why", "part"});    no more lines of text than fit on a screen: one of each kind, then these kinds, in this order, and of one kind those with the highest rank().
+//                                                  A line that must() be there, or a note that says that something isn't in this answer, comes before all of them and is never left out
 //   facts.out();                                   says them, in the order in which they came, and how many it kept back. JSON has all of them
 #pragma once
 #include "text.hpp"
@@ -15,6 +16,7 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <set>
 
 inline std::string in_quotes(const std::string& s) {
     std::string q = "\"";
@@ -26,6 +28,16 @@ inline std::string in_quotes(const std::string& s) {
     return q + '"';
 }
 inline std::string printed(const char* format, double v) { char t[64]; snprintf(t, sizeof t, format, v); return t; }
+
+// A format with the fewest digits, `least` or more, that prints this number unlike each of these that differs from it: 1e+06, and 1.0001e+06 beside it
+inline std::string apart_from(const std::vector<double>& all, double v, int least = 4) {
+    char format[8];
+    for (int digits = least;; digits++) {
+        snprintf(format, sizeof format, "%%.%dg", digits);
+        const std::string as = printed(format, v);
+        if (digits >= 17 || strtod(as.c_str(), nullptr) == v || std::none_of(all.begin(), all.end(), [&](double u) { return u != v && printed(format, u) == as; })) return format;
+    }
+}
 
 class Facts {
 public:
@@ -50,12 +62,14 @@ public:
         Fact& only(const char* key, const std::string& value) { json += ",\"" + std::string(key) + "\":" + value; return *this; }  // for programs, as JSON
         Fact& text(const std::string& t) { line += t; return *this; }                                                    // for people
         Fact& rank(double v) { weight = v; return *this; }  // which of its kind matter most
-        void say() { facts.say(line, kind, weight); facts.all.push_back(json + "}"); }
+        Fact& must() { kept_in = true; return *this; }      // whether the rest can be trusted: on a screen before all else, and never cut
+        void say() { facts.say(line, kind, weight, kept_in); facts.all.push_back(json + "}"); }
     private:
         Facts& facts;
         const std::string kind;
         std::string line, json;
         double weight = 0;
+        bool kept_in = false;
         double last = 0;  // the figure before, and its digits
         int digits = 6;
     };
@@ -67,16 +81,28 @@ public:
         if (kept.size() > most) {
             const auto place = [&](const std::string& kind) { return std::find(order.begin(), order.end(), kind) - order.begin(); };
             std::stable_sort(turn.begin(), turn.end(), [&](size_t a, size_t b) { const auto x = place(kept[a].kind), y = place(kept[b].kind); return x != y ? x < y : kept[a].weight > kept[b].weight; });
-            turn.resize(most - 1);
+            // What says whether the rest can be trusted, all of it. Then one line of each kind, so that none pushes out all others. Then by the order
+            std::vector<size_t> chosen;
+            std::vector<char> in(kept.size(), 0);
+            std::set<std::string> had;
+            const auto take = [&](size_t i) { if (!in[i]) { in[i] = 1; chosen.push_back(i); } };
+            for (size_t i : turn) if (kept[i].must) take(i);
+            for (size_t i : turn) if (chosen.size() < most - 1 && !kept[i].must && had.insert(kept[i].kind).second) take(i);
+            for (size_t i : turn) if (chosen.size() < most - 1) take(i);
+            turn = std::move(chosen);
             std::sort(turn.begin(), turn.end());
         }
+        std::stable_partition(turn.begin(), turn.end(), [&](size_t i) { return kept[i].must; });
         for (size_t i : turn) puts(kept[i].line.c_str());
         if (kept.size() > turn.size()) printf("more  %zu lines: --all says them, --answer a.json has them for a program\n", kept.size() - turn.size());
         kept.clear();
     }
 private:
-    struct Line { std::string line, kind; double weight; };
-    void say(const std::string& line, const std::string& kind, double weight) { if (most) kept.push_back({line, kind, weight}); else puts(line.c_str()); }
+    struct Line { std::string line, kind; double weight; bool must; };
+    void say(const std::string& line, const std::string& kind, double weight, bool must) {
+        if (most) kept.push_back({line, kind, weight, must || (kind == "note" && line.find("isn't in this answer") != std::string::npos)});
+        else puts(line.c_str());
+    }
     size_t most = 0;  // 0: all of them, as they come
     std::vector<std::string> order;
     std::vector<Line> kept;

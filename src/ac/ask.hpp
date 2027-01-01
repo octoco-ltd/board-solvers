@@ -1,5 +1,6 @@
 // ask.hpp: from the question to what the copper gets to do with. Every part that alternating current passes is a branch between two pins; what is driven are the lines with amps.
 #pragma once
+#include "nearby.hpp"
 #include "sure.hpp"
 #include "../parts/question.hpp"
 
@@ -18,7 +19,7 @@ struct Posed {
 
 class Poser {
 public:
-    Poser(const Board& b, const Loads& l) : board(b), loads(l), pins(b) {
+    Poser(const Board& b, const Loads& l, Team& crew) : board(b), loads(l), pins(b), team(crew) {
         if (l.hertz.empty()) throw std::runtime_error("alternating current needs a line with its frequencies: hertz 1e5 1e6 1e7");
         for (const Part& p : l.parts) if (p.kind == Part::drop) throw std::runtime_error(p.from + " to " + p.to + ": a diode bends with its current, so it has no ohms for alternating current. Say what it does here: ohms 0.05 while it conducts, or ohms open");
         if (l.rows.empty() && std::none_of(l.parts.begin(), l.parts.end(), [](const Part& p) { return p.kind == Part::amps; })) throw std::runtime_error("nothing is driven: a line with amps says where current is taken and given back");
@@ -84,16 +85,19 @@ private:
             for (size_t s = 0; s < q.states.size(); s++) nets[size_t(a.net)].amps[s][size_t(a.pin)] += row.amps[q.states[s]];
         }
         for (const auto& [a, b] : joints) links.push_back({a, b, Posed::npos});
-        // Large copper of other nets nearby answers with currents of its own
-        Vec low{1e30, 1e30}, high{-1e30, -1e30};
-        for (const Driven& d : nets) for (const Terminal& t : d.pins) for (int i : t.pads) for (const Shape& s : board.pads[size_t(i)].shapes) for (Vec v : s.at) { low = {std::min(low.x, v.x), std::min(low.y, v.y)}; high = {std::max(high.x, v.x), std::max(high.y, v.y)}; }
-        const double beside = 5 + 0.2 * length(high - low);
-        std::set<int> wide;
-        for (const Copper& c : board.copper) if (c.net > 0 && !index.contains(c.net) && !wide.contains(c.net) && large(c.shape)) {
-            Vec from{1e30, 1e30}, to{-1e30, -1e30};
-            for (Vec v : c.shape.at) { from = {std::min(from.x, v.x), std::min(from.y, v.y)}; to = {std::max(to.x, v.x), std::max(to.y, v.y)}; }
-            if (from.x < high.x + beside && to.x > low.x - beside && from.y < high.y + beside && to.y > low.y - beside) wide.insert(c.net);
-        }
+        if (index.empty()) throw std::runtime_error("none of these pins is on the board: without copper there is nothing to work out here");
+        // Copper of other nets nearby answers with currents of its own, where one can go round in it. Near: round the pins, and along all tracks of a driven net that has no large area, for there the
+        // current can go anywhere in them
+        Region here;
+        for (const Driven& d : nets) for (const Terminal& t : d.pins) for (int i : t.pads) for (const Shape& s : board.pads[size_t(i)].shapes) for (Vec v : s.at) here.take(v, s.r);
+        std::set<int> mine, areas;
+        for (const auto& [n, k] : index) mine.insert(n);
+        for (const Copper& c : board.copper) if (mine.contains(c.net) && large(c.shape)) areas.insert(c.net);
+        for (const Copper& c : board.copper) if (mine.contains(c.net) && !areas.contains(c.net)) { const Region r = region_of(c.shape); here.take(r.low); here.take(r.high); }
+        const double size = length(here.high - here.low), beside = 5 + 0.2 * size;
+        here.low = here.low - Vec{beside, beside}; here.high = here.high + Vec{beside, beside};
+        q.asked.from = here.low; q.asked.to = here.high;
+        const std::set<int> wide = nets_that_answer(board, mine, here, std::clamp(0.01 * size * size, 1., 25.), team);
         for (int n : wide) nets.push_back({n, {}, std::vector<std::vector<double>>(q.states.size())});
         // counted through all nets
         std::vector<int> first{0};
@@ -146,4 +150,5 @@ private:
     const Board& board;
     const Loads& loads;
     const Pins pins;
+    Team& team;
 };

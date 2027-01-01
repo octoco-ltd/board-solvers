@@ -85,7 +85,7 @@ inline NetCopper copper_of(const Board& b, int net, double least = 1e30, double 
     const auto far = [&](const Shape& s) { return s.at.size() == 2 && s.r > 0 ? length(s.at[1] - s.at[0]) - 2 * calm * s.r : 0.0; };
     if (std::none_of(all.copper.begin(), all.copper.end(), [&](const Copper& c) { return far(c.shape) > least; })) return all;
     // every edge there is, and in which rows of the layer
-    struct Side { Vec a, b; double r; int of; };  // of: which copper; -1: a hole, or a pad
+    struct Side { Vec a, b; double r; int of; };  // of: which copper; -1: a hole, or a pad with round ends; -2 and below: which outline of a pad
     struct Layer { std::vector<Side> sides; std::vector<std::vector<int>> rows; double low = 1e30, high = -1e30, tall = 1; };
     std::vector<Layer> layers(b.layers.size());
     const auto add = [&](int l, Vec p, Vec q, double r, int of) {
@@ -100,7 +100,12 @@ inline NetCopper copper_of(const Board& b, int net, double least = 1e30, double 
     const int count = int(b.layers.size());
     for (int i : all.vias) for (int l = b.vias[i].from; l <= b.vias[i].to; l++) add(l, b.vias[i].at, b.vias[i].at, b.vias[i].r, -1);
     // a pad can have the shape of a track, but current enters all along it: so it counts as something else that touches it
-    for (int i : all.pads) for (int l : b.pads[i].layers) for (const Shape& q : b.pads[i].shapes) if (q.at.size() == 2) add(l, q.at[0], q.at[1], q.r, -1);
+    // Of a pad of any other shape so do its edges, and it covers what lies in it: in a file of shapes a pad is no copper, and the track under it has to stay
+    int outline = -2;
+    for (int i : all.pads) for (int l : b.pads[i].layers) for (const Shape& q : b.pads[i].shapes) {
+        if (q.at.size() == 2) add(l, q.at[0], q.at[1], q.r, -1);
+        else { for (size_t k = 0; k < q.at.size(); k++) add(l, q.at[k], q.at[(k + 1) % q.at.size()], 0, outline); outline--; }
+    }
     for (int i : all.pads) if (const Shape& q = b.pads[i].hole; b.pads[i].plated) for (int l = 0; l < count; l++) add(l, q.at[0], q.at.back(), q.r, -1);
     for (const Shape* q : all.bare_holes) for (int l = 0; l < count; l++) if (!layers[l].sides.empty()) add(l, q->at[0], q->at.back(), q->r, -1);
     for (Layer& l : layers) {
@@ -144,7 +149,7 @@ inline NetCopper copper_of(const Board& b, int net, double least = 1e30, double 
                 // no edge crosses it: it lies wholly in another shape, or in none
                 const Vec m = from + along * ((a + until) / 2);
                 beside.clear();
-                for (int at : l.rows[int((m.y - l.low) / l.tall)]) if (const Side& q = l.sides[at]; q.of >= 0 && q.of != int(i) && all.copper[q.of].shape.at.size() > 2 && (q.a.y > m.y) != (q.b.y > m.y) && m.x < (q.b.x - q.a.x) * (m.y - q.a.y) / (q.b.y - q.a.y) + q.a.x) beside.push_back({q.of, q.a.y > m.y ? 1 : -1});
+                for (int at : l.rows[int((m.y - l.low) / l.tall)]) if (const Side& q = l.sides[at]; (q.of < -1 || (q.of >= 0 && q.of != int(i) && all.copper[q.of].shape.at.size() > 2)) && (q.a.y > m.y) != (q.b.y > m.y) && m.x < (q.b.x - q.a.x) * (m.y - q.a.y) / (q.b.y - q.a.y) + q.a.x) beside.push_back({q.of, q.a.y > m.y ? 1 : -1});
                 std::sort(beside.begin(), beside.end());
                 bool covered = false;  // some shape turns round it
                 for (size_t k = 0, e; k < beside.size(); k = e) { int turns = 0; for (e = k; e < beside.size() && beside[e].first == beside[k].first; e++) turns += beside[e].second; covered = covered || turns; }

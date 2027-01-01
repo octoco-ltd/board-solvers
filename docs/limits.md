@@ -24,10 +24,12 @@ further off than the answer said. What is left:
 ## Alternating current in copper
 
 - **Only for boards much smaller than the wavelength.** Every current goes round in the copper, none through the air. It says so when the pins you ask about lie more than a tenth of a wavelength apart (at 100 MHz about 15 cm).
+- Copper of other nets, and copper on no net, answers with currents of its own where one can go round in it: areas, rings of track, many small areas that touch, two layers that vias join at both ends. A track that only
+  branches is left out, and so is everything further from the driven copper than 5 mm and a fifth of its size. Holes and rings of less than 1 to 25 mm2, by the size of the loop, don't count as ways round.
 - The ohms at high frequency are the least certain: they come from a layer of copper a few micrometres thin, and how the current crowds at an edge was learnt from straight strips. Allow 2 to 6% at 100 MHz. Rough copper adds 10 to 50% there, and
   that isn't in it.
 - Between two edges with fewer than ten cells in the gap the ohms at high frequency are less sure. The answer says so, and asks for smaller cells where the current is large.
-- On a large board, such as a computer module with ten layers and 14,000 vias, it stops at about 100,000 cells and says what that leaves open: 8% in the ohms and 7% in the henries of a loop of 18 mm there. `--certain 0.5` allows more cells, and takes minutes.
+- On a large board, such as a computer module with ten layers and 14,000 vias, it stops at about 100,000 cells and says what that leaves open: 3 to 6% in the ohms and 3 to 7% in the henries of the supply loops that we tried there. `--certain 0.5` allows more cells: half of that, in twice the time.
 - `--network` solves both ends of the range and puts the frequencies between together from those: within 0.5% of the volts, but the ohms alone can be 5% off there.
 - `--network` shares the capacitance between two nets out over their pins, and its pins are those in the question. `--change` takes one line with amps; of a second via it only counts what the first one's own ohms and henries lose, so a real one brings more: 2.7% where it said 1.1%. Taking a via away is within 1%.
 - The current of a part enters evenly over its pad, and at the end of its leg. The metal of the part itself, and the loop from its pads up into it, are what you give with `henries`.
@@ -37,7 +39,8 @@ further off than the answer said. What is left:
   worst moments went up to 1.5 times as far. And the highest frequency of the question has to be as fast as the jump: about 0.35 over the time it takes, so 350 MHz for a nanosecond. The chip's own capacitance is a line that you give.
 - The volts between two pieces of copper that nothing joins are set by capacitance: a meter there is refused. End the track with what is at its far end, as `ohms`.
 - A diode or a transistor is what you say it is at that moment: so many ohms.
-- A sheet of ferrite goes on for ever to the sides and loses nothing. A real one has to reach well beyond the coil, and adds ohms of its own.
+- Where a current has no other way than through two or more parts of over a megohm each, it is refused. A single one is fine.
+- A sheet of ferrite goes on for ever to the sides and loses nothing. Its mu is at most 10,000; beyond that hardly anything changes. A real one has to reach well beyond the coil, and adds ohms of its own.
 - A coil's own capacitance isn't in it. Near its resonance the measured henries rise: 5% at a fifth of that frequency.
 
 ## What isn't read from a board
