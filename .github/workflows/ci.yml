@@ -1,4 +1,6 @@
 name: CI
+# Everything that has to be right before a merge, on many machines at once: the exam with FTLC and with three other compilers, and the planted faults.
+# Only GitHub's standard machines: those cost nothing for a public repository. Larger ones do, also for a public one. At most 20 run at once for all our projects together, so this leaves some free.
 on:
   push: { branches: [main] }
   pull_request:
@@ -8,18 +10,61 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  exam:
+  second:
+    name: exam, ${{ matrix.machine.cxx }} on ${{ matrix.machine.os }}, ${{ matrix.share }}
     strategy:
       fail-fast: false
       matrix:
-        include:
+        machine:
           - { os: ubuntu-24.04, cxx: g++-14 }
           - { os: ubuntu-24.04, cxx: clang++-18 }
           - { os: macos-15, cxx: c++ }
-    runs-on: ${{ matrix.os }}
+        share: [1/3, 2/3, 3/3]
+    runs-on: ${{ matrix.machine.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.share == '1/3'
+        run: cmake -B build/cmake -DCMAKE_CXX_COMPILER=${{ matrix.machine.cxx }} && cmake --build build/cmake -j
+      - run: exam/run --second --offline --share ${{ matrix.share }}
+        env: { CXX: "${{ matrix.machine.cxx }}" }
+
+  ftlc:
+    name: ${{ matrix.what.name }}, FTLC, ${{ matrix.what.share }}
+    strategy:
+      fail-fast: false
+      matrix:
+        what:
+          - { name: whole exam, share: 1/3 }
+          - { name: whole exam, share: 2/3 }
+          - { name: whole exam, share: 3/3 }
+          - { name: planted faults, share: 1/4, broken: --broken }
+          - { name: planted faults, share: 2/4, broken: --broken }
+          - { name: planted faults, share: 3/4, broken: --broken }
+          - { name: planted faults, share: 4/4, broken: --broken }
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -B build/cmake -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} && cmake --build build/cmake -j
-      - run: exam/run --second --offline
-        env: { CXX: "${{ matrix.cxx }}" }
+      - run: tools/ftlc-latest.sh
+      # Other people's boards and IBM's grids: fetched once from their makers, and compared with the SHA-256 we know each time they are used.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/board-solvers
+          key: boards-${{ matrix.what.name }}-${{ matrix.what.share }}-${{ hashFiles('exam/run', 'exam/boards.tsv', 'exam/ibm.sha256') }}
+          restore-keys: boards-${{ matrix.what.name }}-${{ matrix.what.share }}-
+      # The server with IBM's grids leaves out a certificate between its own and the root. This is that one, and it counts only if this system's own roots vouch for it.
+      - run: |
+          curl -fsS --max-time 30 http://cert.ssl.com/SSL.com-TLS-I-RSA-R1.cer | openssl x509 -inform der -out between.pem
+          openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt between.pem
+          cat /etc/ssl/certs/ca-certificates.crt between.pem > "$RUNNER_TEMP/roots.pem"
+          echo "CURL_CA_BUNDLE=$RUNNER_TEMP/roots.pem" >> "$GITHUB_ENV"
+      - run: exam/run ${{ matrix.what.broken }} --share ${{ matrix.what.share }}
+
+  # One name to wait for.
+  all:
+    if: always()
+    needs: [second, ftlc]
+    runs-on: ubuntu-24.04
+    steps:
+      - run: '[ "${{ needs.second.result }} ${{ needs.ftlc.result }}" = "success success" ]'
