@@ -106,7 +106,7 @@ How we build it, and what to try first: [docs/next-solvers.md](docs/next-solvers
 | Crosstalk between neighbours | Coupled lines, by formula |
 | A whole connection as S-parameters | Measured boards that come with their layout (IEEE 370, scikit-rf) |
 
-**Then radio and emissions: the full field in time.**
+**Then radio and emissions: the full field.** On the surface of the copper or in time: [measuring decides](docs/next-solvers.md#fields).
 
 | Use case | How we know it is right |
 |---|---|

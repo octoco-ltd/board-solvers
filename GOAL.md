@@ -35,23 +35,30 @@ program per question would be wrong too often. So:
 3. **For a strange board, the agent changes the solver.** FTLC builds it in 0.1 s. The changed solver has to pass the same
    exam before its answer counts. That is the safety net that makes this possible.
 
-**What would be new:**
+**What should make it worth using.** Board tools are written in weeks now, many of them by agents. Since the autumn of 2026 there are free ones for voltage drop, supply impedance, heat and fields, some with
+tools for agents, limits and estimates of their error. So a feature is no advantage for long. These take longer to copy, and we show them instead of claiming them:
 
+- **You can rely on it, and anybody can check that.** Every result says how far off it can be, the currents or heat must add up, and a public exam with known answers checks that what it says is true. Solvers broken on
+  purpose test the exam itself. Agents that use it are compared with agents that use something else, on the same tasks ([After the five](#after-the-five-in-peoples-hands), line 2).
 - **"What should I change?", not only "is it good?"** For one extra solve, the maths gives the effect of every track, via
-  and part on the answer at once. The agent gets a ranked list ("widening this neck takes 40% off the drop") instead of
-  a red cross.
+  and part on the answer at once. The agent gets a ranked list ("widening this neck takes 40% off the drop"), each change solved again, instead of a red cross.
 - **Thousands of variants instead of one.** When only a few things change, the hard part of the calculation can be kept. Then a
-  search over widths, vias, capacitors and tolerances takes seconds.
+  search over widths, vias, capacitors and tolerances takes seconds. That is where speed counts: in a conversation nobody notices 0.2 s against 3 s.
 - **Judged by the real part.** [SheetsData](https://sheetsdata.com) knows each chip's limits. "The rail drops to 3.21 V" becomes "too low for U3, which
   needs 3.3 V minus 2%, page 7".
-- **An answer that knows its own error.** Every result is solved on two cell sizes, and the currents or heat must add up. If
-  they don't, it says so instead of guessing.
 
 **Made for agents first.** People get the picture, agents do the asking, hundreds of times a day. So every program:
 
 - **looks before it solves.** `--check` takes under a second: what it read, what it takes for granted, what is missing, and about how long the real run will take. A slow surprise costs an agent more than a wrong comma;
 - **is short first.** The answer to one question fits on a screen. The rest is in the JSON, or comes when asked for. The help comes in pieces too;
 - **judges, if you give it a limit.** Not only "3.21 V" but "0.02 V too low", with an exit code of its own, so that a script can stop on it;
+- **gives no number that it can't vouch for.** A number with its error is fine, a wide one too. But where it can't say how far off it is, or the question doesn't fit the board,
+  the answer is "can't tell" and what is missing. So is the verdict when the limit lies within the error. In [one study](https://arxiv.org/abs/2611.20595) agents that got a warning beside a wrong value still answered wrong in 70% of the cases, and in under 2% when
+  the value was held back. Who wants the number all the same asks for it with a word of its own;
+- **repeats the question in its own words**: what feeds what, which part draws nothing, what it took for granted. A run that works and solves another problem is a common mistake:
+  [41 to 60% of the runnable inputs](https://arxiv.org/abs/2605.09360) that language models wrote for one finite-element program did;
+- **refuses out loud, and names what is allowed.** Through the exit code and not in a remark, with the pins, nets or words that it does know;
+- **says what answered.** The board, the question and the program each leave a fingerprint in the answer. A solver that somebody changed says so in every answer, until it has passed the exam;
 - **compares two versions of a board**: what got better, what got worse, by pin and by part;
 - **remembers what you accepted, and why.** A place that somebody looked at and found good stays quiet until it changes;
 - **never touches your board.** A proposal goes into a copy.
@@ -69,7 +76,7 @@ Each one uses what the one before it built.
 | 1 | **Direct current in copper** | Voltage at every pin, current in every track and via, what gets lost, what is too narrow | Reading boards, cells, sparse equations, "what should I change?" |
 | 2 | **Alternating current in copper** | Way back of a current, loop inductance, coils and wireless charging, supply impedance, where a capacitor helps | Magnetic coupling |
 | 3 | **Circuits** (what ngspice does) | Start-up, ripple, filters, stability, worst case over tolerances | Parts that aren't linear, time steps; the copper of 1 as part of the circuit |
-| 4 | **Fields**, in two steps: fast tracks, then radio and emissions | Impedance, length, crosstalk, differential pairs; antennas, matching, what radiates | A solver for the cross-section; the full field in time |
+| 4 | **Fields**, in two steps: fast tracks, then radio and emissions | Impedance, length, crosstalk, differential pairs; antennas, matching, what radiates | A solver for the cross-section; the full field |
 | 5 | **Heat** | How warm every part gets | Nearly the same equations as 1, with its losses as input |
 
 ## When a solver is done
@@ -81,7 +88,7 @@ Then we go on to the next one, straight away. Five solvers that work are worth m
 1. It can model every use case in its table in [SOLVERS.md](SOLVERS.md), each with a case in the exam, and every case passes, levels 1 to 4 of [the exam](#the-exam) below.
 2. Its answers can be trusted, by the rule below.
 3. It says what to change first, with the effect of each change.
-4. One of our [public skills](https://github.com/octoco-ltd/hardware-agent-skills) uses it.
+4. One of our [public skills](https://github.com/octoco-ltd/hardware-agent-skills) uses it. Agents do the same tasks without it, with it, and with the nearest free tool that runs without a window. One round of that.
 5. Its answer comes as text, as JSON and as a picture, and it does what "Made for agents first" says. (The parts for that are made with solver 2, and direct current gets them then. It stays finished meanwhile.) What it has in common with another solver is a shared part, by the rules in [SOLVERS.md](SOLVERS.md#what-they-share). Then what we build on top has to be made only once.
 6. It isn't too slow to use: the column "Fast enough to go on".
 
@@ -128,13 +135,14 @@ This is what it is all for. It starts when the fifth solver is done, and it has 
 | # | What | It works when |
 |---|---|---|
 | 1 | **One program for all five.** One file with the question, one kind of answer | Every use case can be asked through it, with the same answer as from the solver itself. Of [100 questions that engineers really asked](SOLVERS.md#what-people-need-and-which-solver-takes-it) it answers at least 80 right, and none wrong without a warning |
-| 2 | **Tools for agents (MCP)**, on your own computer: check this board, what should I change, what if I change this, what got worse since the last version, show me. Each gives exactly what the program gives, works only in the folder you name, and a long one shows how far it is and can be stopped | An agent that has never seen this repository finds planted faults on a board with them, and more of them than without |
+| 2 | **Tools for agents (MCP)**, on your own computer: check this board, what should I change, what if I change this, what got worse since the last version, show me. Each gives exactly what the program gives, works only in the folder you name, and a long one shows how far it is and can be stopped | An agent that has never seen this repository finds planted faults on a board with them, and more of them than without or with any other free tool. The test is public and can be repeated: a wrong answer without a warning counts heaviest, sound boards and questions that can't be answered are among the tasks, and somebody who didn't write the solver makes them. About five broad tools, not one for each solver |
 | 3 | **One picture of the board** where you switch between voltage, current, the way back, fields and heat, and click on what is worst. Signals over time beside it | It opens in any browser and on a phone, and every number in it is the solver's |
 | 4 | **Will it pass the EMC test?** All five together: noise in the cable, what radiates, discharges ([SOLVERS.md](SOLVERS.md#6-all-of-them-together-will-it-pass-the-emc-test)) | Its use cases have a case in the exam. On boards that somebody measured, the measured curve lies within what it says, and of two layouts it picks the better one |
 | 5 | **Any project, without homework.** From a bare KiCad file it proposes the supplies and what each part draws, from the circuit and the datasheets ([SheetsData](https://sheetsdata.com)), says what is a guess, and lets you correct it | At least 10 open boards that we never used: for how many it gives a useful answer without help, and how many minutes from nothing to that answer |
 | 6 | **Easy to begin.** One line to install, one example that works | Somebody who doesn't know it has an answer for their own board within 10 minutes |
 
-Then speed again, where people turn out to wait. And after that the next field: [designing a radio](SOLVERS.md#7-later-designing-a-radio), from the front end to how far it reaches.
+Then speed again, where people turn out to wait. And a try with a free router: one solve says what extra copper is worth at every place, so a router can use that as a price. We found no board router yet that counts the real
+voltage drop or the loop of a current. And after that the next field: [designing a radio](SOLVERS.md#7-later-designing-a-radio), from the front end to how far it reaches.
 
 ## The exam
 
@@ -142,7 +150,7 @@ Every solver has one, from simple to very hard. It gives three numbers: **how ma
 and how often it said "I can't" instead of being wrong**. A wrong answer without a warning is the worst result there is.
 
 1. **Formulas.** A strip, a ring, a wire over a plate: the exact answer is known.
-2. **Other solvers.** The same case in ngspice, Xyce, openEMS or circuitRF: how far apart, and how long each takes.
+2. **Other solvers.** The same case in ngspice, Xyce, openEMS, KiPI or circuitRF: how far apart, and how long each takes. None of them is right by definition: where it matters, two that share nothing have to agree.
 3. **Published answers.** Problems with a known solution, up to millions of points (below).
 4. **Real boards.** Ours, then open-hardware boards from GitHub, from two layers to very dense. No known answer, so: it
    must finish, add up, and agree on two cell sizes.
@@ -156,6 +164,8 @@ Keep a fifth of the cases aside, and look at those only before a release. Otherw
 | [Xyce's own tests](https://github.com/Xyce/Xyce_Regression) | 3 | That repository has 201 folders of expected results. Not opened yet |
 | ngspice | 3 | To run beside ours. Not installed yet |
 | [openEMS](https://github.com/thliebig/openEMS) | 2, 4 | To run beside ours. Not installed yet |
+| [KiPI](https://github.com/drewsum/KiPI), which reads KiCad boards | 1, 2, 5 | To run beside ours on the same boards: voltage drop, supply impedance, heat. Not installed yet |
+| [Palace](https://github.com/awslabs/palace) | 4 | The second opinion next to openEMS. Not installed yet |
 | [circuitRF](https://github.com/potatobeanradio/circuitRF) (MIT), which reads KiCad boards and runs without a window | 2, 4, 5 | To run beside ours on the same boards: supply impedance, impedance of tracks, heat. Not installed yet. Its test data names published formulas and examples: we go to those, not to its numbers |
 | [scikit-rf](https://github.com/scikit-rf/scikit-rf) and [IEEE 370](https://opensource.ieee.org/elec-char/ieee-370) | 4 | To check for measured boards that come with their layout |
 | [A master's thesis from Chalmers](https://odr.chalmers.se/bitstreams/feaba1a8-7ebe-425c-ac44-2707e5485e9a/download), 2026: boards built and measured, voltage drop and temperature | 1, 5 | Found, not read. See whether it gives the layouts |
