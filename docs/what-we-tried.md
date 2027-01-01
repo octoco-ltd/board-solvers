@@ -171,6 +171,22 @@ What worked, what didn't, and why. Look here before you try something again: mos
 - **A network that is right "at rest" has to be asked at rest.** Made from 10 MHz upwards it had 31% too many ohms for direct current, and said 0.01%. Now it is solved at 1 Hz as well.
 - **A quick look may not refuse by itself.** To find a current without a way back before anything is solved, `--check` cuts the copper into cells of 16 mm. Then the run got the same look, so that the two say the same. But a track of 0.1 mm at an angle slips
   through cells that large, so a third of such tracks were refused. No case had one: all of ours were 0.12 mm or wider, or lay along the grid. Now the large cells may only find a way; where they find none, the cells decide that the solver begins with.
+- **What the second reviewer found, who counted: one in thirty of its made-up shapes had ohms further off than they said, nearly all above 5 MHz.** Eight causes, and none of them was the one we guessed first.
+  - *A via pushes the current in the planes beside it.* Its field lies along the copper, and keeps the current on the face where it comes in. Vias felt each other, and planes felt planes, but that was missing: the planes round a via had half of
+    their ohms at 100 MHz, and two vias between two planes came out 13 to 23% too low where it said 3%. We had a formula for the henries of two vias in the exam, right within 1.5%, and none for the ohms. It costs next to nothing: from afar a box of copper
+    feels a via at sixteen points.
+  - *Where a via goes through a plane* its field drives a current out on one face, round the rim of the hole and back on the other. That is no current past the place, so nothing told that the first cells were too large for it: 8% too many ohms with four
+    planes. And what turns round the rim goes through the thickness of the copper, which is a short current of its own with a field of its own: left out, it cost 3%, and more with smaller cells.
+  - *Two cells across a track can't show that current crowds at its edges,* for both halves carry the same. 2 to 12% of the ohms were missing, and as the two agree with each other nothing told. Three cells do show it.
+  - *The rim of a hole is no edge where its wall goes on.* Current at the rim of a via's hole goes down the wall, or round through it. It got what a free edge adds, which is up to 16% too much. And the way round through the wall had ohms and
+    no coil, so at 70 MHz it carried ten times what it can. Our first coil for it was the same for every piece of the rim, so smaller cells made it smaller again, and a neck between two vias gained 8% ohms with each finer look.
+  - *Two wrong rows in the table of what an edge adds.* They were for cells just half full of copper. The program that learns them takes a strip whose two last cells are half full, and rounding put one of them below half and the other above, where another
+    rule holds. Smaller cells made thick tracks 40% worse, and the exam tried no cell of that size.
+  - *In a narrow track one edge feels the other.* What an edge adds was learnt from strips eight thicknesses wide. As long as the current is even through the copper, the two flat faces that we make of it aren't the same from a distance as the copper between
+    them, and that reaches across a narrow track. By the same law for every cell: it goes with the logarithm of the width. Without it a track of twice its thickness had 4 to 7% too few henries below 1 MHz, and one of three times 1 to 2%.
+  - *A capacitor hides the copper behind its volts.* Cells get smaller where the current changes most from one to the next, counted against all the volts of the loop. At 330 kHz a capacitor of 39 nF has a thousand times those of the copper, so nothing ever
+    counted, and two thin planes between a chip and that capacitor stood on the first cells: ohms 6.7% too low where it said 3%. That change costs ohms too, and now it counts against those as well. (We first let every part count for less. That repaired
+    one loop, changed nothing on 71 other boards, and cost a round each: we had taken the coil in that loop for the cause, and it was the rim of a via again.)
 
 ## Speed
 
@@ -207,6 +223,14 @@ What worked, what didn't, and why. Look here before you try something again: mos
   of one transistor. Don't write out whole boards.
 - **The ordinary program solves 1,024 points in 87 µs**, new values each time: about 11,000 variants a second on one
   core. Working out the steps once and then only changing the values is the way to go.
+  - *All volts of a net were counted from its first corner.* On one public board that corner belongs to a sliver of copper, 1% of a square: it hardly held the rest, and at 100 MHz there was no certain answer. On another the currents added up to a
+    hundred-thousandth instead of a billionth. There a capacitor of 4.7 ohms was the only way back, and what was open in its current made more volts than milliohms of copper have: the last and most exact step fell apart after 91 tries, and its answer was
+    taken all the same. It said 0.004 A through a part that carries all of the 1 A, and four times the ohms. Now volts are counted from a corner with copper all round it, and the equations are four hundred times better founded. What a step finds is made to
+    add up once more where a part has more than 0.1 ohm, and a step that moves the answer ten times more than the one before it is thrown away. Each of the three would have been enough; no made-up shape of ours had shown it. (We first balanced each try
+    twice as exactly: that cost a fifth of the speed.)
+- **What the field of 14,000 vias costs.** Each box of copper asked every via far from it, on each of ten layers: a third of the time, 62 s where it had been 43. With one tree for all layers, and three heights instead of ten where a box is about as wide as
+  the board is thick or wider, that is less than half of it, and with the sums at the corners on all cores the loop takes 54. Tried and dropped: taking the vias that stand on each other as one, with a number for each height (half of the roots, and no
+  faster: it reads more than it saves). And a large square of a plane must not sit in a small box only because a small track runs above it: a via that it feels closely then counts as far away.
 
 ## Equations and circuits
 

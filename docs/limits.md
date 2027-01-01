@@ -28,6 +28,8 @@ further off than the answer said. What is left:
   branches is left out, and so is everything further from the driven copper than 5 mm and a fifth of its size. Holes and rings of less than 1 to 25 mm2, by the size of the loop, don't count as ways round.
 - The ohms at high frequency are the least certain: they come from a layer of copper a few micrometres thin, and how the current crowds at an edge was learnt from straight strips. Allow 2 to 6% at 100 MHz. Rough copper adds 10 to 50% there, and
   that isn't in it.
+- A track less than one and a half times as wide as it is thick, such as 0.15 mm in copper of 0.14 mm, carries current down its sides, and two flat faces can't show that: above a few skin depths its ohms are 5 to 8% too low, at an angle up to 20%.
+  The answer says so, and smaller cells don't help.
 - Between two edges with fewer than ten cells in the gap the ohms at high frequency are less sure. The answer says so, and asks for smaller cells where the current is large.
 - On a large board, such as a computer module with ten layers and 14,000 vias, it stops at about 100,000 cells and says what that leaves open: 3 to 6% in the ohms and 3 to 7% in the henries of the supply loops that we tried there. `--certain 0.5` allows more cells: half of that, in twice the time.
 - `--network` solves both ends of the range and puts the frequencies between together from those: within 0.5% of the volts, but the ohms alone can be 5% off there.
@@ -38,6 +40,7 @@ further off than the answer said. What is left:
 - `limit ... dip 0.05 jump 2` compares the ohms at every frequency with the dip over the jump. One jump then dips no further than that: so in 400 made-up supplies, each worked out over time. Jumps that come again and again at the
   worst moments went up to 1.5 times as far. And the highest frequency of the question has to be as fast as the jump: about 0.35 over the time it takes, so 350 MHz for a nanosecond. The chip's own capacitance is a line that you give.
 - The volts between two pieces of copper that nothing joins are set by capacitance: a meter there is refused. End the track with what is at its far end, as `ohms`.
+- How long a question takes shows only while it is solved. `--check` gives a range that held for every question so far, and it is wide: often 0.1 to 100 s.
 - A diode or a transistor is what you say it is at that moment: so many ohms.
 - Where a current has no other way than through two or more parts of over a megohm each, it is refused. A single one is fine.
 - A sheet of ferrite goes on for ever to the sides and loses nothing. Its mu is at most 10,000; beyond that hardly anything changes. A real one has to reach well beyond the coil, and adds ohms of its own.

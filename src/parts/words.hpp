@@ -18,10 +18,13 @@ inline std::string with_unit(double v, const char* unit) {
 
 inline std::vector<Meant> in_words(const Board& b, const Loads& l, bool alternating) {
     const Pins pins(b);
-    const auto net = [&](const std::string& pin) -> std::string {
-        if (pin.empty() || pin[0] == '@') return "outside of the board";
-        try { return b.nets[size_t(pins.net(pins.of(pin)[0]))]; } catch (const std::exception&) { return "not on the board"; }
+    const auto on = [&](const std::string& pin) {  // its nets: several pins joined with a + can lie on more than one
+        std::vector<std::string> all;
+        if (pin.empty() || pin[0] == '@') return std::vector<std::string>{"outside of the board"};
+        try { for (const Terminal& t : pins.of(pin)) if (const std::string& n = b.nets[size_t(pins.net(t))]; std::find(all.begin(), all.end(), n) == all.end()) all.push_back(n); } catch (const std::exception&) { return std::vector<std::string>{"not on the board"}; }
+        return all;
     };
+    const auto net = [&](const std::string& pin) { std::string t; for (const std::string& n : on(pin)) t += (t.empty() ? "" : " and ") + n; return t; };
     // "in on and in sleep" for the states that `is` picks; nothing when there is only one state
     const auto states = [&](const std::function<bool(size_t)>& is) {
         std::vector<std::string> in;
@@ -42,7 +45,9 @@ inline std::vector<Meant> in_words(const Board& b, const Loads& l, bool alternat
         return t;
     };
     constexpr double kMany = 100;  // amps through one pin: more is rare on a board, and mA written as A are not
+    constexpr double kLarge = 0.5;  // farads: only a supercapacitor has that, and it does nothing at the frequencies of a board
     std::vector<Meant> all;
+    std::set<std::pair<std::string, std::string>> loads;
     for (const Part& p : l.parts) {
         const std::string a = net(p.from), c = net(p.to);
         Meant m{p.from, p.to, "", a == c && a != "outside of the board" ? "both ends are on " + a : ""};
@@ -50,15 +55,18 @@ inline std::vector<Meant> in_words(const Board& b, const Loads& l, bool alternat
         case Part::amps: {
             m.text = each(p.value, [&](double v) { return v == 0 ? std::string(std::all_of(p.value.begin(), p.value.end(), [](double x) { return x == 0; }) ? "a meter: it takes nothing" : "nothing") : "takes " + with_unit(std::abs(v), "A") + " out of " + (v > 0 ? a : c) + " and gives it back into " + (v > 0 ? c : a); });
             for (double v : p.value) if (std::abs(v) > kMany) m.odd = with_unit(std::abs(v), "A") + " is a lot for a pin: were milliamps meant?";
+            if (std::any_of(p.value.begin(), p.value.end(), [](double v) { return v != 0; }) && !loads.insert({p.from, p.to}).second) m.odd = "a line above already takes that between these pins, and both count";
             break;
         }
         case Part::volts: m.text = alternating ? "a supply: for alternating current it joins " + a + " and " + c : each(p.value, [&](double v) { return "a supply: holds " + (v < 0 ? c : a) + " " + with_unit(std::abs(v), "V") + " above " + (v < 0 ? a : c); }); break;
         case Part::drop: m.text = each(p.value, [&](double v) { return "a diode: lets current through from " + a + " to " + c + " only, and takes " + with_unit(v, "V"); }); break;
         case Part::ohms:
+            if (p.farads > kLarge) m.odd = with_unit(p.farads, "F") + " is a lot for a board: were microfarads meant?";
             if (p.farads > 0) m.text = "a capacitor of " + with_unit(p.farads, "F") + ", " + with_unit(p.in_a_row, "ohm") + " and " + with_unit(p.henries, "H") + " of its own, between " + a + " and " + c + (alternating ? "" : ": open for direct current");
             else if (p.henries > 0) m.text = "a coil of " + with_unit(p.henries, "H") + " between " + a + " and " + c + ", " + each(p.value, [&](double v) { return std::isfinite(v) ? with_unit(v, "ohm") : std::string("open"); });
             else m.text = "joins " + a + " and " + c + ": " + each(p.value, [&](double v) { return std::isfinite(v) ? with_unit(v, "ohm") : std::string("open"); });
         }
+        for (const std::string& pin : {p.from, p.to}) if (on(pin).size() > 1) m.odd = "the + in " + pin + " joins " + net(pin) + " outside of the board";
         all.push_back(std::move(m));
     }
     for (const auto& r : l.rows) {

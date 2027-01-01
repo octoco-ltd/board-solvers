@@ -158,7 +158,8 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
             if (kept > kKeep) for (auto& a : now) a.search.reset();
             std::vector<std::vector<double>> all_mine(states), all_heat(states);
             for (size_t k = 0; k < states; k++) {
-                const std::vector<double>& mine = all_mine[k] = s.solver->doubt(now.back(), k, all_heat[k]);
+                double left = 0;
+                const std::vector<double>& mine = all_mine[k] = s.solver->doubt(now.back(), k, all_heat[k], left);
                 const std::vector<double>& heat = all_heat[k];
                 if (k >= states - q.silent) continue;
                 const std::complex<double> z = now.back().ohm[k * states + k];
@@ -172,7 +173,7 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
                 }
                 // As parts of what the copper takes and stores. Near a resonance a coil and farads cancel, and little is left at the pins: that is off by as many ohms as ever
                 const std::complex<double> copper = now.back().copper[k];
-                unsure[p][k] = {watts * ohms / copper.real(), volts * whole / copper.imag()};
+                unsure[p][k] = {(watts * ohms + left) / copper.real(), volts * whole / copper.imag()};
                 worst = std::max({worst, kTold * volts, watts / kOhms});
                 if (before.empty()) continue;
                 const std::complex<double> was = before[p].ohm[k * states + k];
@@ -242,6 +243,8 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
             ask.back()(sizes);
         }
     }
+    // Where all cells are as small as they get from the start there is no second round to show by how much the first is off. Then what they may be off counts once more
+    if (before.empty()) for (size_t p = 0; p < probes.size(); p++) { change[p] = unsure[p]; change_across[p] = unsure_across[p]; }
     for (double f : q.hertz) {
         const auto same = std::find(probes.begin(), probes.end(), f);  // that one was solved already, less exactly
         const Alternating::Answer* near = nullptr;  // the one at the nearest frequency

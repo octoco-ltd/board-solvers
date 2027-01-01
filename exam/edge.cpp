@@ -1,7 +1,7 @@
 // What happens at an edge of copper, for src/edge.hpp.
 //
 //   edge            the table against numbers learnt afresh, between its own points
-//   edge --make     the table itself, in about four minutes; edge --make rest: the one for charge at rest
+//   edge --make     the table itself, in about four minutes; edge --make rest: the one for charge at rest; edge --make narrow: for strips so narrow that one edge feels the other
 //
 // The number is learnt from a strip alone: twice the same strip, once in tiny filaments (exact, cross_section.hpp) and once as solver 2 sees it: two flat faces on a lattice of squares. What the
 // cells at both edges have to add for the strip to have the same resistance and inductance, that is the number. It hangs on how full the last square is: the field of its current is that of the
@@ -156,6 +156,12 @@ static double at_rest(double cell, double full) {
     return z1;
 }
 
+// How much more that number is on a strip only so many thicknesses wide than on one of 8, times the square of the cell: then the cell hardly matters
+static C narrow(double wide, double depth, double cell) {
+    const double t = 35e-6, rho = 1 / 58e6, d = t / depth, f = rho / (pi * mu0 * d * d);
+    return (learn(cell * t, t, rho, f, int(std::lround(wide / cell)), 1) - learn(cell * t, t, rho, f, int(std::lround(8 / cell)), 1)) * cell * cell / (2 * pi * f * mu0);
+}
+
 static C afresh(double cell, double depth, double full) {  // cell: of the thickness. depth: skin depths in it
     const double t = 35e-6, rho = 1 / 58e6, d = t / depth, f = rho / (pi * mu0 * d * d);
     return learn(cell * t, t, rho, f, std::max(12, int(std::ceil(8 / cell))), full) / (2 * pi * f * mu0);
@@ -164,11 +170,15 @@ static C afresh(double cell, double depth, double full) {  // cell: of the thick
 int main(int argc, char** argv) {
     Team team(6);
     if (argc > 1 && !std::strcmp(argv[1], "--make")) {
-        constexpr double full[edge::kFulls] = {1, 0.25, 0.499999, 0.5, 0.75};
+        constexpr double full[edge::kFulls] = {1, 0.25, 0.499999, 0.500001, 0.75};  // not just half: rounding puts that below half at one side of the strip and above it at the other, where another rule holds
         if (argc > 2 && !std::strcmp(argv[2], "rest")) {
             std::vector<double> still(size_t(edge::kCells) * edge::kFulls);
             team.run(int(still.size()), [&](int k) { still[size_t(k)] = at_rest(std::exp2(edge::kCell0 + edge::kCellStep * (k % edge::kCells)), full[k / edge::kCells]); });
             for (size_t i = 0; i < still.size(); i++) printf("%s%#.4gf,%s", i % edge::kCells ? " " : "        {", still[i], (i + 1) % edge::kCells ? "" : "},\n");
+            return 0;
+        }
+        if (argc > 2 && !std::strcmp(argv[2], "narrow")) {
+            for (int d = 0; d < edge::kNarrowDepths; d++) { printf("        "); for (double w : edge::kNarrowWidth) { const C z = (narrow(w, std::exp2(edge::kNarrowDepth0 + d * edge::kDepthStep), 0.25) + narrow(w, std::exp2(edge::kNarrowDepth0 + d * edge::kDepthStep), w < 1.5 ? 1. / 3 : 0.5)) / 2.; printf("{%#.3gf, %#.3gf}, ", z.real(), z.imag()); } printf("\n"); }
             return 0;
         }
         std::vector<C> all(size_t(edge::kCells) * edge::kDepths * edge::kFulls);
@@ -179,12 +189,32 @@ int main(int argc, char** argv) {
     for (const bool partly : {false, true}) {  // partly: the last cell isn't full. The number passes through nothing there, so it is counted against that of a full cell
         const auto start = std::chrono::steady_clock::now();
         std::mt19937 g(5);
-        const int tries = partly ? 90 : 60;
+        const int tries = partly ? 130 : 60;
         std::vector<double> cell(tries), depth(tries), full(tries, 1.), error(tries);
         for (int k = 0; k < tries; k++) { cell[k] = std::exp2(std::uniform_real_distribution<double>(-1.5, 4.5)(g)); depth[k] = std::exp2(std::uniform_real_distribution<double>(-1, 6)(g)); }
-        if (partly) for (double& a : full) a = std::uniform_real_distribution<double>(0.02, 1)(g);
+        if (partly) for (int k = 0; k < tries; k++) {
+            full[k] = std::uniform_real_distribution<double>(0.02, 1)(g);
+            if (k >= 90) { full[k] = 0.505 + 0.3 * full[k]; cell[k] = std::exp2(std::uniform_real_distribution<double>(-1.5, -0.5)(g)); }  // the smallest cells that the solver takes, a little more than half full: there the number is largest
+        }
         team.run(tries, [&](int k) { const C want = afresh(cell[k], depth[k], full[k]); error[k] = std::abs(at_edge(cell[k], depth[k], full[k]) - want) / std::max(std::abs(want), partly ? std::abs(at_edge(cell[k], depth[k])) : 0); });
         const int worst = int(std::max_element(error.begin(), error.end()) - error.begin());
         printf("what happens at an edge%s | %d | %.3e | 5e-2 | %.1f | worst: a cell of %.2g thicknesses, %.2g skin depths in it, %.0f%% full\n", partly ? " in a cell" : "", tries, error[worst], std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), cell[worst], depth[worst], 100 * full[worst]);
     }
+    // Strips of 1 to 7 thicknesses, in cells of 0.25 to 0.7 of them, below three skin depths: are they right with the number of a wide strip and what narrow_edge() adds?
+    const auto start = std::chrono::steady_clock::now();
+    std::mt19937 g(9);
+    const int tries = 40;
+    std::vector<double> wide(tries), depth(tries), error(tries), without(tries);
+    std::vector<int> cells(tries);
+    for (int k = 0; k < tries; k++) { wide[k] = std::exp(std::uniform_real_distribution<double>(0, std::log(7.))(g)); depth[k] = std::exp2(std::uniform_real_distribution<double>(-3.5, 1.5)(g)); const int low = std::max(3, int(std::ceil(wide[k] / 0.7))); cells[k] = std::uniform_int_distribution<int>(low, std::max(low, int(wide[k] / 0.25)))(g); }
+    team.run(tries, [&](int k) {
+        const double c = wide[k] / cells[k], t = 35e-6, rho = 1 / 58e6, d = t / depth[k], f = rho / (pi * mu0 * d * d), per = 2 * pi * f * mu0, half = wide[k] * t / 2, middle = cells[k] % 2 * c * t / 2;
+        const C want = alone(2 * half, t, 30, 20, rho, f), number = at_edge(c, depth[k]), more = narrow_edge(wide[k], depth[k]) / (c * c);
+        const Lattice strip(middle - half, middle + half, t, c * t, rho, f);
+        // as a part of what a loop of it has: its ohms, and the henries of a track over a plane as far below as it is wide, 0.3 mu0
+        const double whole = std::abs(C(want.real(), 0.3 * per));
+        error[k] = std::abs(strip.volts([&](double) { return (number + more) * per; }) - want) / whole; without[k] = std::abs(strip.volts([&](double) { return number * per; }) - want) / whole;
+    });
+    const int worst = int(std::max_element(error.begin(), error.end()) - error.begin());
+    printf("what an edge feels of the other one | %d | %.3e | 1e-2 | %.1f | worst: %.2g thicknesses wide, %d cells, %.2g skin depths; without it up to %.1f%%\n", tries, error[worst], std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), wide[worst], cells[worst], depth[worst], 100 * *std::max_element(without.begin(), without.end()));
 }

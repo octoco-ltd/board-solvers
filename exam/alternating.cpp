@@ -74,6 +74,75 @@ static void over_a_plane(Team& team) {
     line(name, cells, worst, 0.02, ms, text("%d numbers against the cross-section, worst: %s", count, where.c_str()));
 }
 
+// Two vias go through a plane that lies between two others, through a round hole each. Their field runs along that plane and drives a current out on one face, round the rim of the hole and back on the other. By formula
+// for vias much further apart than the holes are wide: ohms of a square of skin / pi times the logarithm of the one over the other, on each face, and once through the thickness at each rim. What the plane adds to the ohms
+static void through_a_plane(Team& team) {
+    const std::string name = "a plane that two vias go through";
+    if (!asked(name)) return;
+    const double t0 = now(), high = 1, r = 0.15, apart = 3, far = 24, f = 1e8, pad = r + 0.1, slit = pad + 0.01, rs = std::sqrt(known::pi * f * known::mu0 * kRho);
+    double worst = 0; std::string where; size_t cells = 0; int count = 0;
+    for (double hole : {0.35, 0.5}) {
+        double ohms[2] = {};
+        for (bool with : {false, true}) {
+            Bench q(with ? 2 : 1, {high / 2, high / 2}, 0);
+            const Vec a{-apart / 2, 0}, b{apart / 2, 0};
+            const auto round = [&](std::vector<Vec>& p, Vec at, double wide, double from, double way) { for (int i = 0; i <= 64; i++) p.push_back(q.at(at + Vec{std::cos(from + way * i * known::pi / 32), std::sin(from + way * i * known::pi / 32)} * wide)); };
+            const auto disc = [&](Vec at, double r0, double r1) { std::vector<Vec> p; round(p, at, r1, 0, 1); if (r0 > 0) round(p, at, r0, 0, -1); return kicad::polygon(p); };
+            const auto plane = [&](bool both, double wide) {  // with one hole or two, each cut open towards its side
+                std::vector<Vec> p{q.at({-far, 0}), q.at({-far, -far}), q.at({far, -far})};
+                if (both) { p.push_back(q.at({far, 0})); round(p, b, wide, 0, -1); p.push_back(q.at({far, 0})); }
+                for (Vec v : {Vec{far, far}, Vec{-far, far}, Vec{-far, 0}}) p.push_back(q.at(v));
+                round(p, a, wide, known::pi, -1);
+                return kicad::polygon(p);
+            };
+            q.copper(1, 0, plane(false, slit)); q.copper(1, 0, disc(a, 0, pad)); q.copper(1, 2, q.box(-far, -far, far, far));
+            if (with) q.copper(2, 1, plane(true, hole));
+            for (Vec v : {a, b}) q.b.vias.push_back({1, 0, 2, q.at(v), r});
+            q.pin(1, 0, disc(a, pad - 0.03, pad), 1); q.pin(1, 0, disc(a, slit, slit + 0.03), -1);
+            Alternating s(q.b, q.nets, 1, [&](int, int, Vec v) { const double e = std::min(length(v - q.at(a)), length(v - q.at(b))); return e < 2 * hole ? 0.05 : std::max(0.05, (e - hole) / 3); }, team);
+            ohms[with] = s.at(f, 1e-5).ohm[0].real(); cells = std::max(cells, s.cells.size());
+        }
+        const double want = rs * (2 / known::pi * std::log(apart / hole) + 2 * 0.035 / (2 * known::pi * hole)), off = std::abs((ohms[1] - ohms[0]) / want - 1);
+        count++; if (!(off <= worst)) { worst = off; where = text("holes of %g: it adds %.4g mohm, by formula %.4g", 2 * hole, 1e3 * (ohms[1] - ohms[0]), 1e3 * want); }
+    }
+    line(name, cells, worst, 0.08, now() - t0, text("%d of them, worst: %s", count, where.c_str()));
+}
+
+// Tracks wherever they lie on the grid: what 8 mm more of one has, against the cross-section. `of`: wide, thick, how far above its plane, hertz. Its ohms, or its henries
+static void tracks_on_a_grid(Team& team, const std::string& name, const std::vector<std::array<double, 4>>& of, bool henries, double limit, double certain = 0.01) {
+    if (!asked(name)) return;
+    double worst = 0; size_t cells = 0; std::string where; int count = 0, outside = 0;
+    const double t0 = now();
+    for (const auto& [wide, thick, high, f] : of) {
+        const auto part = [&, f = f](C z) { return henries ? z.imag() / (2 * known::pi * f) : z.real(); };
+        const auto v = bars({{0, 0, wide * 1e-3, thick * 1e-3, 24, 16, 1.}, {0, (high + thick) * 1e-3, 6e-3, thick * 1e-3, 80, 12, -1.}}, kRho, f);
+        const double want = part(v[0].volts - v[1].volts) * 8e-3, unit = henries ? 1e9 : 1e3;
+        for (double shift : {0.0071, 0.031, 0.062, 0.094}) {
+            double is = 0, says = 0;
+            for (double l : {8., 16.}) {
+                Bench q(2, {high + thick}, 0, thick);  // from middle to middle
+                q.middle = {40, 40 + shift};
+                q.copper(1, 0, Shape{{q.at({0, 0}), q.at({l, 0})}, wide / 2}); q.copper(2, 1, q.box(-3, -3, l + 3, 3));
+                for (double x : {wide / 2, l - wide / 2}) for (int layer : {0, 1}) q.pin(layer + 1, layer, q.box(x - wide / 2, -wide / 2, x + wide / 2, wide / 2), (x < 1) == (layer == 0) ? 1 : -1);
+                const Sure own = alternating(q.b, {q.nets, {}, [](double) { return std::vector<C>(); }, {f}}, team, certain);
+                is += (l > 10 ? 1 : -1) * part(own.at[0].ohm[0]); says += henries ? own.off[0][0].reactance / (2 * known::pi * f) : own.off[0][0].ohms; cells = std::max(cells, own.solver->cells.size());
+            }
+            const double off = std::abs(is / want - 1);
+            count++; outside += std::abs(is - want) > says;
+            const std::string one = text("%g wide, %g thick, shifted by %g: %.4g %s in 8 mm, by the cross-section %.4g", wide, thick, shift, is * unit, henries ? "nH" : "mohm", want * unit);
+            if (getenv("EACH")) printf("  %s: %+.1f%%, says %.1f%%\n", one.c_str(), 100 * (is / want - 1), 100 * says / want);
+            if (!(off <= worst)) { worst = off; where = one; }
+        }
+    }
+    line(name, cells, outside ? 1 : worst, limit, now() - t0, text("%d of them, %d outside what it says; worst: %s", count, outside, where.c_str()));
+}
+static void thick_tracks(Team& team) {
+    // Two or three cells across to begin with. Two halves with the same current leave none to crowd at the edges: 2 to 18% of the ohms were missing, where it said 5%
+    tracks_on_a_grid(team, "thick tracks wherever they lie on the grid", {{0.3, 0.105, 0.469, 1.5e7}, {0.127, 0.035, 0.5, 2e7}}, false, 0.05);
+    // As long as the current is even through the copper, each edge of a narrow track feels the other: up to 7% of the henries were missing, the more the smaller the cells
+    tracks_on_a_grid(team, "narrow thick tracks, their henries", {{0.127, 0.07, 0.2, 9.2e4}, {0.2, 0.07, 0.2, 1e5}}, true, 0.03, 0.003);
+}
+
 // A thin wire over a large sheet: how much of the current comes back within some distance of it. By formula for an endless sheet.
 static void over_a_sheet(Team& team) {
     const std::string name = "a wire over a large sheet";
@@ -248,10 +317,34 @@ static void round_things() {
     for (double f = 1e3; f < 2e9; f *= 3) for (double r : {0.1, 0.3, 0.6}) {
         const double w = 2 * known::pi * f;
         const C wire = Alternating::in_a_wire(r, 5.8e4, w) * kRho / (known::pi * r * r * 1e-6), want = known::round_wire(r * 1e-3, kRho, f);
-        const C g = std::sqrt(C(0, w * known::mu0 / kRho)), wall = Alternating::in_a_tube(0.025, 5.8e4, w) * kRho / 25e-6, sheet = g * kRho * (1. + std::exp(-2. * g * 25e-6)) / (1. - std::exp(-2. * g * 25e-6));
+        const C g = std::sqrt(C(0, w * known::mu0 / kRho)), wall = Alternating::in_a_tube(1e9, 0.025, 5.8e4, w) * kRho / 25e-6, sheet = g * kRho * (1. + std::exp(-2. * g * 25e-6)) / (1. - std::exp(-2. * g * 25e-6));
         for (const auto& [got, is] : {std::pair(wire, want), std::pair(wall, sheet)}) { count++; const double off = std::abs(got / is - 1.); if (!(off <= worst)) { worst = off; where = text("%g mm at %g Hz", r, f); } }
     }
     line(name, 0, worst, 1e-9, 0, text("%d of them, worst: %s", count, where.c_str()));
+}
+
+// A wall that is round for real: its own equation, followed in small steps from the inside, where no field is, to the outside
+static void round_walls() {
+    const std::string name = "the wall of a via is round";
+    if (!asked(name)) return;
+    double worst = 0; std::string where; int count = 0;
+    for (double f = 1e3; f < 2e9; f *= 3) for (double r : {0.05, 0.1, 0.15, 0.4}) for (double wall : {0.018, 0.025, 0.05}) {
+        const double w = 2 * known::pi * f;
+        const C g2(0, w * 4e-10 * known::pi * 5.8e4);  // for each mm2
+        const int steps = 4000;
+        const double h = wall / steps;
+        C u = 1, du = 0;
+        const auto bends = [&](double at, C v, C dv) { return g2 * v - dv / at; };
+        for (int i = 0; i < steps; i++) {
+            const double at = r + i * h;
+            const C a1 = du, b1 = bends(at, u, du), a2 = du + h / 2 * b1, b2 = bends(at + h / 2, u + h / 2 * a1, a2), a3 = du + h / 2 * b2, b3 = bends(at + h / 2, u + h / 2 * a2, a3), a4 = du + h * b3, b4 = bends(at + h, u + h * a3, a4);
+            u += h / 6 * (a1 + 2. * a2 + 2. * a3 + a4); du += h / 6 * (b1 + 2. * b2 + 2. * b3 + b4);
+        }
+        // times the steady ohms: volts at its skin over all the current, which is what goes round it
+        const C is = g2 * u / (2 * known::pi * (r + wall) * du) * (known::pi * wall * (2 * r + wall)), got = Alternating::in_a_tube(r, wall, 5.8e4, w);
+        count++; const double off = std::abs(got / is - 1.); if (!(off <= worst)) { worst = off; where = text("inside %g, wall %g mm at %g Hz: %.4f %+.4fi times, exactly %.4f %+.4fi", r, wall, f, got.real(), got.imag(), is.real(), is.imag()); }
+    }
+    line(name, 0, worst, 1e-4, 0, text("%d of them, worst: %s", count, where.c_str()));
 }
 
 // A ring of flat track with a narrow slit, and a pin on both sides of it
@@ -590,10 +683,12 @@ static void loops(Team& team) {
         }
         line("what it says of current that spreads", cells, outside ? 1 : worst, 0.05, now() - t0, text("%d numbers, %d outside what it says; worst: %s", count, outside, where.c_str()));
     }
-    if (asked("two vias between planes")) {  // down the one and up the other. The drive sits in a ring-shaped slit round the first
+    const std::string pair = "two vias between planes", in_ohms = pair + ", their ohms";
+    if (asked(pair) || asked(in_ohms)) {  // down the one and up the other. The drive sits in a ring-shaped slit round the first
         const double t0 = now();
-        double worst = 0; std::string where; size_t cells = 0; int count = 0;
+        double worst = 0, ohms = 0; std::string where, ohms_where; size_t cells = 0; int count = 0, outside = 0;
         for (const auto& [high, r, apart] : {std::array{1.5, 0.15, 4.}, std::array{0.8, 0.25, 2.}, std::array{1., 0.1, 8.}}) {
+            count++;
             Bench q(1, {high}, 0);
             const auto disc = [&](Vec at, double r0, double r1) {  // or a ring
                 std::vector<Vec> p;
@@ -610,15 +705,29 @@ static void loops(Team& team) {
             for (Vec v : {a, b}) q.b.vias.push_back({1, 0, 1, q.at(v), r});
             q.pin(1, 0, disc(a, pad - 0.03, pad), 1); q.pin(1, 0, disc(a, slit, slit + 0.03), -1);
             const auto size = [&](int, int, Vec at) { return std::max(0.032, std::min(length(at - q.at(a)), length(at - q.at(b))) / 6); };
-            Alternating s(q.b, q.nets, 1, size, team);
-            cells = std::max(cells, s.cells.size());
-            const double f = 1e6; const auto z = s.at(f, 1e-5);
-            // in planes this thin the current is even through the copper: they are apart by a third of its thickness less than their middles
-            const double got = z.ohm[0].imag() / (2 * known::pi * f), want = known::via_pair(r * 1e-3, apart * 1e-3, (high - 0.035 / 3) * 1e-3, false), off = std::abs(got / want - 1);
-            if (getenv("EACH")) printf("  %g high, holes of %g, %g apart: %.5g nH, by formula %.5g, %zu cells, %d rounds, %.0f and %.0f ms\n", high, 2 * r, apart, got * 1e9, want * 1e9, s.cells.size(), z.rounds, z.ms_begin, z.ms_rounds);
-            count++; if (!(off <= worst)) { worst = off; where = text("%g mm high, holes of %g, %g apart: %.4g nH, by formula %.4g", high, 2 * r, apart, got * 1e9, want * 1e9); }
+            const double out = r + q.b.plating;  // the field begins at the outside of the wall
+            if (asked(pair)) {
+                Alternating s(q.b, q.nets, 1, size, team);
+                cells = std::max(cells, s.cells.size());
+                const double f = 1e6; const auto z = s.at(f, 1e-5);
+                // in planes this thin the current is even through the copper: they are apart by a third of its thickness less than their middles
+                const double got = z.ohm[0].imag() / (2 * known::pi * f), want = known::via_pair(out * 1e-3, apart * 1e-3, (high - 0.035 / 3) * 1e-3, false), off = std::abs(got / want - 1);
+                if (getenv("EACH")) printf("  %g high, holes of %g, %g apart: %.5g nH, by formula %.5g, %zu cells, %d rounds, %.0f and %.0f ms\n", high, 2 * r, apart, got * 1e9, want * 1e9, s.cells.size(), z.rounds, z.ms_begin, z.ms_rounds);
+                if (!(off <= worst)) { worst = off; where = text("%g mm high, holes of %g, %g apart: %.4g nH, by formula %.4g", high, 2 * r, apart, got * 1e9, want * 1e9); }
+            }
+            if (!asked(in_ohms)) continue;
+            // The ohms once the current keeps to the skin: then it spreads between two round holes in a sheet as in any sheet, and goes down the walls, a little more where they face each other. On the cells that the
+            // solver chooses. (The field of the vias themselves keeps it on the inner faces of the planes: without that it came out 13 to 23% too low)
+            const double skin = std::sqrt(1 / (known::pi * 1e8 * 4e-7 * known::pi * 5.8e7)), rs = 1 / (5.8e7 * skin), close = 1 / std::sqrt(1 - std::pow(2 * out / apart, 2));
+            const double by_formula = rs / (2 * known::pi) * (std::acosh((apart * apart - 2 * out * out) / (2 * out * out)) + std::acosh((apart * apart - slit * slit - out * out) / (2 * slit * out)) + std::log(pad / out) + 2 * high / out * close);
+            const Sure own = alternating(q.b, {q.nets, {}, [](double) { return std::vector<C>(); }, {1e8}}, team);
+            const double is = own.at[0].ohm[0].real(), says = own.off[0][0].ohms, wrong = std::abs(is / by_formula - 1);
+            if (getenv("EACH")) printf("    100 MHz: %.4g +- %.2g mohm on %zu cells, by formula %.4g\n", is * 1e3, says * 1e3, own.solver->cells.size(), by_formula * 1e3);
+            outside += std::abs(is - by_formula) > says + 0.02 * by_formula;  // by so much the formula itself can be off: its planes never end, and have no thickness
+            if (!(wrong <= ohms)) { ohms = wrong; ohms_where = text("%.4g +- %.2g mohm, by formula %.4g", is * 1e3, says * 1e3, by_formula * 1e3); }
         }
-        line("two vias between planes", cells, worst, 0.02, now() - t0, text("%d of them, worst: %s", count, where.c_str()));
+        if (asked(pair)) line(pair, cells, worst, 0.02, now() - t0, text("%d of them, worst: %s", count, where.c_str()));
+        if (asked(in_ohms)) line(in_ohms, cells, outside ? 1 : ohms, 0.05, now() - t0, text("%d of them at 100 MHz, %d outside what it says; worst: %s", count, outside, ohms_where.c_str()));
     }
 }
 
@@ -811,6 +920,8 @@ int main(int argc, char** argv) {
     only.assign(argv + 1, argv + argc);
     Team team(std::max(1, std::min(8, int(std::thread::hardware_concurrency()))));
     over_a_plane(team);
+    thick_tracks(team);
+    through_a_plane(team);
     asked_over_a_plane(team);
     large_cells_first(team);
     over_a_sheet(team);
@@ -825,6 +936,7 @@ int main(int argc, char** argv) {
     loops(team);
     made_up(team);
     round_things();
+    round_walls();
     coils(team);
     measured_coils(team);
 }

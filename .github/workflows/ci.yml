@@ -6,11 +6,28 @@ on:
   pull_request:
 permissions:
   contents: read
+  checks: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # Main only moves forward to a commit that was right in its pull request. That one needn't run again while the next pull request waits for machines. A commit without a green "all" runs everything.
+  before:
+    name: was this commit right before
+    runs-on: ubuntu-24.04
+    outputs: { right: "${{ steps.look.outputs.right }}" }
+    steps:
+      - id: look
+        if: github.event_name == 'push'
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=all&status=completed" --jq '[.check_runs[] | select(.conclusion == "success" and .app.slug == "github-actions")] | length') || n=0
+          echo "$n green runs of this commit"
+          if [ "$n" -gt 0 ]; then echo "right=yes" >> "$GITHUB_OUTPUT"; fi
+        env: { GH_TOKEN: "${{ github.token }}" }
+
   second:
+    needs: before
+    if: needs.before.outputs.right != 'yes'
     name: exam, ${{ matrix.machine.cxx }} on ${{ matrix.machine.os }}, ${{ matrix.share }}
     strategy:
       fail-fast: false
@@ -30,6 +47,8 @@ jobs:
         env: { CXX: "${{ matrix.machine.cxx }}" }
 
   ftlc:
+    needs: before
+    if: needs.before.outputs.right != 'yes'
     name: ${{ matrix.what.name }}, FTLC, ${{ matrix.what.share }}
     strategy:
       fail-fast: false
@@ -64,7 +83,7 @@ jobs:
   # One name to wait for.
   all:
     if: always()
-    needs: [second, ftlc]
+    needs: [before, second, ftlc]
     runs-on: ubuntu-24.04
     steps:
-      - run: '[ "${{ needs.second.result }} ${{ needs.ftlc.result }}" = "success success" ]'
+      - run: '[ "${{ needs.before.outputs.right }}" = yes ] || [ "${{ needs.second.result }} ${{ needs.ftlc.result }}" = "success success" ]'

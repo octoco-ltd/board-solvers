@@ -45,13 +45,13 @@ means  U1.3 to U1.4: takes 1 A out of /VDD and gives it back into /GND
 seen  U1.3 to U1.4  state on  hertz 1e+06  ohms 0.0123  off by at most 0.0004  henries 2.31e-09  off by at most 3e-11  size 0.019  degrees 49.7
 meter U5.1 to U5.3  state on  hertz 1e+06  volts 0.0021  off by at most 6.1e-05  degrees 88
 part  C5.1 to C5.2  state on  hertz 1e+06  amps 0.62  degrees -3  volts 0.0098
-back  net GND  state on  hertz 1e+06  half within 0.43 mm of /SCK  90% within 2.1 mm
+back  net GND  state on  hertz 1e+06  half within 0.43 mm of /SCK  off by at most 0.09  90% within 2.1 mm  off by at most 0.6
 The current of a part enters evenly over its pad, or at the end of its leg, whatever a line with pads says.
 pair  TX.1 to TX.2 with RX.1 to RX.2  hertz 1.28e+05  henries 1.664e-05  off by at most 3.1e-07  coupling 0.743  off by at most 0.02  link 73.43%  off by at most 1.9%  load 9.746  farads 4.782e-08 and 9.979e-08
 change U1.3 to U1.4  state on  hertz 1e+07  part C4.1 to C4.2  size 0.3995  with two 0.349 (-12.6%)  without 0.864 (+116%)
 change U1.3 to U1.4  state on  hertz 1e+07  via of GND at 12.4 8.1  size 0.3995  with two 0.391 (-2.1%)  without 0.44 (+10.1%)
 spare  C7.1 to C7.2  state on  hertz 1e+07  size 0.3995  without 0.401 (+0.4%), and less at the other frequencies
-choice turns 9  wide 0.83  henries 1.003e-05  off by at most 1.4e-07  ohms 0.112  hertz 1e+05  q 56.2  coil L1 round turns 9 outer 40 wide 0.83 gap 0.2      the least ohms first
+choice turns 9  wide 0.83  henries 1.003e-05  off by at most 1.4e-07  ohms 0.112  off by at most 0.003  hertz 1e+05  q 56.2  off by at most 2.2  coil L1 round turns 9 outer 40 wide 0.83 gap 0.2      the least ohms first
 farads /SCK to GND  farads 1.234e-12  off by at most 1.9e-14
 farads /SCK to all other copper  farads 3.1e-13  off by at most 1.9e-14      when it is at one voltage: for a signal, a plane and other nets are that
 network board.sub  pins 8  of 2 pieces of copper  hertz 3e+05 to 1e+07  lines 550  the network itself off by at most 0.074%  volts off by at most 1.4%  farads off by at most 1.9%
@@ -86,12 +86,16 @@ static Box box(const Pad& p) {
     return all;
 }
 
-// How far from the wires the current of a net flows: at so many millimetres or less for each part of its amps times millimetres
-static std::vector<double> aside(const Board& b, const Alternating& s, const Alternating::Answer& a, size_t state, int net, const std::vector<int>& wires, const std::vector<double>& parts) {
+// How far from the wires the current of a net flows: at so many millimetres or less for each part of its amps times millimetres, and how far off that can be: what a cell carries lies anywhere in it, and how much that
+// is can be a few percent off, which far out, where little flows, is a wide strip
+struct Aside { double at, off; };
+static constexpr double kShare = 0.05;
+static std::vector<Aside> aside(const Board& b, const Alternating& s, const Alternating::Answer& a, size_t state, int net, const std::vector<int>& wires, const std::vector<double>& parts) {
     std::vector<const Shape*> lines;
     for (const Copper& c : b.copper) if (c.shape.at.size() == 2 && std::find(wires.begin(), wires.end(), c.net) != wires.end()) lines.push_back(&c.shape);
-    std::vector<std::pair<double, double>> flows;
-    double all = 0;
+    struct Flow { double from, to, much; };
+    std::vector<Flow> flows;
+    double all = 0, most = 0;
     for (size_t i = 0; i < s.cells.size(); i++) if (const Alternating::Cell& c = s.cells[i]; c.net == net) {
         const Vec m{c.x + c.side / 2, c.y + c.side / 2};
         double least = 1e30;
@@ -102,13 +106,17 @@ static std::vector<double> aside(const Board& b, const Alternating& s, const Alt
         }
         const C* k = &a.amps[state][i * size_t(a.values)];
         const double flow = std::sqrt(std::norm(k[0]) + std::norm(k[1])) * c.full * c.side * c.side;
-        flows.push_back({least, flow}); all += flow;
+        flows.push_back({std::max(0., least - c.side / 2), least + c.side / 2, flow}); all += flow; most = std::max(most, least + c.side / 2);
     }
-    std::sort(flows.begin(), flows.end());
-    std::vector<double> at;
-    double sum = 0; size_t next = 0;
-    for (const auto& [d, flow] : flows) { sum += flow; while (next < parts.size() && sum >= parts[next] * all) { at.push_back(d); next++; } }
-    at.resize(parts.size(), flows.empty() ? 0 : flows.back().first);
+    const auto within = [&](double x) { double sum = 0; for (const Flow& f : flows) sum += f.much * std::clamp((x - f.from) / (f.to - f.from), 0., 1.); return sum; };
+    const auto where = [&](double part) { double low = 0, high = most; for (int k = 0; k < 30; k++) { const double mid = (low + high) / 2; (within(mid) < part * all ? low : high) = mid; } return (low + high) / 2; };
+    std::vector<Aside> at;
+    for (const double part : parts) {
+        const double x = where(part);
+        double wide = 0, here = 0;  // the cells there
+        for (const Flow& f : flows) if (x >= f.from && x <= f.to) { wide += f.much * (f.to - f.from); here += f.much; }
+        at.push_back({x, (where(std::min(0.995, part + kShare)) - where(part - kShare)) / 2 + (here > 0 ? wide / here / 4 : 0)});
+    }
     return at;
 }
 
@@ -275,7 +283,7 @@ int main(int argc, char** argv) try {
         on_a_screen(facts);
         answered_by(facts, "ac", read(files[0]), read(files[1]));
         for (const Choice& c : Wanted(read(files[0]), l, team).all(want, certain))
-            facts.add("choice").n(" turns ", "turns", c.turns, "%.6g").n("  wide ", "wide", c.wide, "%.6g").n("  henries ", "henries", c.henries, "%.4g").off("off henries", c.off).n("  ohms ", "ohms", c.ohms, "%.4g").n("  hertz ", "hertz", c.hertz, hz(c.hertz).c_str()).n("  q ", "q", 2 * pi * c.hertz * c.henries / c.ohms, "%.3g").s("  ", "line", c.line).say();
+            facts.add("choice").n(" turns ", "turns", c.turns, "%.6g").n("  wide ", "wide", c.wide, "%.6g").n("  henries ", "henries", c.henries, "%.4g").off("off henries", c.off).n("  ohms ", "ohms", c.ohms, "%.4g").off("off ohms", c.off_ohms).n("  hertz ", "hertz", c.hertz, hz(c.hertz).c_str()).n("  q ", "q", 2 * pi * c.hertz * c.henries / c.ohms, "%.3g").off("off q", 2 * pi * c.hertz * c.henries / c.ohms * (c.off / c.henries + c.off_ohms / c.ohms)).s("  ", "line", c.line).say();
         if (!answer_to.empty()) write(answer_to, as_json(files, nullptr, l, facts) + "}\n", files);
         facts.out(); fflush(stdout);
         fprintf(stderr, "all %.1f ms\n", ms(t0, Clock::now()));
@@ -398,8 +406,8 @@ int main(int argc, char** argv) try {
                 wires.clear();
             }
             if (!wires.empty()) for (size_t k = 0; k < q.asked.nets.size(); k++) if (const Driven& d = q.asked.nets[k]; d.net >= 0 && planes.contains(d.net)) {
-                const std::vector<double> at = aside(b, *got.solver, a, s, int(k), wires, {0.5, 0.9});
-                facts.add("back").s("  net ", "net", d.net ? b.nets[size_t(d.net)] : "none").s("  state ", "state", state).n("  hertz ", "hertz", l.hertz[f], hz(l.hertz[f]).c_str()).n("  half within ", "half within mm", at[0], "%.3g").s(" mm of ", "of", names).n("  90% within ", "90% within mm", at[1], "%.3g").text(" mm").say();
+                const std::vector<Aside> at = aside(b, *got.solver, a, s, int(k), wires, {0.5, 0.9});
+                facts.add("back").s("  net ", "net", d.net ? b.nets[size_t(d.net)] : "none").s("  state ", "state", state).n("  hertz ", "hertz", l.hertz[f], hz(l.hertz[f]).c_str()).n("  half within ", "half within mm", at[0].at, "%.3g").s(" mm of ", "of", names).off("off half", at[0].off).n("  90% within ", "90% within mm", at[1].at, "%.3g").text(" mm").off("off 90%", at[1].off).say();
             }
         }
         if (!l.limits.empty()) {

@@ -11,7 +11,7 @@
 #include "../parts/shapes.hpp"
 #include <map>
 
-struct Choice { double turns, wide, henries, off, ohms, hertz; std::string line; };
+struct Choice { double turns, wide, henries, off, ohms, off_ohms, hertz; std::string line; };
 
 class Wanted {
 public:
@@ -172,7 +172,7 @@ private:
         if (drive == q.drives.end()) throw std::runtime_error("the question needs the coil driven: " + name + ".1 " + name + ".2 amps 1");
         const double amps = question.parts[drive->part].value[q.states[0]], omega = 2 * std::acos(-1.0) * one.hertz[0];
         const std::complex<double> z = s.at[0].ohm[0] / (amps * amps);
-        return {n, w, z.imag() / omega, s.off[0][0].reactance / (amps * amps) / omega, z.real(), one.hertz[0], line};
+        return {n, w, z.imag() / omega, s.off[0][0].reactance / (amps * amps) / omega, z.real(), s.off[0][0].ohms / (amps * amps), one.hertz[0], line};
     }
     const Loads& question;
     Team& team;

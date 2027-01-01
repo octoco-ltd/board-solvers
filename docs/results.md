@@ -46,6 +46,9 @@ That is fast enough to go on to the next solver (5 s for our boards and a minute
 | A track over the rim of its plane, 100 kHz to 100 MHz, against the cross-section | within 3% | 5% |
 | A ring of track right above a closed one of another net, by formula; a plane made of many small areas; a plane far from the pins | within 0.7% | 2% |
 | A rectangle of track; two vias between planes, by formula | within 0.4%; within 1.5% | 2% |
+| The ohms of two vias between planes at 100 MHz, by formula; what a plane adds that they go through | within 3.2%, and it says 3 to 5%; within 5.3% | 5%; 8% |
+| Thick and ordinary tracks wherever they lie on the grid: ohms at 15 and 20 MHz, henries at 100 kHz, against the cross-section | within 0.6%; within 0.5% | 5%; 3% |
+| The same copper with a short at its end, and with a coil or a capacitor that has far more volts than the copper | within 2.8%, and it says so | 5% |
 | What one ring induces in another, further away and shifted, by formula | within 1.3% | 2% |
 | A ring over a copper sheet that nobody drives, 10 kHz to 10 MHz, by formula | within 0.2% | 2% |
 | Volts between two places of one track, by formula | within 0.1% | 2% |
@@ -63,10 +66,11 @@ That is fast enough to go on to the next solver (5 s for our boards and a minute
 | The clock wire of our board Gander: how much of its current comes back within 2 mm, against an earlier solver of ours that works in another way | within 0.9% of the current | 2% |
 
 **Is what it says about itself true?** On made-up loops (bends, vias, slots in the plane, two planes, any angle), pairs of tracks, tracks over and between
-large areas, and current that spreads between planes, none of the 268 numbers in the exam is further off than it says, ohms and henries each on their own. It mostly says 2 to 7%, and is 0.1 to 1% off. A first reviewer, who tried to break it, found 31 faults, among them five wrong numbers that looked sure. Each of them is a case in the exam now. A second one, who counts, comes next.
+large areas, and current that spreads between planes, none of the 268 numbers in the exam is further off than it says, ohms and henries each on their own. It mostly says 2 to 7%, and is 0.1 to 1% off. A first reviewer, who tried to break it, found 31 faults, among them five wrong numbers that looked sure. Each of them is a case in the exam now. A second one counted: of 1,333 made-up shapes 46 had ohms further off than they said, nearly all above 5 MHz; henries, farads, amps and volts held everywhere. The causes are repaired, and the count is
+done once more on that version.
 
-**How fast**, on 4 cores of a rented Linux machine: the switching loop of our fan controller 1.8 s for one frequency and 8 s for ten; two supply loops on the largest board we know (ten layers, 107,000 pieces of copper) 36 and 43 s. One on a Jetson Nano takes 45 s for one
-frequency and 192 s for four, up to 100 MHz. A limit over a range on a large board takes minutes: 210 s on a computer module with 81 zones of copper. A coil by its measures takes about a second.
+**How fast**, on 4 cores of a rented Linux machine: the switching loop of our fan controller 1.2 s for one frequency and 15 s for ten up to 100 MHz; the slower of two supply loops on the largest board we know (ten layers, 107,000 pieces of copper,
+14,000 vias) 54 s, 43 before the field of vias was in. One on a Jetson Nano takes 45 s for one frequency and 139 s for four, up to 100 MHz. A limit over a range on a large board takes minutes: 210 s on a computer module with 81 zones of copper. A coil by its measures takes about a second.
 
 ## Networks and equations
 

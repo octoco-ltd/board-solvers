@@ -160,6 +160,26 @@ inline Board read(const std::string& text) {
     }
     if (b.copper.empty() && b.pads.empty()) throw std::runtime_error("no copper in it");
     // Copper of two nets that touches is one net, and then the answer would be about something else than what is asked
+    // A via on its way through an area of another net: on a board that has a hole there, with room round the via
+    constexpr double kRoom = 0.2;
+    for (const Via& v : b.vias) for (Copper& c : b.copper) if (c.net != v.net && c.layer >= v.from && c.layer <= v.to && c.shape.at.size() > 2 && kicad::inside(v.at, c.shape)) {
+        const double r = v.r + kRoom;
+        double least = 1e30;  // from the via to the rim of the area
+        for (size_t i = 0, j = c.shape.at.size() - 1; i < c.shape.at.size(); j = i++) {
+            const Vec d = c.shape.at[i] - c.shape.at[j], u = v.at - c.shape.at[j];
+            least = std::min(least, length(u - d * std::clamp((u.x * d.x + u.y * d.y) / std::max(1e-12, d.x * d.x + d.y * d.y), 0., 1.)));
+        }
+        char place[80];
+        snprintf(place, sizeof place, " at %.4g %.4g", v.at.x, v.at.y);
+        if (least < r + 0.01) throw std::runtime_error("a via of " + b.nets[size_t(v.net)] + place + " goes through " + b.nets[size_t(c.net)] + " on layer " + b.layers[size_t(c.layer)] + ", closer to its rim than the 0.2 mm that a via needs: give that area a hole or another shape");
+        // There and back along one line, which takes nothing away, and round the hole the other way than the area
+        const Vec first = c.shape.at[0];
+        c.shape.at.push_back(first);
+        for (int i = 0; i <= 32; i++) { const double t = -std::acos(-1.0) * i / 16; c.shape.at.push_back(v.at + Vec{std::cos(t), std::sin(t)} * r); }
+        c.shape.at.push_back(first);
+        const std::string says = "vias of " + b.nets[size_t(v.net)] + " go through " + b.nets[size_t(c.net)] + ": that gets a hole round each, 0.2 mm wider on all sides than the via";
+        if (std::find(b.remarks.begin(), b.remarks.end(), says) == b.remarks.end()) b.remarks.push_back(says);
+    }
     struct Piece { int net, layer; const Shape* shape; Vec low, high; };
     std::vector<Piece> all;
     const auto piece = [&](int net, int layer, const Shape& s) { Piece p{net, layer, &s, {1e30, 1e30}, {-1e30, -1e30}}; for (Vec v : s.at) { p.low = {std::min(p.low.x, v.x - s.r), std::min(p.low.y, v.y - s.r)}; p.high = {std::max(p.high.x, v.x + s.r), std::max(p.high.y, v.y + s.r)}; } all.push_back(p); };
