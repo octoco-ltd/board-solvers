@@ -48,7 +48,9 @@ That is fast enough to go on to the next solver (5 s for our boards and a minute
 | A rectangle of track; two vias between planes, by formula | within 0.4%; within 1.5% | 2% |
 | The ohms of two vias between planes at 100 MHz, by formula; what a plane adds that they go through | within 3.2%, and it says 3 to 5%; within 5.3% | 5%; 8% |
 | Thick and ordinary tracks wherever they lie on the grid: ohms at 15 and 20 MHz, henries at 100 kHz, against the cross-section | within 0.6%; within 0.5% | 5%; 3% |
-| The same copper with a short at its end, and with a coil or a capacitor that has far more volts than the copper | within 2.8%, and it says so | 5% |
+| The same copper with a short at its end, and with a coil or a capacitor that has far more volts than the copper | within 1.6%, and it says so | 5% |
+| A via in a cell much larger than itself, at five places in the cell, against small cells | within 1.1%, and it says so | 3% |
+| Ohms beside a resonance, where a small error in a coil comes out large | within 6.6%, and it says so | 10% |
 | What one ring induces in another, further away and shifted, by formula | within 1.3% | 2% |
 | A ring over a copper sheet that nobody drives, 10 kHz to 10 MHz, by formula | within 0.2% | 2% |
 | Volts between two places of one track, by formula | within 0.1% | 2% |

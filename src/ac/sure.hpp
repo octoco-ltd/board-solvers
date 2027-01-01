@@ -273,7 +273,9 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
             };
             // What an edge adds is learnt, and good to 1% or so of a loop's volts, and to 2.5% of its ohms
             const std::complex<double> open = s.at.back().open[k * states + k];
-            s.off.back().push_back({(of(&Sure::Off::ohms) + 0.025) * copper.real() + open.real(), (of(&Sure::Off::reactance) + 0.01) * copper.imag() + open.imag()});
+            const double ohms = of(&Sure::Off::ohms) + 0.025, coil = of(&Sure::Off::reactance) + 0.01;
+            const auto& leak = s.at.back().leaks[k];
+            s.off.back().push_back({ohms * copper.real() + coil * leak.coil + open.real(), coil * copper.imag() + ohms * leak.ohms + open.imag()});
         }
         for (size_t x = 0; x < q.across.size(); x++) {
             const auto at = [&](size_t p) { return change_across[p][x] + unsure_across[p][x]; };
