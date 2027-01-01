@@ -99,24 +99,25 @@ struct Sure {
     std::vector<std::vector<double>> off_across;  // and each pair that was asked: how far off ohm[s][t] can be
     int rounds = 0;
 };
+// The cells that it begins with. `base`: mm, the size where nothing asks for smaller ones. 0: half a millimetre, or up to 2 on a board so large that the first round would take too long
+inline std::unique_ptr<Alternating> first_cells(const Board& b, const Asked& q, Team& team, double base, double& size, std::shared_ptr<Sizes>& sizes) {
+    constexpr double kFirst = 15'000;  // cells
+    for (size = base > 0 ? base : 2;; size /= 2) {
+        sizes = std::make_shared<Sizes>(b, q.nets, std::min(size, 0.25), size * (1 << Sure::kMost), q.from, q.to);
+        auto first = std::make_unique<Alternating>(b, q.nets, size, [&](int net, int layer, Vec at) { return (*sizes)(net, layer, at); }, team, Sure::kMost, q.parts, q.material, q.above, q.below);
+        if (base > 0 || size <= 0.5 || double(first->cells.size()) > kFirst) return first;
+    }
+}
 // `certain`: how far off the volts of a state may be, as a part of what drives it. Tried at the lowest and at the highest frequency, in every state.
-// `base`: mm, the size to start with where nothing asks for smaller cells. 0: half a millimetre, or up to 2 on a board so large that the first round would take too long.
 inline Sure alternating(const Board& b, const Asked& q, Team& team, double certain = 0.01, double base = 0, const std::function<void(Alternating&, const std::vector<Alternating::Answer>&, double)>& look = {}) {
     Sure s;
     constexpr int kMost = Sure::kMost, kRounds = 9;
     const double budget = 100'000 * std::max(1., 0.01 / certain);  // cells. What is unsure then stays in what it says
     constexpr double kTold = 0.25;  // of what the doubts add up to: on tracks over planes the volts were a third to a tenth of that off
-    constexpr double kFirst = 15'000;  // cells
     // More ohms than this are as good as open for copper. Left as they are, what is rounded in a current that should be nothing would become volts
     constexpr double kOpen = 1e6;
     const auto held = [&](double hertz) { std::vector<std::complex<double>> z = q.ohms(hertz); for (auto& x : z) if (const double size = std::abs(x); size > kOpen) x *= kOpen / size; return z; };
-    std::unique_ptr<Alternating> first;
-    const auto start = [&](double size) {
-        s.base = size;
-        s.sizes = std::make_shared<Sizes>(b, q.nets, std::min(size, 0.25), size * (1 << kMost), q.from, q.to);
-        first = std::make_unique<Alternating>(b, q.nets, size, [&](int net, int layer, Vec at) { return (*s.sizes)(net, layer, at); }, team, kMost, q.parts, q.material, q.above, q.below);
-    };
-    for (double size = base > 0 ? base : 2;; size /= 2) { start(size); if (base > 0 || size <= 0.5 || double(first->cells.size()) > kFirst) break; }
+    std::unique_ptr<Alternating> first = first_cells(b, q, team, base, s.base, s.sizes);
     Sizes& sizes = *s.sizes;
     const auto large_one = [&] { return s.solver->cells.size() > 40'000; };  // there each solve takes long, and may leave a little more over: the ohms are off by the square of that
     std::unique_ptr<Sizes> asked;             // for the next round, kept only if that one stands

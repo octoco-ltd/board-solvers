@@ -197,10 +197,12 @@ static Looked look_at(const Board& b, const Loads& l, bool network, bool found, 
         }
         for (size_t i = 0; i < all.questions.size(); i++) {
             const Posed& q = all.questions[i];
-            // A current without a way back shows once the copper is cut into cells, and large ones will do. Copper that only feels the others has no say in that
-            std::vector<Driven> nets = q.asked.nets;
-            std::erase_if(nets, [](const Driven& d) { return d.pins.empty(); });
-            const Alternating rough(b, nets, 2, [](int, int, Vec) { return 16.; }, team, 4, q.asked.parts);
+            // A current without a way back shows once the copper is cut into cells. Copper that only feels the others has no say in that. Large ones are quick, and where they find a way there is one; but a thin
+            // track can slip through them, so when they find none, those decide that the solver begins with
+            Asked driven = q.asked;
+            std::erase_if(driven.nets, [](const Driven& d) { return d.pins.empty(); });
+            try { const Alternating rough(b, driven.nets, 2, [](int, int, Vec) { return 16.; }, team, 4, q.asked.parts); }
+            catch (const std::exception&) { double size; std::shared_ptr<Sizes> sizes; first_cells(b, driven, team, 0, size, sizes); }
             // A network needs two pins that copper joins. There can be none only where the parts alone lead every current back: only then is it worth a second look
             std::vector<int> group(q.pins.size());
             std::iota(group.begin(), group.end(), 0);

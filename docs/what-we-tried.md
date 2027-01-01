@@ -169,6 +169,8 @@ What worked, what didn't, and why. Look here before you try something again: mos
   of the distance over the cell. Without that, two plates of 5 mm, 0.1 apart, were 10% off at first and took 31,000 cells to come within half a percent; with it they begin 0.2% off and take 1,100. In very small cells at a corner the same number took
   off more than there was, and the equations had no answer. And our own known answer was wrong by 0.3%: the formula counts what goes from each plate to far away as well, and the distance it wants is between the faces.
 - **A network that is right "at rest" has to be asked at rest.** Made from 10 MHz upwards it had 31% too many ohms for direct current, and said 0.01%. Now it is solved at 1 Hz as well.
+- **A quick look may not refuse by itself.** To find a current without a way back before anything is solved, `--check` cuts the copper into cells of 16 mm. Then the run got the same look, so that the two say the same. But a track of 0.1 mm at an angle slips
+  through cells that large, so a third of such tracks were refused. No case had one: all of ours were 0.12 mm or wider, or lay along the grid. Now the large cells may only find a way; where they find none, the cells decide that the solver begins with.
 
 ## Speed
 
