@@ -13,6 +13,7 @@ exam/run                        # everything. The first time it fetches about 30
 exam/run "one via"              # only the cases with this in their name
 exam/run --broken               # breaks the solver on purpose: does the exam notice? After every change to the exam
 exam/run --second               # with a second compiler, your own: before every pull request
+exam/run --share 1/3            # a third of it: for several machines at once, as GitHub does for every pull request
 ```
 
 `exam/run` needs Python 3.11 and nothing else. Without FTLC it takes your own compiler (`CXX`, or `c++`), and only building takes longer.

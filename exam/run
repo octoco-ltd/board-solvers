@@ -7,6 +7,7 @@
   exam/run --second      built with your own compiler ($CXX, or c++) instead of FTLC; without FTLC that happens anyway
   exam/run --offline     leaves out what would have to be downloaded: other people's boards and IBM's grids
   exam/run --broken      (with names: only those faults) does the exam itself work? Breaks the solver on purpose; every case with an answer has to fail
+  exam/run --share 2/3   only the second of three equal parts, of the cases or with --broken of the faults: for several machines at once
   exam/run --note "..."  adds a line for each case to exam/history.csv
 
 It exits 1 if a case fails, or is missing. "refused" counts as right only where there is no answer.
@@ -1715,7 +1716,7 @@ def copper_areas(program, name):
     return within(error, 2e-3), error, 2e-3, 0, f"{len(want)} layers, {sum(want):,.0f} mm2"
 
 
-def broken(only):
+def broken(only, part, parts):
     """Broken solvers: one says "not a number", one says 1 whatever is asked, and one does that while net no longer corrects
     itself, so that only its check of the currents is left. And copper solvers with one fault each. Which cases let them pass?
     Each is made in a folder of its own, three at a time: nothing here is timed."""
@@ -1977,13 +1978,30 @@ def broken(only):
         with_fault(name, edits, source)  # does it still fit? Before any of them runs
         jobs.append((copper_solver, name, edits, source, notice))
     if only: jobs = [job for job in jobs if any(o in job[1] for o in only)]
+    jobs = jobs[part - 1::parts]
     passed = 0
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         for through, said in pool.map(lambda job: job[0](*job[1:]), jobs):
-            passed += through
+            passed += bool(through)
             print(said, flush=True)
     shutil.rmtree(BUILD / "broken", ignore_errors=True)
+    print(f"\n{len(jobs) - passed} of {len(jobs)} noticed")
     return passed > 0
+
+
+# Seconds on a machine with 4 processors, to make the shares of --share equal. What isn't here counts as one second; a program that answers many cases in one go has all of its time at the first.
+SLOW = {"what it says between two edges": 120, "what a track picks up from another": 75, next(iter(COPPER)): 75, "a supply when its load jumps": 54, "made-up loops": 52, "the copper as a network": 51,
+        "alternating current, what makes no sense": 44, "capacitance between nets": 37, "two tracks side by side": 22, EDGE[0]: 18, "coils that somebody measured": 18, "a track over a plane": 17,
+        "a track over the rim of its plane": 16, next(iter(CURRENTS)): 15, "the same for alternating current": 15, "what it says where it begins with large cells": 14, "what to change on the co2-light": 14,
+        next(iter(COUPLING)): 13, "two coils that charge without a wire": 13, "current that spreads between planes": 13, "which capacitor or via helps most": 11, "the return current on gander": 11,
+        "alternating current, states and supplies": 9, "one change at a time": 9, "what it says of a track over a large plane": 9, next(iter(WHY)): 9, "what it says of current that spreads": 8,
+        next(iter(CIRCUITS)): 7, "what happens at a slanted edge": 6, EQUATIONS[0]: 6, "two vias between planes": 6}
+
+
+def share(text):
+    part, parts = map(int, text.split("/"))
+    if not 1 <= part <= parts: raise ValueError
+    return part, parts
 
 
 def main():
@@ -1993,6 +2011,7 @@ def main():
     ask.add_argument("--second", action="store_true")
     ask.add_argument("--broken", action="store_true")
     ask.add_argument("--offline", action="store_true")
+    ask.add_argument("--share", type=share, default=(1, 1))
     ask.add_argument("--note")
     want = ask.parse_args()
     global offline
@@ -2004,7 +2023,7 @@ def main():
         want.second = True
     BUILD.mkdir(exist_ok=True)
     if want.broken:
-        sys.exit(broken(want.only))
+        sys.exit(broken(want.only, *want.share))
     tail = "-second" if want.second else ""
     compiler = [os.environ.get("CXX", "c++"), "-std=c++23", "-pthread", "-ffp-contract=off"] if want.second else [str(ROOT / "tools/ftlc")]
 
@@ -2048,6 +2067,16 @@ def main():
         (BARS, 4, "exam/every_net.cpp", bars),
         (FOOLED, 1, "src/dc.cpp", fooled),
     ]
+
+    # A share: the slowest first, each to whoever has the least so far. What one program answers in one go stays together.
+    together = [[x for x in expected if x in names] for names, _, _ in groups] + [[x] for x in expected if not any(x in names for names, _, _ in groups)]
+    shares = [[0, i, []] for i in range(want.share[1])]
+    for cases in sorted(filter(None, together), key=lambda cases: -max(SLOW.get(x, 1) for x in cases)):
+        least = min(shares)
+        least[0] += max(SLOW.get(x, 1) for x in cases)
+        least[2] += cases
+    assert sorted(x for _, _, mine in shares for x in mine) == sorted(expected)
+    expected = [x for x in expected if x in shares[want.share[0] - 1][2]]
 
     # Each program once, and all of them before the first case that is timed.
     needed = sorted({source for names, source, _ in groups if any(x in expected for x in names)} | {source for names, _, source, _ in kinds if source and any(x in expected for x in names)})
