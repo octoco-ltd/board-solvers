@@ -61,6 +61,8 @@ struct Board {
     std::vector<Via> vias;
     std::vector<Shape> bare_holes;       // drilled through, without copper on the wall
     std::vector<std::string> remarks;    // what an answer has to mention
+    struct Doubt { std::vector<int> nets; std::string why; };
+    std::vector<Doubt> doubts;           // the file has copper of these nets that isn't in here: nobody can vouch for an answer about all of them together
 };
 
 namespace kicad {
@@ -377,6 +379,8 @@ inline Board read_kicad(std::string bytes) {
     const auto here = [](Vec p) { return p; };
 
     int unfilled = 0, filled = 0, left_out = 0;
+    std::map<int, std::array<int, 2>> zones_of;  // each net: how many zones hold no copper, and how many do
+    std::map<int, int> off_board;                // each net: tracks on a layer that isn't there
     // Two nets that a net tie joins are one piece of copper: from the end of this function on they are one net.
     std::vector<int> tied;
     const auto root = [&](int net) { while (int(tied.size()) <= net) tied.push_back(int(tied.size())); while (tied[net] != net) net = tied[net]; return net; };
@@ -394,6 +398,7 @@ inline Board read_kicad(std::string bytes) {
             for (int l : on) { fills.push_back(b.copper.size()); b.copper.push_back({n, l, polygon(points(f.find(p, "pts")))}); }
         }
         filled += any;
+        if (n && !on_copper(c).empty()) zones_of[n][any]++;
         // KiCad 10 no longer writes this; before that its absence means a fill with a thick edge
         if (any && version < 20250000 && f.word(f.find(c, "filled_areas_thickness")) != "no") refuse("fills drawn with a thick edge: fill the zones again in a newer KiCad and save");
         if (!any && n && !on_copper(c).empty()) unfilled++;
@@ -414,7 +419,7 @@ inline Board read_kicad(std::string bytes) {
         const std::string_view kind = f[c].text;
         if (kind == "segment" || kind == "arc") {
             const std::vector<int> on = on_copper(c);
-            if (on.empty()) { nowhere[std::string(f.word(f.find(c, "layer")))]++; continue; }
+            if (on.empty()) { nowhere[std::string(f.word(f.find(c, "layer")))]++; off_board[net_of(c)]++; continue; }
             const double r = f.number(f.find(c, "width")) / 2;
             if (!(r >= 0)) refuse("a track is " + std::string(f.word(f.find(c, "width"))) + " mm wide");
             const Vec s = f.point(f.find(c, "start")), e = f.point(f.find(c, "end"));
@@ -585,7 +590,7 @@ inline Board read_kicad(std::string bytes) {
                     std::string all;
                     for (size_t k = 0; k < on[i].size(); k++) all += (!k ? "" : k + 1 < on[i].size() ? ", " : " and ") + b.nets[on[i][k]];
                     const std::string says = "copper drawn in " + name + " joins " + all + ": it is left out";
-                    if (std::find(b.remarks.begin(), b.remarks.end(), says) == b.remarks.end()) b.remarks.push_back(says);
+                    if (std::find(b.remarks.begin(), b.remarks.end(), says) == b.remarks.end()) { b.remarks.push_back(says); b.doubts.push_back({on[i], says}); }
                 }
                 b.copper.push_back(std::move(drawn[i]));
             }
@@ -669,6 +674,7 @@ inline Board read_kicad(std::string bytes) {
         for (Copper& c : b.copper) c.net = root(c.net);
         for (Pad& p : b.pads) p.net = root(p.net);
         for (Via& v : b.vias) v.net = root(v.net);
+        for (Board::Doubt& d : b.doubts) for (int& net : d.nets) net = root(net);
     }
     const auto many = [](int n, const std::string& one, const std::string& more) { return std::to_string(n) + (n == 1 ? one : more); };
     for (const auto& [name, n] : nowhere) b.remarks.push_back(many(n, " track is left out: it lies", " tracks are left out: they lie") + " on " + name + ", which this board doesn't have");
@@ -680,6 +686,8 @@ inline Board read_kicad(std::string bytes) {
     }
     if (doubled) b.remarks.push_back(many(doubled, " via lies on another just like it: it counts", " vias lie on others just like them: they count") + " once");
     if (left_out) b.remarks.push_back(std::to_string(left_out) + " texts or other things drawn on copper layers are left out: they are on no net");
+    for (const auto& [net, n] : zones_of) if (n[0] && !n[1]) b.doubts.push_back({{root(net)}, (n[0] == 1 ? "the only copper zone of " : "none of the " + std::to_string(n[0]) + " copper zones of ") + b.nets[size_t(root(net))] + (n[0] == 1 ? " holds no copper" : " holds copper") + ": press B in KiCad's board editor and save"});
+    for (const auto& [net, n] : off_board) if (net > 0) b.doubts.push_back({{root(net)}, many(n, " track of ", " tracks of ") + b.nets[size_t(root(net))] + (n == 1 ? " lies" : " lie") + " on a layer that this board doesn't have"});
     if (unfilled && !filled) refuse("the copper zones aren't filled: press B in KiCad's board editor and save");
     if (unfilled) b.remarks.push_back(std::to_string(unfilled) + " of " + std::to_string(unfilled + filled) + " copper zones hold no copper: if that is wrong, press B in KiCad's board editor and save");
     return b;

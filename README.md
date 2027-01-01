@@ -73,6 +73,10 @@ JSON. `--help` says the rest, in pieces: `--help question` what a question can h
 **Made for agents:**
 
 - `--check` looks before it solves, in a fraction of a second: what it read, what it takes for granted, every pin that is missing, and between how many seconds the answer will take.
+- It repeats your question in its own words ("takes 3 A out of /BUS and gives it back into /FAN-"), and says what looks odd, such as 500 A into one pin. A run that works and solves another problem is a common mistake.
+- It gives no number that nobody can vouch for. Where the file has copper that it can't use, or the board is too large for the frequency, the answer is "can't tell", and why. `--anyway` gives the number all the same.
+- A wrong pin, net, state or option is refused with the ones that there are.
+- Each answer names its source: fingerprints of the solver, the board and the question, and whether that solver passed the exam. One that you changed says so until it has.
 - The answer fits on a screen, what matters most first. The rest is in the JSON, or comes with `--all`.
 - `limit U3.5 U3.8 volts 3.2` in the question makes it judge: how much room is left, and the program ends with 3 when it isn't kept, or too near to tell. `accept ... because ...` keeps a place quiet that you looked
   at and found good, until it gets worse.

@@ -6,7 +6,7 @@
 //   return limits.code();        0: all kept. 3: one is broken, or so near that nobody can say
 //
 // What somebody accepted, and why, is "accepted" as long as it is no worse than it was then: in the state that they said, and for copper at the place that they said.
-// The verdict is "kept" or "broken" only where the number can't be so far off that it would be the other one. Else it is "unsure", and that counts as not kept.
+// The verdict is "kept" or "broken" only where the number can't be so far off that it would be the other one. Else it is "can't tell", and that counts as not kept.
 #pragma once
 #include "facts.hpp"
 #include <array>
@@ -32,7 +32,7 @@ public:
         const double room = a.above ? is - a.value : a.value - is;  // below 0: too much, or too little
         const Accepted* const by = room < off ? this->by(from, to, state, what, is, a, at) : nullptr;
         if (by) by->used = true;
-        const char* const verdict = room >= off ? "kept" : by ? "accepted" : room < -off ? "broken" : "unsure";
+        const char* const verdict = room >= off ? "kept" : by ? "accepted" : room < -off ? "broken" : "can't tell";
         not_kept |= room < off && !by;
         auto fact = facts.add("limit");
         fact.s("  ", "from", from);

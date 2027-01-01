@@ -7,4 +7,15 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 store=${FTLC_STORE:-$HOME/.local/share/ftlc}
 bin=${FTLC_BIN:-$store/$(cat "$store/version" 2>/dev/null || echo none)/ftlc}
 [ -x "$bin" ] || { echo "FTLC is not installed: run tools/ftlc-latest.sh" >&2; exit 2; }
-exec "$here/tools/box" "$bin" "$@"
+# A program of ours learns from which source it was built, and whether exactly that source passed the whole exam (exam/passed.txt, which exam/run writes): a solver that somebody changed says so in every answer
+mine=()
+for word in "$@"; do
+    case $word in
+    *.cpp)
+        name=$(basename "$word" .cpp)
+        [ "$(cd "$(dirname "$word")" 2>/dev/null && pwd -P)" = "$here/src" ] || continue
+        sum=$(cd "$here/src" && export LC_ALL=C && shopt -s nullglob && cat "$name.cpp" "$name"/*.hpp parts/*.hpp | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-16)
+        mine=("-DSOURCE=\"$sum\"" "-DPASSED=$(grep -qx "$name $sum" "$here/exam/passed.txt" 2>/dev/null && echo 1 || echo 0)") ;;
+    esac
+done
+exec "$here/tools/box" "$bin" ${mine[@]+"${mine[@]}"} "$@"

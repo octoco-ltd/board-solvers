@@ -16,6 +16,9 @@ exam/run --second               # with a second compiler, your own: before every
 exam/run --share 1/3            # a third of it: for several machines at once, as GitHub does for every pull request
 ```
 
+A whole run in which every case is right writes `exam/passed.txt`: the fingerprint of each program's source. So does `exam/run --passed`, for after a green `all` on GitHub. From then on a program built from that source with `tools/ftlc` says in its answers that it passed, and one that
+you changed says that it didn't. Commit that file together with the change.
+
 `exam/run` needs Python 3.11 and nothing else. Without FTLC it takes your own compiler (`CXX`, or `c++`), and only building takes longer.
 
 ## Rules

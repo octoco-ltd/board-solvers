@@ -2,6 +2,7 @@
 #include "dc/circuit.hpp"
 #include "dc/currents.hpp"
 #include "parts/facts.hpp"
+#include "parts/answered.hpp"
 #include "parts/look.hpp"
 #include "parts/page.hpp"
 #include "parts/tool.hpp"
@@ -41,6 +42,7 @@ smaller where that needs it. From 0.1 to 20.
 
 --all: every line of the answer. Without it no more than fit on a screen: those that matter most.
 --check: what it reads, what it takes for granted, what is missing and between how many seconds the answer will take. Solves nothing.
+--anyway: an answer also where nobody can vouch for it. Without it that is "can't tell", and the program ends with 1: copper of a net in the question that the file has and the program can't use (zones that hold nothing, tracks on a layer that isn't there, copper drawn from one net to another).
 
 question.txt says how many amps go into the copper at each pin, in one or more states of the board, or what sits between the pins: then the
 currents are worked out, from the supply through all copper and parts and back. The two can be mixed.
@@ -50,6 +52,8 @@ More: --help question (what the question file can hold), --help answer (what eac
 )help";
 static const char* const kAnswer = R"help(
 Every net with a pin in the file is solved. The answer goes to standard output, one line for each fact:
+by    dc  source df3f6185399af24b  board 41cc5e4017d9734e  question 2794395404e42608  passed the exam
+means  J3.1 to J3.2: takes 3 A out of /BUS and gives it back into /FAN-
 given copper 20 degrees, 0.018 mm of it in the holes, legs conduct 25.9% of what copper does, pads metal
 net   /BUS  state on  heat 0.0123  off by at most 0.4%
 pin   J1.1  net /BUS  state on  amps 2  volts 0
@@ -77,7 +81,9 @@ It runs from pad to pad. amps 3 to 5.9: another track joins or leaves on its way
 A leg is a pin that goes through the board. An area is all copper of a layer but the free stretches of tracks (see currents.hpp).
 Volts are against the first pin of the net in the file (of the pins that copper joins to it: a note says so if some aren't). It exits 1, with the reason, when it can't give an answer.
 limit U3.5 to U3.8  state on  volts 3.21  off by at most 0.004  allowed above 3.2  room 0.312%  kept
-kept, broken, or unsure: so near to the limit that it can't tell.
+kept, broken, or can't tell: nearer to the limit than it can be off.
+by: a fingerprint of the program's source, of the board and of the question: two answers with the same three are the same. "changed since it passed the exam": somebody changed this solver, so check it with exam/run first.
+means: your question in the program's words, every line of it with --all or --check. Is that what you meant? "Odd" stands where it may not be.
 )help";
 
 static double ms(Clock::time_point a, Clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); }
@@ -93,9 +99,10 @@ static double edges(const Board& b, const std::vector<Net>& nets) {
 
 // What can't be had and shows before any copper is worked out, each with its reason. --check says all of them and the run stops at the first, so the two can't differ. It adds the meters that the limits in
 // volts need, and the one of --against. `found`: all pins are there, so the circuit can be looked at too
-static std::vector<std::string> refusals(const Board& b, Loads& l, const std::string& file, const std::string& state, const std::string& ask, const std::string& other, bool found, std::vector<size_t>& metered_by) {
+static std::vector<std::string> refusals(const Board& b, Loads& l, const std::string& file, const std::string& state, const std::string& ask, const std::string& other, bool found, bool anyway, std::vector<size_t>& metered_by) {
     std::vector<std::string> why;
-    if (!state.empty() && std::find(l.states.begin(), l.states.end(), state) == l.states.end()) why.push_back(file + " has no state " + state);
+    if (!anyway) why = cant_vouch(b, l);
+    if (!state.empty() && std::find(l.states.begin(), l.states.end(), state) == l.states.end()) why.push_back(file + " has no state " + state + ", only " + some_of(l.states));
     if (!other.empty()) l.parts.push_back({Part::amps, ask, other, std::vector<double>(l.states.size(), 0.0)});  // a meter between the two
     metered_by.assign(l.limits.size(), 0);  // of each limit in volts: the meter between its pins
     std::vector<size_t> meters;
@@ -111,7 +118,7 @@ static std::vector<std::string> refusals(const Board& b, Loads& l, const std::st
     if (found) try {
         const Circuit circuit(b, l);
         if (!ask.empty() && ask != "worst" && other.empty() && std::none_of(circuit.nets.begin(), circuit.nets.end(), [&](const Net& n) { return std::any_of(n.pins.begin(), n.pins.end(), [&](const Terminal& t) { return t.name == ask; }); }))
-            why.push_back(ask + " isn't in " + file);
+            why.push_back(ask + " isn't in " + file + ". Nearest to that: " + some_of(like(ask, [&] { std::vector<std::string> all; for (const Net& n : circuit.nets) for (const Terminal& t : n.pins) all.push_back(t.name); return all; }())));
         circuit.closed(meters);
     } catch (const std::exception& e) { why.push_back(e.what()); }
     return why;
@@ -119,42 +126,26 @@ static std::vector<std::string> refusals(const Board& b, Loads& l, const std::st
 
 int main(int argc, char** argv) try {
     if (helped(argc, argv, {{"options", kOptions}, {"question", kQuestion}, {"answer", kAnswer}})) return 0;
-    double cell = 0, certain = 0.005;
-    int threads = cores();
-    std::vector<std::string> files;
-    std::string keep, ask, other, answer_to, picture_to, only;
+    Called to("dc", argc, argv);
+    bool every = to.flag("--all");
+    const bool check = to.flag("--check"), anyway = to.flag("--anyway");
+    const double cell = to.number("--cell", 0, 0.01, 5), certain = to.number("--certain", 0.5, 0.1, 20) / 100;
+    const int threads = int(to.number("--threads", cores(), 1, 256, true));
+    const std::string ask = to.text("--why", "a pin, or worst"), other = to.text("--against", "a pin"), only = to.text("--state", "a state of the question");
+    const std::string answer_to = to.text("--answer", "a file"), picture_to = to.text("--picture", "a file"), keep = to.text("--memory", "a file");
     size_t most = 3;
-    bool wrong = false, every = false, check = false;
-    const auto number = [&](const char* w, double from, double to, bool whole = false) {
-        char* end;
-        const double v = strtod(w, &end);
-        if (end == w || *end || !(v >= from && v <= to) || (whole && v != std::floor(v))) wrong = true;
-        return wrong ? from : v;
-    };
-    for (int i = 1; i < argc; i++) {
-        if (std::string(argv[i]) == "--all") every = true;
-        else if (std::string(argv[i]) == "--check") check = true;
-        else if (std::string(argv[i]) == "--cell" && given(argc, argv, i)) cell = number(argv[++i], 0.01, 5);
-        else if (std::string(argv[i]) == "--certain" && given(argc, argv, i)) certain = number(argv[++i], 0.1, 20) / 100;
-        else if (std::string(argv[i]) == "--threads" && given(argc, argv, i)) threads = int(number(argv[++i], 1, 256, true));
-        else if (std::string(argv[i]) == "--most" && given(argc, argv, i)) { every |= std::string(argv[i + 1]) == "all"; most = std::string(argv[++i]) == "all" ? size_t(-1) : size_t(number(argv[i], 0, 1e9, true)); }
-        else if (std::string(argv[i]) == "--why" && given(argc, argv, i)) ask = argv[++i];
-        else if (std::string(argv[i]) == "--against" && given(argc, argv, i)) other = argv[++i];
-        else if (std::string(argv[i]) == "--state" && given(argc, argv, i)) only = argv[++i];
-        else if (std::string(argv[i]) == "--answer" && given(argc, argv, i)) answer_to = argv[++i];
-        else if (std::string(argv[i]) == "--picture" && given(argc, argv, i)) picture_to = argv[++i];
-        else if (std::string(argv[i]) == "--memory" && given(argc, argv, i)) keep = argv[++i];
-        else files.push_back(argv[i]);
-    }
-    if (wrong || files.size() != 2 || (!other.empty() && (ask.empty() || ask == "worst"))) {
-        fputs("dc board.kicad_pcb question.txt [--check] [--why J3.1 --against J3.2] [--answer a.json] [--picture page.html] ...: dc --help says all of it\n", stderr);
-        return 2;
-    }
+    if (const std::string w = to.text("--most", "a number, or all"); w == "all") { every = true; most = size_t(-1); }
+    else if (!w.empty()) most = size_t(to.number_in("--most", w, "a whole number, or all", 0, 1e9, true));
+    if (!other.empty() && (ask.empty() || ask == "worst")) to.say("--against needs a pin to go with it: --why J3.1 --against J3.2");
+    const std::vector<std::string> files = to.rest(2, "dc board.kicad_pcb question.txt [--check] [--why J3.1 --against J3.2] [--answer a.json] [--picture page.html] ...");
+    if (to.wrong()) return 2;
     const std::string fresh = keep.empty() ? "" : keep + ".new";  // the memory is written there first (remember.hpp)
     if (const std::string to = written_twice({answer_to, picture_to, keep}); !to.empty()) { fprintf(stderr, "dc: %s would be written twice, the second over the first: give --answer, --picture and --memory a file each\n", to.c_str()); return 2; }
     for (const std::string& to : {answer_to, picture_to, keep, fresh}) if (!to.empty()) may_write(to, files);  // before the long work, not after it
+    answer_file() = answer_to;
     const auto t0 = Clock::now();
-    Board b = read_board(read(files[0]));
+    const std::string text = read(files[0]);
+    Board b = read_board(text);
     Loads l = read_loads(files[1]);
     if (l.plating > 0) b.plating = l.plating;
     if (l.legs > 0) b.legs = l.legs;
@@ -162,14 +153,15 @@ int main(int argc, char** argv) try {
     std::vector<size_t> metered_by;
     if (check) {
         Facts facts;
+        answered_by(facts, "dc", text, read(files[1]));
         bool good = look(b, l, false, facts);
-        for (const std::string& why : refusals(b, l, files[1], only, ask, other, good, metered_by)) { good = false; facts.add("missing").s("  ", "why", why).say(); }
+        for (const std::string& why : refusals(b, l, files[1], only, ask, other, good, anyway, metered_by)) { good = false; facts.add("missing").s("  ", "why", why).say(); }
         if (good) { const double s = 0.2 + 1e-4 * edges(b, Circuit(b, l).nets); takes_about(facts, s / 3, s * (ask.empty() ? 7 : 20)); }  // measured on five boards: 0.2 to 11 s
         if (!answer_to.empty()) { std::string all; for (const std::string& f : facts.all) all += (all.empty() ? "\n" : ",\n") + f; write(answer_to, "{\"facts\":[" + all + "\n]}\n", files); }
         return good ? 0 : 1;
     }
     const size_t rows = l.parts.size();
-    if (const std::vector<std::string> why = refusals(b, l, files[1], only, ask, other, true, metered_by); !why.empty()) throw std::runtime_error(why[0]);
+    if (const std::vector<std::string> why = refusals(b, l, files[1], only, ask, other, true, anyway, metered_by); !why.empty()) throw std::runtime_error(why[0]);
     Memory memory = keep.empty() ? Memory() : Memory(keep);
     const auto t1 = Clock::now();
     Work work{b, memory, cell, certain, threads};
@@ -179,6 +171,7 @@ int main(int argc, char** argv) try {
     const bool kept = memory.save();
     Facts facts;
     if (!every) facts.screen(kScreen, {"limit", "why", "lost", "takes", "change", "note", "part", "track", "via", "leg", "area", "pin", "net", "share", "given", "pad"});
+    answered_by(facts, "dc", text, read(files[1]));
     const auto note = [&](const std::string& t) { facts.add("note").s("  ", "text", t).say(); };
     const auto at = [](Vec p) { return "[" + printed("%.6g", p.x) + "," + printed("%.6g", p.y) + "]"; };
     std::string warm;
@@ -186,6 +179,7 @@ int main(int argc, char** argv) try {
     for (size_t s = 0; s < (alike ? 1 : l.states.size()); s++) warm += (s ? " and " : "") + printed("%g", l.celsius[s]);
     facts.add("given").s(" copper ", "celsius", warm).n(" degrees, ", "plating mm", b.plating).n(" mm of it in the holes, legs conduct ", "legs %", 100 * b.legs, "%.3g").s("% of what copper does, pads ", "pads", l.even ? "even" : "metal").say();
     for (const std::string& r : b.remarks) note(r);
+    say_meant(facts, b, l, false);
     if (!kept) note("the memory couldn't be written to " + keep + ": the next run works everything out again");
     for (size_t i = 0; i < nets.size(); i++) for (const std::string& a : answers[i].alone)
         note(a + " has pads that no copper joins to the rest of " + b.nets[nets[i].net] + ": the current enters at the others");
@@ -393,4 +387,4 @@ int main(int argc, char** argv) try {
     fprintf(stderr, "read %.1f ms, all %.1f | %d cells", ms(t0, t1), ms(t0, Clock::now()), work.cells);
     fprintf(stderr, work.old ? " | %d of %d nets remembered\n" : "\n", work.old, work.count);
     return limits.code();
-} catch (const std::exception& e) { fprintf(stderr, "can't: %s\n", e.what()); return 1; }
+} catch (const std::exception& e) { return cant(e); }

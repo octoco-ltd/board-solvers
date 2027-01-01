@@ -23,7 +23,7 @@ further off than the answer said. What is left:
 
 ## Alternating current in copper
 
-- **Only for boards much smaller than the wavelength.** Every current goes round in the copper, none through the air. It says so when the pins you ask about lie more than a tenth of a wavelength apart (at 100 MHz about 15 cm).
+- **Only for boards much smaller than the wavelength.** Every current goes round in the copper, none through the air. Where the pins you ask about lie more than a tenth of a wavelength apart (at 100 MHz about 15 cm), the answer is "can't tell"; `--anyway` gives what the copper alone does.
 - Copper of other nets, and copper on no net, answers with currents of its own where one can go round in it: areas, rings of track, many small areas that touch, two layers that vias join at both ends. A track that only
   branches is left out, and so is everything further from the driven copper than 5 mm and a fifth of its size. Holes and rings of less than 1 to 25 mm2, by the size of the loop, don't count as ways round.
 - The ohms at high frequency are the least certain: they come from a layer of copper a few micrometres thin, and how the current crowds at an edge was learnt from straight strips. Allow 2 to 6% at 100 MHz. Rough copper adds 10 to 50% there, and

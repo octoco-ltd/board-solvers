@@ -111,20 +111,14 @@ private:
 
 int main(int argc, char** argv) try {
     if (helped(argc, argv, {{"options", kOptions}})) return 0;
-    std::vector<std::string> files;
-    std::string answer_to;
-    double allowed = 1;
-    bool every = false, wrong = false;
-    for (int i = 1; i < argc; i++) {
-        const std::string w = argv[i];
-        if (w == "--all") every = true;
-        else if (w == "--answer" && given(argc, argv, i)) answer_to = argv[++i];
-        else if (w == "--worse" && given(argc, argv, i)) { char* end; allowed = strtod(argv[++i], &end); wrong |= *end || !(allowed >= 0); }
-        else if (w.starts_with("--")) wrong = true;
-        else files.push_back(w);
-    }
-    if (wrong || files.size() != 2) { fputs("compare before.json after.json [--worse 1] [--all] [--answer c.json]: compare --help says all of it\n", stderr); return 2; }
+    Called to("compare", argc, argv);
+    const bool every = to.flag("--all");
+    const std::string answer_to = to.text("--answer", "a file");
+    const double allowed = to.number("--worse", 1, 0, 1e9);
+    const std::vector<std::string> files = to.rest(2, "compare before.json after.json [--worse 1] [--all] [--answer c.json]");
+    if (to.wrong()) return 2;
     if (!answer_to.empty()) may_write(answer_to, files);
+    answer_file() = answer_to;
     const Json a = Json::read(slurp(files[0])), b = Json::read(slurp(files[1]));
     const Json *x = a.get("facts"), *y = b.get("facts");
     if (!x || !y || x->kind != Json::list || y->kind != Json::list) throw std::runtime_error("one of the two isn't an answer of ours: it has no facts");
@@ -133,6 +127,8 @@ int main(int argc, char** argv) try {
     const auto states = [](const Json& j) { std::string t; if (const Json* s = j.get("states")) for (const Json& w : s->all) t += " " + w.word; return t; };
     if (states(a) != states(b)) facts.add("note").s("  ", "text", "the two were asked about other states:" + states(a) + ", and" + states(b)).say();
     const auto amps_was = asked(*x), amps_is = asked(*y);
+    const auto source = [](const Json& facts) { for (const Json& f : facts.all) if (f.str("fact") == "by") return f.str("program") + " " + f.str("source"); return std::string(); };
+    if (const std::string one = source(*x), other = source(*y); !one.empty() && !other.empty() && one != other) facts.add("note").s("  ", "text", "the two were answered by " + one + " and by " + other + ": what differs can come from that, and not from the board").must().say();
     for (const auto& [name, amps] : amps_was) if (const auto other = amps_is.find(name); other != amps_is.end() && other->second != amps) {
         facts.add("note").s("  ", "text", "the two were asked with other currents, such as " + printed("%g", amps) + " and " + printed("%g", other->second) + " A " + name + ": better and worse say nothing about the board").must().say();
         break;
@@ -201,4 +197,4 @@ int main(int argc, char** argv) try {
     }
     facts.out();
     return worse ? 3 : 0;
-} catch (const std::exception& e) { fflush(stdout); fprintf(stderr, "can't: %s\n", e.what()); return 1; }
+} catch (const std::exception& e) { return cant(e); }

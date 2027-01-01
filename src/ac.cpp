@@ -4,6 +4,7 @@
 #include "ac/picture.hpp"
 #include "ac/supply.hpp"
 #include "parts/limits.hpp"
+#include "parts/answered.hpp"
 #include "parts/look.hpp"
 #include "ac/wanted.hpp"
 #include "parts/facts.hpp"
@@ -31,12 +32,16 @@ For boards much smaller than the wavelength: every current goes round in the cop
 
 --all: every line of the answer. Without it no more than fit on a screen: those that matter most.
 --check: what it reads, what it takes for granted, what is missing and between how many seconds the answer will take. Solves nothing.
+--anyway: an answer also where nobody can vouch for it. Without it that is "can't tell", and the program ends with 1: copper of a net in the question that the file has and the program can't use (zones that hold nothing, tracks on a layer that isn't there), or
+  pins more than a tenth of a wavelength apart.
 
 It ends with 0, or 1 when it can't give an answer (it says why), 2 when it was called in a wrong way, 3 when something isn't within a limit of the question.
 More: --help question (what the question file can hold), --help shapes (copper from its measures, such as a coil), --help answer (what each line means).
 )help";
 static const char* const kAnswer = R"help(
 The answer goes to standard output, one line for each fact:
+by    ac  source 7e30949c7ee22df1  board 41cc5e4017d9734e  question a4d2f63a728b3bae  passed the exam
+means  U1.3 to U1.4: takes 1 A out of /VDD and gives it back into /GND
 seen  U1.3 to U1.4  state on  hertz 1e+06  ohms 0.0123  off by at most 0.0004  henries 2.31e-09  off by at most 3e-11  size 0.019  degrees 49.7
 meter U5.1 to U5.3  state on  hertz 1e+06  volts 0.0021  off by at most 6.1e-05  degrees 88
 part  C5.1 to C5.2  state on  hertz 1e+06  amps 0.62  degrees -3  volts 0.0098
@@ -62,8 +67,10 @@ limit U1.1 to U1.2  state on  ohms 0.0312  off by at most 0.0011  at hertz 3.18e
 over  U1.1 to U1.2  state on  ohms above 0.025  from hertz 2.9e+06 to 3.5e+06
 peak  U1.1 to U1.2  state on  hertz 3.18e+06  size 0.0312  off by at most 0.0011  room -24.8%  the coil of C1.1 against the farads of C2.1
 hit   U1.1 to U1.2  state on  the peak at hertz 3.18e+06 by 8 times 4e+05
-kept, broken, or unsure: so near that it can't tell. peak: where the coil of one part swings with the farads of another. hit: the lowest multiple of a converter's frequency that falls on it. Chips that
+kept, broken, or can't tell: nearer than it can be off. peak: where the coil of one part swings with the farads of another. hit: the lowest multiple of a converter's frequency that falls on it. Chips that
 draw in the same state count together: each sees its own volts for each of its own amps.
+by: a fingerprint of the program's source, of the board and of the question: two answers with the same three are the same. "changed since it passed the exam": somebody changed this solver, so check it with exam/run first.
+means: your question in the program's words, every line of it with --all or --check. Is that what you meant? "Odd" stands where it may not be.
 )help";
 
 using Clock = std::chrono::steady_clock;
@@ -147,6 +154,14 @@ static void how_long(Facts& facts, const Board& b, const Loads& l, const std::ve
     takes_about(facts, all / 20 * (several ? 2 : 1), std::clamp(all * (several ? 17 : 4), 100., 300. * times * std::max(1., double(l.hertz.size()) / 4)));
 }
 
+// Copper only, no waves: in laminate a wave runs 1.5e11 mm in a second, and where the pins lie more than a tenth of its length apart nobody can vouch for the answer
+static constexpr double kWave = 1.5e11, kTenth = 0.1;
+static double across_pins(const Board& b, const std::vector<Posed>& questions) {  // mm
+    Vec low{1e30, 1e30}, high{-1e30, -1e30};
+    for (const Posed& q : questions) for (const Driven& d : q.asked.nets) for (const Terminal& t : d.pins) for (int i : t.pads) { const Box p = box(b.pads[size_t(i)]); low = {std::min(low.x, p.low.x), std::min(low.y, p.low.y)}; high = {std::max(high.x, p.high.x), std::max(high.y, p.high.y)}; }
+    return low.x > high.x ? 0 : length(high - low);
+}
+
 struct Looked {
     std::vector<std::string> why;       // why it can't be had, as far as that shows before anything is solved
     std::vector<Posed> questions;
@@ -154,9 +169,10 @@ struct Looked {
     std::vector<std::string> left_out;  // lines of the question whose pins it can't have
 };
 // --check says all of the reasons and the run stops at the first, so the two can't differ. `found`: all pins are there, so the copper can be looked at too
-static Looked look_at(const Board& b, const Loads& l, bool network, bool found, Team& team) {
+static Looked look_at(const Board& b, const Loads& l, bool network, bool found, bool anyway, Team& team) {
     Looked all;
     std::vector<std::string>& why = all.why;
+    if (!anyway) why = cant_vouch(b, l);
     for (const Loads::Limit& q : l.limits) {
         if (q.what != "ohms") why.push_back("limit " + q.from + (q.to.empty() ? "" : " " + q.to) + " " + q.what + ": that is one for direct current. For alternating current: ohms 0.025, or dip 0.05 jump 2");
         else if (std::none_of(l.parts.begin(), l.parts.end(), [&](const Part& p) { return p.kind == Part::amps && p.from == q.from && p.to == q.to && std::any_of(p.value.begin(), p.value.end(), [](double v) { return v != 0; }); }))
@@ -167,6 +183,8 @@ static Looked look_at(const Board& b, const Loads& l, bool network, bool found, 
     else if (network && !l.hertz.empty() && Network::too_narrow(l.hertz)) why.push_back("a network needs a range of frequencies: hertz 1e5 to 1e8");
     if (found) try {
         all.questions = Poser(b, l, team).all();
+        if (const double far = across_pins(b, all.questions); !anyway && !l.hertz.empty() && far * l.hertz.back() > kTenth * kWave)
+            why.push_back("can't tell above " + printed("%.2g", kTenth * kWave / far * 0.99) + " Hz: there these pins lie more than a tenth of a wavelength apart, and part of the current goes through the laminate and the air. Ask for lower frequencies, or --anyway for what the copper alone does");
         if (network) {
             // The network has the pins of every line in it, also of a part that is open: what that does is for the circuit to say. A pin on no net can't be in it
             Loads closed = l;
@@ -198,53 +216,41 @@ static Looked look_at(const Board& b, const Loads& l, bool network, bool found, 
 
 int main(int argc, char** argv) try {
     if (helped(argc, argv, {{"options", kOptions}, {"question", kQuestion}, {"shapes", kShapes}, {"answer", kAnswer}})) return 0;
-    double certain = 0.01, cell = 0;
-    int threads = cores();
-    std::vector<std::string> files;
-    std::string answer_to, network_to, picture_to;
-    double want = 0, er = 0;
-    std::vector<std::string> charged;
-    bool wrong = false, change = false, every = false, check = false;
-    const auto number = [&](const char* w, double from, double to) { char* end; const double v = strtod(w, &end); if (end == w || *end || !(v >= from && v <= to)) wrong = true; return wrong ? from : v; };
-    for (int i = 1; i < argc; i++) {
-        const std::string w = argv[i];
-        if (w == "--certain" && given(argc, argv, i)) certain = number(argv[++i], 0.3, 20) / 100;
-        else if (w == "--cell" && given(argc, argv, i)) cell = number(argv[++i], 0.05, 5);
-        else if (w == "--threads" && given(argc, argv, i)) threads = int(number(argv[++i], 1, 256));
-        else if (w == "--answer" && given(argc, argv, i)) answer_to = argv[++i];
-        else if (w == "--picture" && given(argc, argv, i)) picture_to = argv[++i];
-        else if (w == "--change") change = true;
-        else if (w == "--all") every = true;
-        else if (w == "--check") check = true;
-        else if (w == "--network" && given(argc, argv, i)) network_to = argv[++i];
-        else if (w == "--farads") while (given(argc, argv, i)) charged.push_back(argv[++i]);
-        else if (w == "--laminate" && given(argc, argv, i)) er = number(argv[++i], 1, 100);
-        else if (w == "--want" && given(argc, argv, i)) want = number(argv[++i], 1e-12, 1);
-        else if (w.starts_with("--")) wrong = true;
-        else files.push_back(w);
-    }
-    if (wrong || files.size() != (charged.empty() ? 2 : 1)) { fputs("ac board.kicad_pcb question.txt [--check] [--change] [--answer a.json] [--picture page.html] ...: ac --help says all of it\n", stderr); return 2; }
+    Called to("ac", argc, argv);
+    const double certain = to.number("--certain", 1, 0.3, 20) / 100, cell = to.number("--cell", 0, 0.05, 5);
+    const int threads = int(to.number("--threads", cores(), 1, 256, true));
+    const std::string answer_to = to.text("--answer", "a file"), picture_to = to.text("--picture", "a file"), network_to = to.text("--network", "a file");
+    const bool change = to.flag("--change"), every = to.flag("--all"), check = to.flag("--check"), anyway = to.flag("--anyway");
+    const std::vector<std::string> charged = to.several("--farads", "the nets, or pins of them,");
+    double er = to.number("--laminate", 0, 1, 100);
+    const double want = to.number("--want", 0, 1e-12, 1);
+    const std::vector<std::string> files = to.rest(charged.empty() ? 2 : 1, "ac board.kicad_pcb question.txt [--check] [--change] [--answer a.json] [--picture page.html] ...");
+    if (check && (!charged.empty() || want > 0)) to.say("--check looks at a question: there is none to look at with --farads, and with --want leave it out and check the question alone");
+    if (to.wrong()) return 2;
     if (!picture_to.empty() && (!charged.empty() || want > 0)) { fputs("ac: --picture shows where the current of a question flows: there is none with --farads or --want\n", stderr); return 2; }
     if (const std::string to = written_twice({answer_to, network_to, picture_to}); !to.empty()) { fprintf(stderr, "ac: %s would be written twice, the second over the first: give --answer, --network and --picture a file each\n", to.c_str()); return 2; }
     for (const std::string& to : {answer_to, network_to, picture_to}) if (!to.empty()) may_write(to, files);  // before the long work, not after it
+    answer_file() = answer_to;
     const auto t0 = Clock::now();
-    const auto on_a_screen = [&](Facts& facts) { if (!every) facts.screen(kScreen, {"limit", "meter", "over", "hit", "seen", "change", "spare", "choice", "pair", "farads", "network", "peak", "note", "part", "back"}); };
+    const auto on_a_screen = [&](Facts& facts) { if (!every) facts.screen(kScreen, {"limit", "meter", "over", "hit", "seen", "change", "spare", "choice", "pair", "farads", "network", "peak", "note", "means", "part", "back"}); };
     if (!charged.empty()) {
-        const Board b = read_board(read(files[0]));
+        const std::string text = read(files[0]);
+        const Board b = read_board(text);
         Team team(threads);
         Facts facts;
         on_a_screen(facts);
+        answered_by(facts, "ac", text, "");
         std::vector<int> nets;
         for (const std::string& name : charged) {
             int n = int(std::find(b.nets.begin(), b.nets.end(), name) - b.nets.begin());
             if (n == int(b.nets.size())) { n = 0; for (const Pad& p : b.pads) if (p.name == name) n = p.net; }  // a pin does too
             if (n <= 0) {
-                std::string like;
-                for (size_t k = 1; k < b.nets.size() && like.size() < 80; k++) if (b.nets[k].find(name) != std::string::npos || (!like.empty() && b.nets.size() < 12)) like += (like.empty() ? "" : ", ") + b.nets[k];
-                throw std::runtime_error("the board has no net and no pin " + name + (like.empty() ? "" : ". Is it one of these: " + like + "?"));
+                std::vector<std::string> names(b.nets.begin() + 1, b.nets.end());
+                throw std::runtime_error("the board has no net and no pin " + name + (names.empty() ? "" : ". Nearest to that: " + some_of(like(name, names))));
             }
             if (std::find(nets.begin(), nets.end(), n) == nets.end()) nets.push_back(n);
         }
+        if (!anyway) for (const Board::Doubt& d : b.doubts) if (d.nets.size() == 1 && std::find(nets.begin(), nets.end(), d.nets[0]) != nets.end()) throw std::runtime_error("can't tell: " + d.why + ". Or --anyway, if that is as it should be");
         if (!(er > 0)) er = b.laminate;
         if (!(er > 0)) { er = 4.3; facts.add("note").s("  ", "text", "neither the board nor --laminate says how the laminate takes charge: er 4.3, as for usual FR-4").say(); }
         const Charges all(b, nets, er, team, certain);
@@ -265,6 +271,7 @@ int main(int argc, char** argv) try {
         Team team(threads);
         Facts facts;
         on_a_screen(facts);
+        answered_by(facts, "ac", read(files[0]), read(files[1]));
         for (const Choice& c : Wanted(read(files[0]), l, team).all(want, certain))
             facts.add("choice").n(" turns ", "turns", c.turns, "%.6g").n("  wide ", "wide", c.wide, "%.6g").n("  henries ", "henries", c.henries, "%.4g").off("off henries", c.off).n("  ohms ", "ohms", c.ohms, "%.4g").n("  hertz ", "hertz", c.hertz, hz(c.hertz).c_str()).n("  q ", "q", 2 * pi * c.hertz * c.henries / c.ohms, "%.3g").s("  ", "line", c.line).say();
         if (!answer_to.empty()) write(answer_to, as_json(files, nullptr, l, facts) + "}\n", files);
@@ -272,14 +279,16 @@ int main(int argc, char** argv) try {
         fprintf(stderr, "all %.1f ms\n", ms(t0, Clock::now()));
         return 0;
     }
-    Board b = read_board(read(files[0]));
+    const std::string text = read(files[0]);
+    Board b = read_board(text);
     if (l.plating > 0) b.plating = l.plating;
     if (l.legs > 0) b.legs = l.legs;
     Team team(threads);
     if (check) {
         Facts facts;
+        answered_by(facts, "ac", text, read(files[1]));
         bool good = look(b, l, true, facts);
-        const Looked looked = look_at(b, l, !network_to.empty(), good, team);
+        const Looked looked = look_at(b, l, !network_to.empty(), good, anyway, team);
         for (const std::string& why : looked.why) { good = false; facts.add("missing").s("  ", "why", why).say(); }
         for (const std::string& line : looked.left_out) facts.add("note").s("  ", "text", line).say();
         if (good) how_long(facts, b, l, looked.questions, !network_to.empty());
@@ -287,16 +296,15 @@ int main(int argc, char** argv) try {
         return good ? 0 : 1;
     }
     // The metal of a part on its pad has a field of its own, like any copper. So the current enters evenly over the pad, and not at its near edge as for direct current
-    const Looked looked = look_at(b, l, !network_to.empty(), true, team);
+    const Looked looked = look_at(b, l, !network_to.empty(), true, anyway, team);
     if (!looked.why.empty()) throw std::runtime_error(looked.why[0]);
     const std::vector<Posed>& questions = looked.questions;
     Facts facts;
     on_a_screen(facts);
+    answered_by(facts, "ac", text, read(files[1]));
     for (const std::string& r : b.remarks) facts.add("note").s("  ", "text", r).say();
-    // Copper only, no waves: in laminate a wave runs 1.5e11 mm in a second
-    Vec low{1e30, 1e30}, high{-1e30, -1e30};
-    for (const Posed& q : questions) for (const Driven& d : q.asked.nets) for (const Terminal& t : d.pins) for (int i : t.pads) { const Box p = box(b.pads[size_t(i)]); low = {std::min(low.x, p.low.x), std::min(low.y, p.low.y)}; high = {std::max(high.x, p.high.x), std::max(high.y, p.high.y)}; }
-    if (const double top = *std::max_element(l.hertz.begin(), l.hertz.end()), waves = length(high - low) * top / 1.5e11; waves > 0.1) {
+    say_meant(facts, b, l, true);
+    if (const double top = l.hertz.back(), waves = across_pins(b, questions) * top / kWave; waves > kTenth) {
         const std::string then = " of a wavelength apart: more than a tenth, so part of the current goes through the laminate and the air, and that isn't in this answer";
         facts.add("note").n("  at ", "hertz", top, hz(top).c_str()).n(" Hz these pins lie ", "wavelengths", waves, "%.2g").text(then).only("text", in_quotes("at " + printed(hz(top).c_str(), top) + " Hz these pins lie " + printed("%.2g", waves) + then)).say();
     }
@@ -364,10 +372,18 @@ int main(int argc, char** argv) try {
                 else fact.n("  farads ", "farads", -1 / (w * z.imag()), "%.5g").off("off farads", off_x / (w * z.imag() * z.imag()));
                 fact.n("  size ", "size", std::abs(z), "%.4g").only("off size", printed("%.2g", std::hypot(off_ohms, off_x))).n("  degrees ", "degrees", degrees(z), "%.1f").only("amps", printed("%.6g", amps)).say();  // the amps that the question gave: for compare
             }
+            // How far off the amps of a part can be. A part that shares a current sits behind some copper z of its own, so they are off by dz over the ohms of that way, and by what the volts over it are off.
+            // The ohms of the way are those volts over the amps; and what the copper does to all currents together, whose doubt is known, has amps x amps x dz of each way in it. So: that doubt over the volts at
+            // the pins, for 1 A there and for the amps of the part. Where parts swing with each other those are many times what is driven, and so is the doubt
+            double driven = 0;
+            for (const Posed::Way& o : q.drives) driven += std::abs(l.parts[o.part].value[q.states[s]]);
+            for (const auto& r : l.rows) driven += std::abs(r.amps[q.states[s]]) / 2;
+            const double whole = std::abs(a.ohm[s * all_states + s]), unsure = whole > 0 ? std::hypot(got.off[f][s].ohms, got.off[f][s].reactance) / whole : INFINITY;
             for (size_t k = 0; k < q.parts.size(); k++) if (q.parts[k].part != Posed::npos) {
                 const Part& p = l.parts[q.parts[k].part];
-                const C i = a.through[s][k], v = i * q.asked.ohms(l.hertz[f])[k];
-                line("part", "  ", p.from, p.to).n("  amps ", "amps", std::abs(i), "%.4g").n("  degrees ", "degrees", degrees(i), "%.1f").n("  volts ", "volts", std::abs(v), "%.4g").say();
+                const C i = a.through[s][k], ohms = q.asked.ohms(l.hertz[f])[k], v = i * ohms;
+                const double off = unsure * (driven + std::abs(i));
+                line("part", "  ", p.from, p.to).n("  amps ", "amps", std::abs(i), "%.4g").off("off amps", off).n("  degrees ", "degrees", degrees(i), "%.1f").n("  volts ", "volts", std::abs(v), "%.4g").off("off volts", off * std::abs(ohms)).say();
             }
             // Where the current comes back is measured from the tracks of the driven wires, and a wire may be drawn without any
             std::vector<int> wires; std::string names, bare;
@@ -517,6 +533,5 @@ int main(int argc, char** argv) try {
     fprintf(stderr, "all %.1f ms | %zu cells\n", ms(t0, Clock::now()), cells);
     return limits.code();
 } catch (const std::exception& e) {
-    fprintf(stderr, "can't: %s\n", e.what());
-    return 1;
+    return cant(e);
 }

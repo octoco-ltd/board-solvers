@@ -27,7 +27,6 @@ inline std::string in_quotes(const std::string& s) {
     }
     return q + '"';
 }
-inline std::string printed(const char* format, double v) { char t[64]; snprintf(t, sizeof t, format, v); return t; }
 
 // A format with the fewest digits, `least` or more, that prints this number unlike each of these that differs from it: 1e+06, and 1.0001e+06 beside it
 inline std::string apart_from(const std::vector<double>& all, double v, int least = 4) {

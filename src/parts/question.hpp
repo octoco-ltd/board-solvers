@@ -146,7 +146,7 @@ inline Loads read_loads(const std::string& path) {
             Accepted g{"", "", "", "", 0, ""};
             if (said.size() > 2 && said[said.size() - 2] == "in") {
                 g.state = said.back();
-                if (g.state != "all" && std::find(l.states.begin(), l.states.end(), g.state) == l.states.end()) throw wrong(": there is no state " + g.state);
+                if (g.state != "all" && std::find(l.states.begin(), l.states.end(), g.state) == l.states.end()) throw wrong(": there is no state " + g.state + ", only " + some_of(l.states));
                 if (g.state == "all") g.state = "";
                 said.resize(said.size() - 2);
             } else if (l.states.size() > 1) throw wrong(": say in which state, or in all");
@@ -271,18 +271,34 @@ public:
                 const std::vector<int> pads = entered(board, {one.substr(0, open), only(one.substr(0, open))});
                 if (*stop == ')' && k >= 1 && size_t(k) <= pads.size()) { all.push_back({one, {pads[size_t(k) - 1]}}); continue; }
             }
-            if (at == known.end()) throw std::runtime_error("the board has no pin " + one);
+            if (at == known.end()) none(one);
             all.push_back({one, only(one)});
         }
         return all;
     }
     int net(const Terminal& t) const {
-        for (int p : t.pads) if (board.pads[p].net != board.pads[t.pads[0]].net) throw std::runtime_error(t.name + " lies on more than one net");
-        if (board.pads[t.pads[0]].net == 0) throw std::runtime_error(t.name + " isn't connected to anything");
+        for (int p : t.pads) if (board.pads[p].net != board.pads[t.pads[0]].net) throw std::runtime_error(t.name + " lies on more than one net: " + board.nets[size_t(board.pads[t.pads[0]].net)] + " and " + board.nets[size_t(board.pads[p].net)]);
+        if (board.pads[t.pads[0]].net == 0) throw std::runtime_error(t.name + " isn't connected to anything: on this board it is on no net");
         return board.pads[t.pads[0]].net;
     }
 
 private:
+    // There is no such pin. Which ones are there?
+    [[noreturn]] void none(const std::string& one) const {
+        const size_t dot = one.rfind('.');
+        const std::string part = one.substr(0, dot);
+        std::vector<std::string> pins, parts;
+        for (const auto& [name, pads] : known) {
+            const size_t end = name.rfind('.');
+            if (end != std::string::npos && dot != std::string::npos && name.compare(0, end, part) == 0) pins.push_back(name.substr(end + 1));
+            parts.push_back(name.substr(0, end));
+        }
+        std::sort(pins.begin(), pins.end(), counts_before);
+        if (!pins.empty()) throw std::runtime_error("the board has no pin " + one + ": " + part + " has " + some_of(pins, 24));
+        if (known.empty()) throw std::runtime_error("the board has no pin " + one + ", nor any other: there is no pad with copper on it");
+        if (dot == std::string::npos && std::find(parts.begin(), parts.end(), one) != parts.end()) throw std::runtime_error("the board has no pin " + one + ": that is a part. A pin is " + one + ".1, for example");
+        throw std::runtime_error("the board has no pin " + one + ", and no part " + part + ". Nearest to that: " + some_of(like(part, parts)));
+    }
     const std::vector<int>& only(const std::string& name) const {  // of one part
         const std::vector<int>& pads = known.at(name);
         for (int i : pads) if (board.pads[i].part != board.pads[pads[0]].part) throw std::runtime_error("the board has two parts with a pin " + name + ": give one of them another name");

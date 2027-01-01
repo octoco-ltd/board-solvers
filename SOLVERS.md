@@ -195,6 +195,8 @@ anything mechanical.
 | Circuit | What sits between the nets decides the currents, together with the copper | 1, 2, 3, 5 | `src/dc/circuit.hpp`, for direct current: each net is worked out once for 1 A into each of its pins, and the circuit adds those up |
 | Limits | What is allowed at a pin, part or track, from the question or a datasheet: how much room is left, and an exit code of its own when there is none | all | `src/parts/limits.hpp`: volts, ohms, amps and degrees are all just a number against a limit. Also what somebody accepted, and why |
 | Two answers side by side | What got better or worse from one version of a board to the next. It pairs pins and parts by name, never by what lies near, and says what it couldn't pair | all | `src/compare.cpp`, from the JSON of any solver |
+| The question in the program's words | What each line of the question came to, and what looks odd in it; and whether anybody can vouch for an answer on this board | all | `src/parts/words.hpp` |
+| What answered | Fingerprints of the source, the board and the question, and whether that source passed the exam | all | `src/parts/answered.hpp` and `tools/ftlc` |
 | A quick look | What was read, what is taken for granted, what is missing, how long it will take, before anything is solved | all | `src/parts/look.hpp` |
 | How every program behaves | Help in pieces, an answer that fits on a screen, never a word written over a board | all | `src/parts/tool.hpp`, `src/parts/facts.hpp` |
 | Materials | Copper, plating, laminate, over temperature and frequency | all | A few constants |

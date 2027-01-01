@@ -24,6 +24,7 @@ can ask what their own board will do, and see it.
 - [x] Which capacitor helps most, capacitance between nets, the board as a network of R, L and C, which turns and widths give the coil I want, a picture
 - [x] Is the supply good enough when the load jumps; what "Made for agents first" asks for, in direct current too
 - [x] A first review by somebody who tried to break it: 31 faults, each of them a case in the exam now. And one round on speed: the largest board within a minute
+- [x] The five later lines of "Made for agents first", in direct current too: no number that nobody can vouch for, the question in the program's own words, refusals that name what there is, which source answered, "can't tell" near a limit
 - [ ] A second review, by somebody who counts, and a skill that uses it
 
 ## The idea

@@ -2,6 +2,7 @@
 #pragma once
 #include "facts.hpp"
 #include "question.hpp"
+#include "words.hpp"
 
 // Says it all, and returns whether an answer can be had. `hertz`: is it about alternating current
 inline bool look(const Board& b, const Loads& l, bool alternating, Facts& facts) {
@@ -20,6 +21,7 @@ inline bool look(const Board& b, const Loads& l, bool alternating, Facts& facts)
     for (size_t i = 0; i < b.layers.size(); i++) stack += (i ? ", " + printed("%.4g", b.gap[i - 1]) + ", " : "") + b.layers[i] + " " + printed("%.4g", b.thick[i]);
     facts.add("stack").s("  ", "from top to bottom", stack).text(" mm").say();
     facts.add("asked").n("  states ", "states", double(l.states.size())).n("  parts between pins ", "parts", double(l.parts.size())).n("  pins with a current ", "pins", double(l.rows.size())).n("  frequencies ", "frequencies", double(l.hertz.size())).say();
+    say_meant(facts, b, l, alternating);
     const auto granted = [&](const std::string& what) { facts.add("granted").s("  ", "text", what).say(); };
     if (!(l.plating > 0)) granted("holes have " + printed("%g", b.plating) + " mm of copper on their walls (copper plating)");
     if (std::all_of(l.celsius.begin(), l.celsius.end(), [](double t) { return t == 20; })) granted("all copper is at 20 degrees; at 85 it has 26% more ohms (copper celsius)");

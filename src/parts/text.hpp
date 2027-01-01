@@ -1,6 +1,61 @@
 // text.hpp: names as every program can read them.
 #pragma once
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
 #include <string>
+#include <utility>
+#include <vector>
+
+inline std::string printed(const char* format, double v) { char t[64]; snprintf(t, sizeof t, format, v); return t; }
+
+// By the numbers in them: U2 before U10
+inline bool counts_before(const std::string& a, const std::string& b) {
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    size_t i = 0, j = 0;
+    while (i < a.size() && j < b.size()) {
+        if (digit(a[i]) && digit(b[j])) {
+            size_t k = i, l = j;
+            while (k < a.size() && digit(a[k])) k++;
+            while (l < b.size() && digit(b[l])) l++;
+            const auto bare = [](std::string t) { t.erase(0, std::min(t.find_first_not_of('0'), t.size())); return t; };
+            const std::string x = bare(a.substr(i, k - i)), y = bare(b.substr(j, l - j));
+            if (x.size() != y.size()) return x.size() < y.size();
+            if (x != y) return x < y;
+            i = k; j = l;
+        } else { if (a[i] != b[j]) return a[i] < b[j]; i++; j++; }
+    }
+    return a.size() - i < b.size() - j;
+}
+// How many letters have to change to make the one the other, capitals or not
+inline size_t apart(const std::string& a, const std::string& b) {
+    const auto low = [](char c) { return std::tolower((unsigned char)c); };
+    std::vector<size_t> row(b.size() + 1);
+    for (size_t j = 0; j <= b.size(); j++) row[j] = j;
+    for (size_t i = 1; i <= a.size(); i++) {
+        size_t slant = std::exchange(row[0], i);
+        for (size_t j = 1; j <= b.size(); j++) slant = std::exchange(row[j], std::min({row[j] + 1, row[j - 1] + 1, slant + (low(a[i - 1]) != low(b[j - 1]))}));
+    }
+    return row[b.size()];
+}
+// "1, 2, 3 and 45 more": so many of them at most
+inline std::string some_of(const std::vector<std::string>& all, size_t most = 12) {
+    std::string t;
+    const size_t n = all.size() > most ? most : all.size();
+    for (size_t i = 0; i < n; i++) t += (i ? ", " : "") + all[i];
+    return t + (all.size() > n ? " and " + std::to_string(all.size() - n) + " more" : "");
+}
+// Those that are most like a name that isn't there: what somebody meant may be among them
+inline std::vector<std::string> like(const std::string& name, std::vector<std::string> all, size_t most = 8) {
+    std::sort(all.begin(), all.end(), counts_before);
+    all.erase(std::unique(all.begin(), all.end()), all.end());
+    std::vector<std::pair<size_t, size_t>> by;
+    for (size_t i = 0; i < all.size(); i++) by.push_back({all[i].find(name) != std::string::npos ? 1 : 2 * apart(name, all[i]), i});
+    std::stable_sort(by.begin(), by.end());
+    std::vector<std::string> best;
+    for (size_t i = 0; i < std::min(most, by.size()); i++) best.push_back(all[by[i].second]);
+    return best;
+}
 
 // A letter of 2 to 4 bytes, by the table of the Unicode standard (3-7), stays. Bytes that are none, as in a file of an old editor, become the mark for that.
 inline std::string readable(const std::string& s) {
