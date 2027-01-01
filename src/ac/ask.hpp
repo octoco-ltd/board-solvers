@@ -9,6 +9,8 @@ struct Posed {
     Asked asked;
     struct Way { int from, to; size_t part; };  // pins, counted through all nets, and the line of the file
     std::vector<Way> drives;                  // the lines with amps
+    struct Meter { size_t state; double amps; };  // the state in which only this line drives something, and how much. What another state's meter there shows is what this one sees of it, for each amp
+    std::vector<Meter> meters;                // one for each drive. Only right for those that are 0 in some state
     std::vector<Way> parts;                   // one for each branch. Those that only join several pads of one name come last, and have no line: part is then npos
     std::vector<std::string> pins;            // by the same count
     static constexpr size_t npos = size_t(-1);
@@ -98,6 +100,28 @@ private:
         for (const Driven& d : nets) { first.push_back(first.back() + int(d.pins.size())); for (const Terminal& t : d.pins) q.pins.push_back(t.name); }
         const auto number = [&](At a) { return first[size_t(a.net)] + a.pin; };
         for (const Between& w : drives) q.drives.push_back({number(w.a), number(w.b), w.part});
+        // A line that is 0 in some state is a meter there. How sure that is, and which cells matter for it, says a state in which an amp runs through the meter alone. Often the question has one already
+        const auto amps = [&](size_t d, size_t s) { return loads.parts[drives[d].part].value[q.states[s]]; };
+        const size_t states = q.states.size();
+        size_t many = states;
+        for (size_t d = 0; d < drives.size(); d++) {
+            q.meters.push_back({0, 0});
+            bool some = false;
+            for (size_t s = 0; s < states; s++) {
+                some |= amps(d, s) == 0;
+                bool alone = loads.rows.empty() && amps(d, s) != 0;
+                for (size_t o = 0; o < drives.size(); o++) alone &= o == d || amps(o, s) == 0;
+                if (alone) q.meters[d] = {s, amps(d, s)};
+            }
+            if (!some) continue;
+            if (q.meters[d].amps == 0) {
+                q.meters[d] = {many++, 1};
+                for (Driven& n : nets) n.amps.emplace_back(n.pins.size(), 0.0);
+                nets[size_t(drives[d].a.net)].amps.back()[size_t(drives[d].a.pin)] -= 1; nets[size_t(drives[d].b.net)].amps.back()[size_t(drives[d].b.pin)] += 1;
+            }
+            for (size_t s = 0; s < states; s++) if (amps(d, s) == 0 && q.asked.pair(s, q.meters[d].state) == size_t(-1)) q.asked.across.push_back({s, q.meters[d].state});
+        }
+        q.asked.silent = many - states;
         std::vector<Part> parts;
         for (const Between& w : links) {
             q.parts.push_back({number(w.a), number(w.b), w.part});

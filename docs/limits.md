@@ -33,6 +33,9 @@ further off than the answer said. What is left:
 - The current of a part enters evenly over its pad, and at the end of its leg. The metal of the part itself, and the loop from its pads up into it, are what you give with `henries`.
 - What flows from net to net through the laminate isn't in the ohms and henries. `--farads` gives the capacitance on its own, and `--network` puts both together for a circuit. All laminate counts as one, and solder mask is left out: a track on the outside
   under mask has a little more than it says.
+- `limit ... dip 0.05 jump 2` compares the ohms at every frequency with the dip over the jump. One jump then dips no further than that: so in 400 made-up supplies, each worked out over time. Jumps that come again and again at the
+  worst moments went up to 1.5 times as far. And the highest frequency of the question has to be as fast as the jump: about 0.35 over the time it takes, so 350 MHz for a nanosecond. The chip's own capacitance is a line that you give.
+- The volts between two pieces of copper that nothing joins are set by capacitance: a meter there is refused. End the track with what is at its far end, as `ohms`.
 - A diode or a transistor is what you say it is at that moment: so many ohms.
 - A sheet of ferrite goes on for ever to the sides and loses nothing. A real one has to reach well beyond the coil, and adds ohms of its own.
 - A coil's own capacitance isn't in it. Near its resonance the measured henries rise: 5% at a fifth of that frequency.

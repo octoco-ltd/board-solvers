@@ -16,13 +16,13 @@ can ask what their own board will do, and see it.
 - [x] A fourth and last review: made-up shapes, real boards, currents and circuits once more. By the rule below it passes
 - [x] A public skill that uses it: [the copper of a board](https://github.com/octoco-ltd/hardware-agent-skills/blob/master/skills/pcb-routing/COPPER.md), tested with and without
 
-**Solver 2, alternating current: fourteen of its fifteen use cases work,** each against a known answer, and it says how sure it is ([SOLVERS.md](SOLVERS.md#2-alternating-current-in-copper)). Nobody has tried to break it yet.
+**Solver 2, alternating current: all fifteen use cases work,** each against a known answer, and it says how sure it is ([SOLVERS.md](SOLVERS.md#2-alternating-current-in-copper)). Nobody has tried to break it yet.
 
 - [x] Loops of tracks, vias, planes and parts: ohms and henries over frequency, volts between places, what one loop induces in another, copper that nobody drives
 - [x] Cells of the right size by itself, how far off each answer can be, a question file
 - [x] Coils from their measures, ferrite behind a coil, wireless charging; coils that somebody measured
 - [x] Which capacitor helps most, capacitance between nets, the board as a network of R, L and C, which turns and widths give the coil I want, a picture
-- [ ] Is the supply good enough when the load jumps; what "Made for agents first" asks for
+- [x] Is the supply good enough when the load jumps; what "Made for agents first" asks for, in direct current too
 - [ ] Two reviews, and a skill that uses it
 
 ## The idea

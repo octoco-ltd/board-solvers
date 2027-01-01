@@ -70,7 +70,7 @@ For boards much smaller than the wavelength: up to about 100 MHz for most. Above
 | Wireless charging: which capacitors make both coils resonate, and how much of the power can come across | The best possible link, by formula, with the losses that each coil makes in the other; the same coils with those capacitors and that load; worked examples in the makers' datasheets | yes, but not yet against a maker's example |
 | The other way round: which turns and widths give this inductance in this space | Put the answer in again | yes |
 | The board as a small network of R, L and C, for the circuit solver | The network gives the same answer as the board | yes, as a SPICE subcircuit |
-| Is the supply good enough when the load jumps: how many ohms are allowed, how much room is left at each frequency, which two parts make each peak, and does a converter's frequency or a multiple of it fall on one | The allowed ohms are the allowed dip over the jump; the peak of two capacitors side by side, by formula | no, that is next |
+| Is the supply good enough when the load jumps: how many ohms are allowed, how much room is left at each frequency, which two parts make each peak, and does a converter's frequency or a multiple of it fall on one | The allowed ohms are the allowed dip over the jump; the peak of two capacitors side by side, by formula | yes |
 
 ## 3. Circuits
 
@@ -193,8 +193,10 @@ anything mechanical.
 | What to change first | Which track, via or part the answer hangs on | 1, 2, 3, 5 | `src/dc/why.hpp`, for direct current |
 | The question | One file: which pins, currents, parts, frequencies, temperatures | all | `src/parts/question.hpp`: currents, supplies, ohms, diodes and loads, how warm the copper is, plating, legs, the metal on pads |
 | Circuit | What sits between the nets decides the currents, together with the copper | 1, 2, 3, 5 | `src/dc/circuit.hpp`, for direct current: each net is worked out once for 1 A into each of its pins, and the circuit adds those up |
-| Limits | What is allowed at a pin, part or track, from the question or a datasheet: how much room is left, and an exit code of its own when there is none | all | To be made with 2. Volts, ohms, amps and degrees are all just a number against a limit |
-| Two answers side by side | What got better or worse from one version of a board to the next. It pairs pins and parts by name, never by what lies near, and says what it couldn't pair | all | To be made with 2 |
+| Limits | What is allowed at a pin, part or track, from the question or a datasheet: how much room is left, and an exit code of its own when there is none | all | `src/parts/limits.hpp`: volts, ohms, amps and degrees are all just a number against a limit. Also what somebody accepted, and why |
+| Two answers side by side | What got better or worse from one version of a board to the next. It pairs pins and parts by name, never by what lies near, and says what it couldn't pair | all | `src/compare.cpp`, from the JSON of any solver |
+| A quick look | What was read, what is taken for granted, what is missing, how long it will take, before anything is solved | all | `src/parts/look.hpp` |
+| How every program behaves | Help in pieces, an answer that fits on a screen, never a word written over a board | all | `src/parts/tool.hpp`, `src/parts/facts.hpp` |
 | Materials | Copper, plating, laminate, over temperature and frequency | all | A few constants |
 | Everything feels everything | Each cell feels every other by one over the distance, without adding up all pairs. The same sum gives magnetic coupling **and** capacitance | 2, 4 | `src/parts/coupling.hpp`, knows no physics: squares of any size on flat sheets, within 0.06%; 370,000 of them in about 0.2 s |
 | Steps in time | | 3, 4, 5 | To be made |

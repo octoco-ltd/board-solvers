@@ -38,6 +38,7 @@ public:
     std::vector<std::string> pins;             // of all nets, in their order
     std::vector<int> net;                      // of each pin
     std::vector<Vec> place;
+    std::vector<int> here;                     // of each pin of the question: which of these it is, or -1: a point outside of the board
     struct Between { int from, to; double farads; };
     std::vector<Between> plates;               // between two pins
     std::vector<int> piece, star, node;        // of each pin: its piece of copper; its current in the matrix (-1: the middle of a star, where that comes out); the first pin of the same name
@@ -59,13 +60,13 @@ public:
         Asked open = q.asked;
         open.parts.clear(); open.ohms = [](double) { return std::vector<C>(); }; open.hertz = {from, to};
         // Points outside of the board are the circuit's too
-        std::vector<int> number;  // of each pin of the question: here, or -1
-        std::erase_if(open.nets, [&](const Driven& d) { for (const Terminal& t : d.pins) number.push_back(d.net < 0 ? -1 : (pins.push_back(t.name), net.push_back(d.net), place.push_back(middle_of(b, t)), int(pins.size()) - 1)); return d.net < 0; });
+        std::erase_if(open.nets, [&](const Driven& d) { for (const Terminal& t : d.pins) here.push_back(d.net < 0 ? -1 : (pins.push_back(t.name), net.push_back(d.net), place.push_back(middle_of(b, t)), int(pins.size()) - 1)); return d.net < 0; });
         node.resize(pins.size());
         for (size_t p = 0; p < pins.size(); p++) node[p] = int(p);
         // Pads of one name hang on one point outside: to the circuit they are one pin
         std::map<int, int> meets;
-        for (const Posed::Way& w : q.parts) if (w.part == Posed::npos) { const int here = number[size_t(w.from)] < 0 ? number[size_t(w.to)] : number[size_t(w.from)], there = number[size_t(w.from)] < 0 ? w.from : w.to; node[size_t(here)] = meets.try_emplace(there, here).first->second; }
+        for (const Posed::Way& w : q.parts) if (w.part == Posed::npos) { const int mine = here[size_t(w.from)] < 0 ? here[size_t(w.to)] : here[size_t(w.from)], there = here[size_t(w.from)] < 0 ? w.from : w.to; node[size_t(mine)] = meets.try_emplace(there, mine).first->second; }
+        open.across.clear(); open.silent = 0;
         for (Driven& d : open.nets) d.amps.assign(1, std::vector<double>(d.pins.size(), 0.0));
         {   // which pins hang together
             const Alternating rough(b, open.nets, 2, [](int, int, Vec) { return 16.; }, team);

@@ -1,61 +1,10 @@
-// dc.cpp: direct current in the copper of a KiCad board.
-//   dc board.kicad_pcb loads.txt [--most 3 | --most all] [--why J3.1 | --why worst] [--against J3.2] [--state on] [--answer a.json] [--picture p.html] [--memory build/fan.memory] [--certain 0.5] [--cell 0.4] [--threads 6]
-//
-// --most: how many of the most loaded tracks, vias and areas to name for each net and state: those with the most amps for each mm2.
-// --why: what takes the voltage between this pin and the first one of its net, in the state where that is the most, and what to change first: the
-// changes that help most, each one made and solved. worst: of the pin that has the most. (--most: how many.)
-// --against: another pin than the first one of the net. It can be on another net: then all copper on the way there and back counts, such as from the
-// supply to a load and through ground, and each change is judged by the whole circuit.
-// --state: the state of the board that --why is about. Without it the one where the copper takes the most.
-// --answer: a file for everything below as JSON: {"states": [...], "facts": [{"fact": "pin", "pin": "J1.1", "net": "/BUS", "amps": 2, ...}, ...]}, with places.
-// --picture: a page that shows the volts and the current in the copper of every layer, with the same facts. One file, for any browser.
-// --memory: a file to keep the answers in. The next run only works out the nets that changed: their copper, holes, pins, currents, or
-// the layers of the board. The answer is the same as without it.
-// --certain: how far off the heat of a net, and any voltage in it against the largest, may be, in percent. Cells get
-// smaller where that needs it. From 0.1 to 20.
-// --cell: mm, the size to start with. Without it each net gets one that suits it, from 0.1 to 0.6.
-//
-// loads.txt says how many amps go into the copper at each pin, in one or more states of the board, or what sits between the pins: then the
-// currents are worked out, from the supply through all copper and parts and back. The two can be mixed. More in question.hpp:
-//     pin              on      off
-//     J1.1             2       2        amps into the copper
-//     J1.A4+J1.A9      1.5     0        two pads that share a current by their area
-//     J2.1  J2.2       volts   24       a supply
-//     F1.1  F1.2       ohms    0.005    a fuse, shunt, coil or switch (ohms open)
-//     D1.2  D1.1       drop    0.45     a diode
-//     U5.3  U5.2       amps    0.5  0.1 a load; with 0: what a meter between the two would read
-//     copper celsius   85      20       how warm the copper is; without this line 20. Its plating, the legs of parts and their pads: see question.hpp
-// Every net with a pin in the file is solved. The answer goes to standard output, one line for each fact:
-//     given copper 20 degrees, 0.018 mm of it in the holes, legs conduct 25.9% of what copper does, pads metal
-//     net   /BUS  state on  heat 0.0123  off by at most 0.4%
-//     pin   J1.1  net /BUS  state on  amps 2  volts 0
-//     via   12.3 45.6  F.Cu to B.Cu  net /BUS  state on  amps 0.52  off by at most 0.004  A/mm2 25.6
-//     track 14.1 45.6  F.Cu  net /BUS  state on  amps 1.48  off by at most 0.001  A/mm2 84.6
-//     area  20.1 40.3  B.Cu  net /BUS  state on  amps for each mm 3.1  off by at most 0.1  A/mm2 88.6
-//     part  F1.1 to F1.2  state on  amps 2.02  off by at most 0.001  volts 0.0101  off by at most 5e-06  watts 0.0204
-//     share J4.1 of J4.1+J4.2  state on  amps 0.52  off by at most 0.003  34%
-//     why   J3.1 against J1.1  net /BUS  state on  volts -0.0123  off by at most 2e-05
-//     takes 33%  volts -0.0041  track 12.3 45.6 to 14.1 50.2  F.Cu  0.5 wide  14.2 long  amps 3
-//     change leaves -0.0102  off by at most 2e-05  17% less: twice as wide, track 12.3 45.6 to 14.1 50.2  F.Cu  0.5 wide  14.2 long  amps 3
-//     change leaves -0.0113  off by at most 2e-05  8% less: a second via at 12.95 45.6  size 0.6  drill 0.3, via 12.3 45.6  F.Cu to B.Cu  amps 3
-//     change leaves -0.0118  off by at most 2e-05  4% less: twice the copper, B.Cu
-// and through a circuit, where volts are what the two pins get and the rest is what the copper takes of that:
-//     why   U3.5 against U3.8  state on  volts 4.921  off by at most 0.0002  the copper takes 0.079
-//     lost  62%  volts 0.0490  net GND
-//     takes 40%  volts 0.0316  net GND  area on B.Cu, 30% of it near 12.5 40.5
-//     change leaves 0.0632  off by at most 0.0003  20% less, volts 4.937: net GND  twice the copper, B.Cu
-// A track is all the lines and arcs of one width that follow one another from the one end to the other without a branch: all of them get wider.
-// A second via has copper to the first one, on every layer where that has any: straight, and as wide as the via's size, or, where that doesn't fit, as it then says
-// ("joined by 0.2 mm of copper"). It lies 0.25 mm or more from every hole, and neither it nor that copper reaches a hole or a track, pad or via of another net:
-// where no place beside the first one is like that, none is proposed. Whether a wider track has room isn't looked at.
-// less: in size. A change can turn the volts round: then what it leaves has the other sign.
-// It runs from pad to pad. amps 3 to 5.9: another track joins or leaves on its way, or a piece of it leads nowhere.
-// A leg is a pin that goes through the board. An area is all copper of a layer but the free stretches of tracks (see currents.hpp).
-// Volts are against the first pin of the net in the file (of the pins that copper joins to it: a note says so if some aren't). It exits 1, with the reason, when it can't give an answer.
+// dc.cpp: direct current in the copper of a board. What --help says is right below.
 #include "dc/circuit.hpp"
 #include "dc/currents.hpp"
 #include "parts/facts.hpp"
+#include "parts/look.hpp"
 #include "parts/page.hpp"
+#include "parts/tool.hpp"
 #include "parts/shapes.hpp"
 #include "dc/picture.hpp"
 #include "dc/why.hpp"
@@ -73,19 +22,83 @@ static Box box(const Pad& p) {
     }
     return all;
 }
-static void write(const std::string& path, const std::string& text) {
-    std::ofstream f(path, std::ios::binary);
-    if (!f.write(text.data(), std::streamsize(text.size())).flush()) throw std::runtime_error("can't write " + path);
-}
+static const char* const kOptions = R"help(
+dc board.kicad_pcb question.txt [--most 3 | --most all] [--why J3.1 | --why worst] [--against J3.2] [--state on] [--answer a.json] [--picture p.html] [--memory build/fan.memory] [--certain 0.5] [--cell 0.4] [--threads 6]
+
+--most: how many of the most loaded tracks, vias and areas to name for each net and state: those with the most amps for each mm2.
+--why: what takes the voltage between this pin and the first one of its net, in the state where that is the most, and what to change first: the
+changes that help most, each one made and solved. worst: of the pin that has the most. (--most: how many.)
+--against: another pin than the first one of the net. It can be on another net: then all copper on the way there and back counts, such as from the
+supply to a load and through ground, and each change is judged by the whole circuit.
+--state: the state of the board that --why is about. Without it the one where the copper takes the most.
+--answer: a file for everything below as JSON: {"states": [...], "facts": [{"fact": "pin", "pin": "J1.1", "net": "/BUS", "amps": 2, ...}, ...]}, with places.
+--picture: a page that shows the volts and the current in the copper of every layer, with the same facts. One file, for any browser.
+--memory: a file to keep the answers in. The next run only works out the nets that changed: their copper, holes, pins, currents, or
+the layers of the board. The answer is the same as without it.
+--certain: how far off the heat of a net, and any voltage in it against the largest, may be, in percent. Cells get
+smaller where that needs it. From 0.1 to 20.
+--cell: mm, the size to start with. Without it each net gets one that suits it, from 0.1 to 0.6.
+
+--all: every line of the answer. Without it no more than fit on a screen: those that matter most.
+--check: what it reads, what it takes for granted, what is missing and between how many seconds the answer will take. Solves nothing.
+
+question.txt says how many amps go into the copper at each pin, in one or more states of the board, or what sits between the pins: then the
+currents are worked out, from the supply through all copper and parts and back. The two can be mixed.
+
+It ends with 0, or 1 when it can't give an answer (it says why), 2 when it was called in a wrong way, 3 when something isn't within a limit of the question.
+More: --help question (what the question file can hold), --help answer (what each line means).
+)help";
+static const char* const kAnswer = R"help(
+Every net with a pin in the file is solved. The answer goes to standard output, one line for each fact:
+given copper 20 degrees, 0.018 mm of it in the holes, legs conduct 25.9% of what copper does, pads metal
+net   /BUS  state on  heat 0.0123  off by at most 0.4%
+pin   J1.1  net /BUS  state on  amps 2  volts 0
+via   12.3 45.6  F.Cu to B.Cu  net /BUS  state on  amps 0.52  off by at most 0.004  A/mm2 25.6
+track 14.1 45.6  F.Cu  net /BUS  state on  amps 1.48  off by at most 0.001  A/mm2 84.6
+area  20.1 40.3  B.Cu  net /BUS  state on  amps for each mm 3.1  off by at most 0.1  A/mm2 88.6
+part  F1.1 to F1.2  state on  amps 2.02  off by at most 0.001  volts 0.0101  off by at most 5e-06  watts 0.0204
+share J4.1 of J4.1+J4.2  state on  amps 0.52  off by at most 0.003  34%
+why   J3.1 against J1.1  net /BUS  state on  volts -0.0123  off by at most 2e-05
+takes 33%  volts -0.0041  track 12.3 45.6 to 14.1 50.2  F.Cu  0.5 wide  14.2 long  amps 3
+change leaves -0.0102  off by at most 2e-05  17% less: twice as wide, track 12.3 45.6 to 14.1 50.2  F.Cu  0.5 wide  14.2 long  amps 3
+change leaves -0.0113  off by at most 2e-05  8% less: a second via at 12.95 45.6  size 0.6  drill 0.3, via 12.3 45.6  F.Cu to B.Cu  amps 3
+change leaves -0.0118  off by at most 2e-05  4% less: twice the copper, B.Cu
+and through a circuit, where volts are what the two pins get and the rest is what the copper takes of that:
+why   U3.5 against U3.8  state on  volts 4.921  off by at most 0.0002  the copper takes 0.079
+lost  62%  volts 0.0490  net GND
+takes 40%  volts 0.0316  net GND  area on B.Cu, 30% of it near 12.5 40.5
+change leaves 0.0632  off by at most 0.0003  20% less, volts 4.937: net GND  twice the copper, B.Cu
+A track is all the lines and arcs of one width that follow one another from the one end to the other without a branch: all of them get wider.
+A second via has copper to the first one, on every layer where that has any: straight, and as wide as the via's size, or, where that doesn't fit, as it then says
+("joined by 0.2 mm of copper"). It lies 0.25 mm or more from every hole, and neither it nor that copper reaches a hole or a track, pad or via of another net:
+where no place beside the first one is like that, none is proposed. Whether a wider track has room isn't looked at.
+less: in size. A change can turn the volts round: then what it leaves has the other sign.
+It runs from pad to pad. amps 3 to 5.9: another track joins or leaves on its way, or a piece of it leads nowhere.
+A leg is a pin that goes through the board. An area is all copper of a layer but the free stretches of tracks (see currents.hpp).
+Volts are against the first pin of the net in the file (of the pins that copper joins to it: a note says so if some aren't). It exits 1, with the reason, when it can't give an answer.
+limit U3.5 to U3.8  state on  volts 3.21  off by at most 0.004  allowed above 3.2  room 0.312%  kept
+kept, broken, or unsure: so near to the limit that it can't tell.
+)help";
+
 static double ms(Clock::time_point a, Clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); }
 
+// What makes it long are the edges of the copper, in mm: the cells lie along them
+static double edges(const Board& b, const std::vector<Net>& nets) {
+    std::set<int> of;
+    for (const Net& n : nets) of.insert(n.net);
+    double edge = 0;
+    for (const Copper& c : b.copper) if (of.contains(c.net)) for (size_t i = 0, j = c.shape.at.size() - 1; i < c.shape.at.size(); j = i++) edge += length(c.shape.at[i] - c.shape.at[j]);
+    return edge;
+}
+
 int main(int argc, char** argv) try {
+    if (helped(argc, argv, {{"options", kOptions}, {"question", kQuestion}, {"answer", kAnswer}})) return 0;
     double cell = 0, certain = 0.005;
     int threads = cores();
     std::vector<std::string> files;
     std::string keep, ask, other, answer_to, picture_to, only;
     size_t most = 3;
-    bool wrong = false;
+    bool wrong = false, every = false, check = false;
     const auto number = [&](const char* w, double from, double to, bool whole = false) {
         char* end;
         const double v = strtod(w, &end);
@@ -93,31 +106,50 @@ int main(int argc, char** argv) try {
         return wrong ? from : v;
     };
     for (int i = 1; i < argc; i++) {
-        if (std::string(argv[i]) == "--cell" && i + 1 < argc) cell = number(argv[++i], 0.01, 5);
-        else if (std::string(argv[i]) == "--certain" && i + 1 < argc) certain = number(argv[++i], 0.1, 20) / 100;
-        else if (std::string(argv[i]) == "--threads" && i + 1 < argc) threads = int(number(argv[++i], 1, 256, true));
-        else if (std::string(argv[i]) == "--most" && i + 1 < argc) most = std::string(argv[++i]) == "all" ? size_t(-1) : size_t(number(argv[i], 0, 1e9, true));
-        else if (std::string(argv[i]) == "--why" && i + 1 < argc) ask = argv[++i];
-        else if (std::string(argv[i]) == "--against" && i + 1 < argc) other = argv[++i];
-        else if (std::string(argv[i]) == "--state" && i + 1 < argc) only = argv[++i];
-        else if (std::string(argv[i]) == "--answer" && i + 1 < argc) answer_to = argv[++i];
-        else if (std::string(argv[i]) == "--picture" && i + 1 < argc) picture_to = argv[++i];
-        else if (std::string(argv[i]) == "--memory" && i + 1 < argc) keep = argv[++i];
+        if (std::string(argv[i]) == "--all") every = true;
+        else if (std::string(argv[i]) == "--check") check = true;
+        else if (std::string(argv[i]) == "--cell" && given(argc, argv, i)) cell = number(argv[++i], 0.01, 5);
+        else if (std::string(argv[i]) == "--certain" && given(argc, argv, i)) certain = number(argv[++i], 0.1, 20) / 100;
+        else if (std::string(argv[i]) == "--threads" && given(argc, argv, i)) threads = int(number(argv[++i], 1, 256, true));
+        else if (std::string(argv[i]) == "--most" && given(argc, argv, i)) { every |= std::string(argv[i + 1]) == "all"; most = std::string(argv[++i]) == "all" ? size_t(-1) : size_t(number(argv[i], 0, 1e9, true)); }
+        else if (std::string(argv[i]) == "--why" && given(argc, argv, i)) ask = argv[++i];
+        else if (std::string(argv[i]) == "--against" && given(argc, argv, i)) other = argv[++i];
+        else if (std::string(argv[i]) == "--state" && given(argc, argv, i)) only = argv[++i];
+        else if (std::string(argv[i]) == "--answer" && given(argc, argv, i)) answer_to = argv[++i];
+        else if (std::string(argv[i]) == "--picture" && given(argc, argv, i)) picture_to = argv[++i];
+        else if (std::string(argv[i]) == "--memory" && given(argc, argv, i)) keep = argv[++i];
         else files.push_back(argv[i]);
     }
     if (wrong || files.size() != 2 || (!other.empty() && (ask.empty() || ask == "worst"))) {
-        fputs("dc board.kicad_pcb loads.txt [--most 3] [--why J3.1] [--against J3.2] [--state on] [--answer a.json] [--picture p.html] [--memory build/fan.memory] [--certain 0.5] [--cell 0.4] [--threads 6]\n", stderr);
+        fputs("dc board.kicad_pcb question.txt [--check] [--why J3.1 --against J3.2] [--answer a.json] [--picture page.html] ...: dc --help says all of it\n", stderr);
         return 2;
     }
+    for (const std::string& to : {answer_to, picture_to, keep}) if (!to.empty()) may_write(to, files);  // before the long work, not after it
     const auto t0 = Clock::now();
     Board b = read_board(read(files[0]));
     Loads l = read_loads(files[1]);
     if (l.plating > 0) b.plating = l.plating;
     if (l.legs > 0) b.legs = l.legs;
     if (!l.even) b.solder = 0.05;
+    if (check) {
+        Facts facts;
+        bool good = look(b, l, false, facts);
+        if (good) try { const double s = 0.2 + 1e-4 * edges(b, Circuit(b, l).nets); takes_about(facts, s / 3, s * (ask.empty() ? 7 : 20)); /* measured on five boards: 0.2 to 11 s */ } catch (const std::exception& e) { good = false; facts.add("missing").s("  ", "why", e.what()).say(); }
+        if (!answer_to.empty()) { std::string all; for (const std::string& f : facts.all) all += (all.empty() ? "\n" : ",\n") + f; write(answer_to, "{\"facts\":[" + all + "\n]}\n", files); }
+        return good ? 0 : 1;
+    }
     if (!only.empty() && std::find(l.states.begin(), l.states.end(), only) == l.states.end()) throw std::runtime_error(files[1] + " has no state " + only);
     const size_t rows = l.parts.size();
     if (!other.empty()) l.parts.push_back({Part::amps, ask, other, std::vector<double>(l.states.size(), 0.0)});  // a meter between the two
+    std::vector<size_t> metered_by(l.limits.size());  // of each limit in volts: the meter between its pins
+    for (size_t i = 0; i < l.limits.size(); i++) {
+        const Loads::Limit& q = l.limits[i];
+        if (q.what == "ohms") throw std::runtime_error("limit " + q.from + " " + q.to + " ohms: that is one for alternating current. For direct current: volts 3.2");
+        if (q.what != "volts") continue;
+        metered_by[i] = l.parts.size();
+        l.parts.push_back({Part::amps, q.from, q.to, std::vector<double>(l.states.size(), 0.0)});
+    }
+    if (!l.switching.empty()) throw std::runtime_error("switching is for alternating current");
     Memory memory = keep.empty() ? Memory() : Memory(keep);
     const auto t1 = Clock::now();
     Work work{b, memory, cell, certain, threads};
@@ -126,6 +158,7 @@ int main(int argc, char** argv) try {
     const std::vector<Net>& nets = circuit.nets;
     const bool kept = memory.save();
     Facts facts;
+    if (!every) facts.screen(kScreen, {"limit", "why", "lost", "takes", "change", "note", "part", "track", "via", "leg", "area", "pin", "net", "share", "given", "pad"});
     const auto note = [&](const std::string& t) { facts.add("note").s("  ", "text", t).say(); };
     const auto at = [](Vec p) { return "[" + printed("%.6g", p.x) + "," + printed("%.6g", p.y) + "]"; };
     std::string warm;
@@ -177,6 +210,26 @@ int main(int argc, char** argv) try {
         if (t.blocks) fact.text("  it blocks").only("blocks", "true");
         fact.say();
     }
+    // What is allowed
+    Limits limits(facts, l.accepted);
+    for (size_t i = 0; i < l.limits.size(); i++) for (size_t s = 0; s < l.states.size(); s++) if (const Loads::Limit& q = l.limits[i]; q.what == "volts") {
+        const Through& t = circuit.through[metered_by[i]][s];
+        if (std::isnan(t.volts)) throw std::runtime_error("limit " + q.from + " " + q.to + ": nothing joins the two");
+        limits.judge(q.from, q.to, l.states[s], "volts", t.volts, t.off_volts, q.allowed);
+    } else {  // for each net, layer and kind of copper what carries the most; those that are too much, or else the one that is nearest to it
+        struct Place { double dense, off; Vec at; };
+        std::map<std::string, Place> most_of;
+        for (size_t n = 0; n < nets.size(); n++) for (const Load& x : answers[n].loads[s]) if (x.amps > 0) {
+            const std::string name = std::string(std::array{"track", "via", "leg", "pad", "area"}[x.what.kind]) + " " + b.layers[x.what.layer] + " of " + b.nets[nets[n].net];
+            Place& p = most_of.try_emplace(name, Place{0, 0, {}}).first->second;
+            if (x.amps / x.across > p.dense) p = {x.amps / x.across, x.off / x.across, x.at};
+        }
+        std::vector<std::pair<std::string, Place>> all(most_of.begin(), most_of.end());
+        std::sort(all.begin(), all.end(), [](const auto& x, const auto& y) { return x.second.dense > y.second.dense; });
+        for (size_t k = 0; k < all.size(); k++) if (const auto& [name, p] = all[k]; !k || p.dense + p.off > q.allowed.value)
+            limits.judge(name, "", l.states[s], "A/mm2", p.dense, p.off, q.allowed, [&, spot = p.at](auto& fact) { fact.text("  at " + printed("%.2f", spot.x) + " " + printed("%.2f", spot.y)).only("at", at(spot)); });
+    }
+    limits.leftovers();
     for (const Circuit::Joined& j : circuit.joined) for (size_t s = 0; s < l.states.size(); s++) {
         const Through& t = circuit.through[j.part][s];
         double all = 0, most = 0;
@@ -233,7 +286,7 @@ int main(int argc, char** argv) try {
             }
             const Circuit& metered = more ? *more : circuit;
             const Loads& with = l;
-            const size_t meter = rows;
+            const size_t meter = other.empty() ? l.parts.size() - 1 : rows;
             const auto told = [&](size_t s) { const Through& t = metered.through[meter][s]; if (std::isnan(t.volts)) throw std::runtime_error("nothing joins " + with.parts[meter].from + " to " + with.parts[meter].to); return t; };
             const auto ways = [&](size_t s) { std::string q; for (size_t k = 0; k < with.parts.size(); k++) q += std::to_string(with.parts[k].kind == Part::ohms ? with.parts[k].value[s] : metered.through[k][s].blocks) + " "; return q + std::to_string(l.celsius[s]); };
             std::map<std::string, std::vector<std::vector<double>>> sent;  // states where the current has the same ways share it
@@ -289,17 +342,19 @@ int main(int argc, char** argv) try {
         for (size_t i = 0; i < b.layers.size(); i++) layers += std::string(i ? "," : "") + "{\"layer\":" + in_quotes(b.layers[i]) + ",\"mm\":" + printed("%.4g", b.thick[i]) + "}";
         for (const std::string& f : facts.all) all += (all.empty() ? "\n" : ",\n") + f;
         const std::string text = "{\"board\":" + in_quotes(files[0].substr(files[0].rfind('/') + 1)) + ",\"question\":" + in_quotes(files[1].substr(files[1].rfind('/') + 1)) + ",\"states\":[" + states + "],\"layers\":[" + layers + "],\"facts\":[" + all + "\n]";
-        if (!answer_to.empty()) write(answer_to, text + "}\n");
+        if (!answer_to.empty()) write(answer_to, text + "}\n", files);
         if (!picture_to.empty()) {
             std::vector<Drawn> drawn;
             std::vector<std::string> names;
             for (const Net& n : nets) { drawn.push_back({n.net, n.pins, n.amps}); names.push_back(b.nets[n.net]); }
             std::vector<double> warm;
             for (double t : l.celsius) warm.push_back(warmth(t));
-            write(picture_to, page_with(text + ",\"maps\":" + Picture(b, drawn, warm, cell, certain, threads).json(names) + "}"));
+            write(picture_to, page_with(text + ",\"maps\":" + Picture(b, drawn, warm, cell, certain, threads).json(names) + "}"), files);
         }
     }
+    facts.out();
     fflush(stdout);  // else the next line can land in the middle of an answer
     fprintf(stderr, "read %.1f ms, all %.1f | %d cells", ms(t0, t1), ms(t0, Clock::now()), work.cells);
     fprintf(stderr, work.old ? " | %d of %d nets remembered\n" : "\n", work.old, work.count);
+    return limits.code();
 } catch (const std::exception& e) { fprintf(stderr, "can't: %s\n", e.what()); return 1; }

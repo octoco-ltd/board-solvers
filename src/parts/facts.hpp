@@ -4,6 +4,9 @@
 //   facts.add("pin").s("   ", "name", "J1.1").s("  net ", "net", "/BUS").n("  volts ", "volts", -0.0123, "%.6g").say();
 //     pin   J1.1  net /BUS  volts -0.0123
 //     {"fact":"pin","name":"J1.1","net":"/BUS","volts":-0.0123}
+//
+//   facts.screen(30, {"limit", "why", "part"});    no more lines of text than fit on a screen: these kinds first, in this order, and of one kind those with the highest rank()
+//   facts.out();                                   says them, in the order in which they came, and how many it kept back. JSON has all of them
 #pragma once
 #include "text.hpp"
 #include <cmath>
@@ -11,6 +14,7 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
+#include <algorithm>
 
 inline std::string in_quotes(const std::string& s) {
     std::string q = "\"";
@@ -28,7 +32,7 @@ public:
     std::vector<std::string> all;  // as JSON
     class Fact {
     public:
-        Fact(Facts& to, const char* kind) : facts(to), line(kind), json("{\"fact\":" + in_quotes(kind)) {}
+        Fact(Facts& to, const char* kind) : facts(to), kind(kind), line(kind), json("{\"fact\":" + in_quotes(kind)) {}
         Fact& s(const std::string& before, const char* key, const std::string& v) { line += before + v; if (*key) json += ",\"" + std::string(key) + "\":" + in_quotes(v); return *this; }
         Fact& n(const std::string& before, const char* key, double v, const char* format = "%g") {
             const std::string t = printed(format, v);
@@ -45,12 +49,35 @@ public:
         }
         Fact& only(const char* key, const std::string& value) { json += ",\"" + std::string(key) + "\":" + value; return *this; }  // for programs, as JSON
         Fact& text(const std::string& t) { line += t; return *this; }                                                    // for people
-        void say() { puts(line.c_str()); facts.all.push_back(json + "}"); }
+        Fact& rank(double v) { weight = v; return *this; }  // which of its kind matter most
+        void say() { facts.say(line, kind, weight); facts.all.push_back(json + "}"); }
     private:
         Facts& facts;
+        const std::string kind;
         std::string line, json;
+        double weight = 0;
         double last = 0;  // the figure before, and its digits
         int digits = 6;
     };
     Fact add(const char* kind) { return {*this, kind}; }
+    void screen(size_t lines, std::vector<std::string> first) { most = lines; order = std::move(first); }
+    void out() {
+        std::vector<size_t> turn(kept.size());
+        for (size_t i = 0; i < turn.size(); i++) turn[i] = i;
+        if (kept.size() > most) {
+            const auto place = [&](const std::string& kind) { return std::find(order.begin(), order.end(), kind) - order.begin(); };
+            std::stable_sort(turn.begin(), turn.end(), [&](size_t a, size_t b) { const auto x = place(kept[a].kind), y = place(kept[b].kind); return x != y ? x < y : kept[a].weight > kept[b].weight; });
+            turn.resize(most - 1);
+            std::sort(turn.begin(), turn.end());
+        }
+        for (size_t i : turn) puts(kept[i].line.c_str());
+        if (kept.size() > turn.size()) printf("more  %zu lines: --all says them, --answer a.json has them for a program\n", kept.size() - turn.size());
+        kept.clear();
+    }
+private:
+    struct Line { std::string line, kind; double weight; };
+    void say(const std::string& line, const std::string& kind, double weight) { if (most) kept.push_back({line, kind, weight}); else puts(line.c_str()); }
+    size_t most = 0;  // 0: all of them, as they come
+    std::vector<std::string> order;
+    std::vector<Line> kept;
 };

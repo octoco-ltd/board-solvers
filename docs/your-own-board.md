@@ -33,12 +33,28 @@ U3.5    U3.8    amps    0.1     2.0     # a load: in at the first, out at the se
 ## 3. Ask
 
 ```sh
+build/dc my-board.kicad_pcb question.txt --check                          # what it read, what it takes for granted, what is missing, how long it will take
 build/dc my-board.kicad_pcb question.txt                                  # everything: volts at each pin, the most loaded tracks and vias
 build/dc my-board.kicad_pcb question.txt --why U3.5 --against U3.8        # what takes the volts on the way to U3 and back, and what helps most
 build/dc my-board.kicad_pcb question.txt --picture page.html              # look at it in a browser
 ```
 
-When you change the board and ask again, add `--memory build/my-board.memory`: only what changed is worked out again.
+When you change the board and ask again, add `--memory build/my-board.memory`: only what changed is worked out again. To see what your change did, keep both answers and put them side by side:
+
+```sh
+tools/ftlc -O3 -o build/compare src/compare.cpp
+build/compare before.json after.json                                      # both from --answer. It ends with 3 when something got worse
+```
+
+**What is allowed** goes into the same file, and the answer then says how much room is left:
+
+```
+limit   U3.5 U3.8   volts 3.2                                             # at least so many between the two
+limit   copper      A/mm2 35                                              # at most so much in any track, via, leg or area
+accept  area F.Cu /3V3  A/mm2 41 because it is 1 mm long, beside the pad  # looked at and found good: quiet until it gets worse than that
+```
+
+A program that isn't within its limits, or too near to one to tell, ends with 3, so a script can stop there.
 
 ## 4. Read the answer
 
@@ -53,8 +69,7 @@ When you change the board and ask again, add `--memory build/my-board.memory`: o
 
 It stops with `can't:` and the reason when there is no sound answer. The usual ones: the zones aren't filled, a pin has another name on the board, a track doesn't quite arrive.
 
-Warm copper, thicker plating and pads without parts are extra lines in the same file: the top of [question.hpp](../src/parts/question.hpp) has them all, the top of
-[dc.cpp](../src/dc.cpp) every option.
+Warm copper, thicker plating and pads without parts are extra lines in the same file: `build/dc --help question` has them all, `build/dc --help` every option.
 
 ## 5. Alternating current
 
@@ -73,14 +88,17 @@ U5.1    U5.3    amps    0                                   # what does this pai
 |---|---|
 | `seen` | What the copper and the parts put in the way of that current: `ohms`, and `henries` (or `farads` while a capacitor wins). With 1 A the `size` is also the volts |
 | `part` | How much of the current each capacitor takes, and how far it runs ahead (`degrees`) |
-| `meter` | The volts between two places where nothing flows |
+| `meter` | The volts between two places where nothing flows: what a track picks up from another, or what two grounds differ by. Something has to join the two, such as the chip at the far end of that track (a line with `ohms`) |
 | `back` | How close to the wire the current comes back in the planes. Far away: something is in its way, such as a slot |
 
 - **Farads as they are under voltage:** a small ceramic capacitor loses half of them or more. Its datasheet has the curve.
 - **A switching converter** is asked with the switch as the drive and the diode as a few milliohms, as in [the example](../examples/fan-controller/loop.txt).
 
-Three more questions to the same file:
+More questions to the same file:
 
+- **Is the supply good enough when the load jumps?** Say how far it may dip, and for which jump: `limit U3.5 U3.8 dip 0.05 jump 2`. It looks at thousands of frequencies between your lowest and highest: where the ohms are more than
+  that allows, every peak, and whose coil swings there with whose farads. With `switching 4e5` it also says whether a converter's frequency, or a multiple of it, falls on a peak. Let the highest frequency be as
+  fast as the jump (0.35 over the seconds it takes), and leave half as much room again if the load jumps in a steady beat.
 - `--change`: which capacitor or via helps most, and which can go. Near a resonance one capacitor less can be better, and it says that too.
 - `--network board.sub`: the copper between all pins of the question as a subcircuit of resistors, coils and capacitors, for ngspice, LTspice or any other program that reads SPICE. It holds from direct current up to the highest frequency in the question.
 - `build/ac board.kicad_pcb --farads /SCK GND`: the capacitance between nets. That one needs no question file.

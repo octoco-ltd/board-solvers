@@ -68,8 +68,16 @@ part  C4.1 to C4.2  state switching  hertz 2.154e+07  amps 0.6577  degrees 179.1
 **Your own board:** [docs/your-own-board.md](docs/your-own-board.md) says how to write the question and read the answer. [Other tools](docs/other-tools.md) for the same.
 
 `--picture page.html` writes a page with the current on every layer, for any browser. `--answer a.json` writes everything as
-JSON. What a question can say is at the top of [src/parts/question.hpp](src/parts/question.hpp), and every line of the answer at the top of
-[src/dc.cpp](src/dc.cpp) and [src/ac.cpp](src/ac.cpp).
+JSON. `--help` says the rest, in pieces: `--help question` what a question can hold, `--help answer` what each line means.
+
+**Made for agents:**
+
+- `--check` looks before it solves, in a fraction of a second: what it read, what it takes for granted, every pin that is missing, and between how many seconds the answer will take.
+- The answer fits on a screen, what matters most first. The rest is in the JSON, or comes with `--all`.
+- `limit U3.5 U3.8 volts 3.2` in the question makes it judge: how much room is left, and the program ends with 3 when it isn't kept, or too near to tell. `accept ... because ...` keeps a place quiet that you looked
+  at and found good, until it gets worse.
+- `compare before.json after.json` says what got better and what got worse from one version of a board to the next, by the names of pins, parts and nets.
+- Nothing ever writes over a board.
 
 ## Can I trust it?
 

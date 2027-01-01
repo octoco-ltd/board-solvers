@@ -1,30 +1,40 @@
 // question.hpp: what goes into the copper where, and what sits between the pins. One file, for each solver the same.
-//
-//     pin              on      off      the first line names the states
-//     J1.1             2       2        amps into the copper at a pin
-//     J1.A4+J1.A9      1.5     0        two pads that share a current by their area: as much for each mm2
-//     J2.1  J2.2       volts   24       a supply: J2.1 is 24 V above J2.2. One value for all states, or one for each
-//     F1.1  F1.2       ohms    0.005    a fuse, a shunt, a coil, a closed switch; open: ohms open
-//     D1.2  D1.1       drop    0.45     a diode: it takes so many volts, and lets current through from the first to the second only
-//     U5.3  U5.2       amps    0.5  0.1 a load: it takes this from the first and gives it back at the second. 0: only what a meter there would read
-//     @plug J3.1       ohms    0.01     a name with @ is a point outside of the board
-//     J4.1+J4.2 @bus   ohms    0        several pins joined outside of the copper: how they share the current is worked out
-//     Q1.3  Q1.1*      ohms    0.002    the same for a pin that is drawn as several pads, such as the three legs of a transistor's source
-//     C5.1  C5.2       farads  1e-7  ohms 0.01  henries 5e-10    a capacitor, with its own losses and its own coil. For direct current it is open
-//     L1.1  L1.2       henries 4.7e-6  ohms 0.03                 a coil. For direct current only its ohms count
-//     hertz 1e5 1e6 1e7                 alternating current: at these frequencies. hertz 1e5 to 1e8: three for each decade. Every amps is then a peak, and a supply holds its volts still
-//     ferrite below 0.2  thick 0.5  mu 100    a sheet of ferrite so far under the lowest copper, or above the highest. Only for alternating current
-//     copper celsius   85      20       how warm all copper is. Without this line 20
-//     copper plating   0.025            mm of copper on the walls of the holes. Without this line 0.018, the least that IPC class 2 allows anywhere
-//     copper legs      50               the leg and the solder in a part's hole conduct so many percent of what copper does. Without this line 26: brass, or copper in
-//                                       much solder. The current of a part enters at the end of its leg, on the part's side of the board
-//     pads even                         the current enters evenly over each pad. Without this line each pad in this file has the metal of its part on it, held by
-//                                       0.05 mm of solder: that is at one voltage, so the current keeps to the near edge. Evenly is the most that can be lost
+// What it can hold is what --help question says, right below.
 #pragma once
 #include "cells.hpp"
+#include "limits.hpp"
 #include <fstream>
 #include <set>
 #include <sstream>
+
+inline const char* const kQuestion = R"help(
+pin              on      off      the first line names the states
+J1.1             2       2        amps into the copper at a pin
+J1.A4+J1.A9      1.5     0        two pads that share a current by their area: as much for each mm2
+J2.1  J2.2       volts   24       a supply: J2.1 is 24 V above J2.2. One value for all states, or one for each
+F1.1  F1.2       ohms    0.005    a fuse, a shunt, a coil, a closed switch; open: ohms open
+D1.2  D1.1       drop    0.45     a diode: it takes so many volts, and lets current through from the first to the second only
+U5.3  U5.2       amps    0.5  0.1 a load: it takes this from the first and gives it back at the second. 0: only what a meter there would read
+@plug J3.1       ohms    0.01     a name with @ is a point outside of the board
+J4.1+J4.2 @bus   ohms    0        several pins joined outside of the copper: how they share the current is worked out
+Q1.3  Q1.1*      ohms    0.002    the same for a pin that is drawn as several pads, such as the three legs of a transistor's source
+C5.1  C5.2       farads  1e-7  ohms 0.01  henries 5e-10    a capacitor, with its own losses and its own coil. For direct current it is open
+L1.1  L1.2       henries 4.7e-6  ohms 0.03                 a coil. For direct current only its ohms count
+hertz 1e5 1e6 1e7                 alternating current: at these frequencies. hertz 1e5 to 1e8: three for each decade. Every amps is then a peak, and a supply holds its volts still
+ferrite below 0.2  thick 0.5  mu 100    a sheet of ferrite so far under the lowest copper, or above the highest. Only for alternating current
+limit U1.1 U1.2  ohms 0.025       what a chip may see at its supply pins at most, at every frequency; dip 0.05 jump 2 is the same: 50 mV when it takes 2 A more
+limit U3.1 U3.2  volts 3.2        direct current: at least so many volts between two pins
+limit copper     A/mm2 35         direct current: no track, via, leg or area with more than that
+accept U1.1 U1.2  ohms 0.031 because it sleeps then      a limit that isn't kept there, looked at and found good: quiet until it gets worse than that
+accept area F.Cu /FUSED  A/mm2 112 because it is 1 mm long      the same for a track, via, leg or area of a net on a layer
+switching        4e5              a converter runs at this frequency: does that or a multiple of it fall on a peak?
+copper celsius   85      20       how warm all copper is. Without this line 20
+copper plating   0.025            mm of copper on the walls of the holes. Without this line 0.018, the least that IPC class 2 allows anywhere
+copper legs      50               the leg and the solder in a part's hole conduct so many percent of what copper does. Without this line 26: brass, or copper in
+                                  much solder. The current of a part enters at the end of its leg, on the part's side of the board
+pads even                         the current enters evenly over each pad. Without this line each pad in this file has the metal of its part on it, held by
+                                  0.05 mm of solder: that is at one voltage, so the current keeps to the near edge. Evenly is the most that can be lost
+)help";
 
 inline std::string read(const std::string& path) {
     std::ifstream f(path, std::ios::binary);
@@ -49,6 +59,10 @@ struct Loads {
     std::vector<double> celsius;  // of the copper in each state
     std::vector<double> hertz;    // none: direct current
     struct Sheet { double away = 0, thick = 0, mu = 1; } above, below;  // of ferrite; thick 0: there is none
+    struct Limit { std::string from, to, what; Allowed allowed; double dip = 0, jump = 0; };
+    std::vector<Limit> limits;
+    std::vector<Accepted> accepted;
+    std::vector<double> switching;  // hertz
     double plating = 0;           // 0: not given
     double legs = 0;              // the same, a part of 1
     bool even = false;            // the current enters evenly over each pad
@@ -115,6 +129,38 @@ inline Loads read_loads(const std::string& path) {
                 for (int i = 0; i <= n; i++) l.hertz.push_back(from * std::pow(to / from, double(i) / n));
             } else for (size_t i = 1; i < w.size(); i++) l.hertz.push_back(number_of(w[i]));
             if (l.hertz.empty()) throw std::runtime_error(where + "hertz 1e5 1e6, or hertz 1e5 to 1e8");
+            continue;
+        }
+        if (w[0] == "accept") {
+            const auto because = std::find(w.begin(), w.end(), "because");
+            const size_t n = size_t(because - w.begin());
+            const bool copper = n > 1 && (w[1] == "track" || w[1] == "via" || w[1] == "leg" || w[1] == "area");
+            char* end = nullptr;
+            const double v = n == (copper ? 6u : 5u) ? strtod(w[n - 1].c_str(), &end) : 0;
+            if (!end || *end || !std::isfinite(v) || because == w.end() || because + 1 == w.end()) throw std::runtime_error(where + "accept U1.1 U1.2 ohms 0.031 because it sleeps then, or accept area F.Cu /FUSED A/mm2 112 because it is 1 mm long");
+            std::string why;
+            for (auto i = because + 1; i != w.end(); ++i) why += (why.empty() ? "" : " ") + *i;
+            if (copper) l.accepted.push_back({w[1] + " " + w[2] + " of " + w[3], "", w[4], why, v}); else l.accepted.push_back({w[1], w[2], w[3], why, v});
+            continue;
+        }
+        if (w[0] == "limit" || w[0] == "switching") {
+            const auto number_of = [&](const std::string& x) {
+                char* end = nullptr;
+                const double v = strtod(x.c_str(), &end);
+                if (*end || !std::isfinite(v) || !(v > 0)) throw std::runtime_error(where + "a number above 0, not " + x);
+                return v;
+            };
+            if (w[0] == "switching") {
+                if (w.size() < 2) throw std::runtime_error(where + "switching 4e5");
+                for (size_t i = 1; i < w.size(); i++) l.switching.push_back(number_of(w[i]));
+                continue;
+            }
+            if (w.size() == 4 && w[1] == "copper" && w[2] == "A/mm2") { l.limits.push_back({"copper", "", "A/mm2", {false, number_of(w[3])}}); continue; }
+            const bool jumps = w.size() == 7 && w[3] == "dip" && w[5] == "jump";
+            if (!jumps && !(w.size() == 5 && (w[3] == "ohms" || w[3] == "volts"))) throw std::runtime_error(where + "limit U1.1 U1.2 ohms 0.025, or dip 0.05 jump 2, or volts 3.2; or limit copper A/mm2 35");
+            Loads::Limit q{w[1], w[2], jumps ? "ohms" : w[3], {!jumps && w[3] == "volts", number_of(w[4])}};
+            if (jumps) { q.dip = q.allowed.value; q.jump = number_of(w[6]); q.allowed.value = q.dip / q.jump; }
+            l.limits.push_back(q);
             continue;
         }
         if (w[0] == "ferrite") {
@@ -198,6 +244,12 @@ public:
             const std::string one = name.substr(from, end == std::string::npos ? name.find('+', from) - from : end - from);
             from = end == std::string::npos ? name.size() + 1 : end + 1;
             const auto at = known.find(one);
+            if (const size_t open = one.rfind('('); at == known.end() && open != std::string::npos && open > 0 && one.back() == ')' && known.contains(one.substr(0, open))) {  // one pad of a pin that is drawn as several, by the name that U1.1* gives it: U1.1(2)
+                char* stop;
+                const long k = strtol(one.c_str() + open + 1, &stop, 10);
+                const std::vector<int> pads = entered(board, {one.substr(0, open), only(one.substr(0, open))});
+                if (*stop == ')' && k >= 1 && size_t(k) <= pads.size()) { all.push_back({one, {pads[size_t(k) - 1]}}); continue; }
+            }
             if (at == known.end()) throw std::runtime_error("the board has no pin " + one);
             all.push_back({one, only(one)});
         }

@@ -1,16 +1,5 @@
 // shapes.hpp: copper from its measures, such as a coil by its turns, width and gap. It becomes the same board as one from a KiCad file, so every solver takes both.
-//
-//     stack  0.035 1.5 0.035                      copper, laminate, copper ... from the top down, in mm. Air is laminate too
-//     coil   L1  round   turns 10  outer 43  wide 0.8  gap 0.2  layers 1 2  at 0 0
-//     coil   L2  square  turns 5   outer 30 40  wide 0.5  gap 0.3  layers 3      a second coil, on its own layer; outer 30 40: a rectangle
-//     area   BAT  layer 4  -20 -20  20 -20  20 20  -20 20                        any flat shape by its corners: here a sheet of metal
-//     track  SIG  layer 1  wide 0.2  0 0  10 0  10 5                             a line of tracks from point to point
-//     via    SIG  10 5  drill 0.3  layers 1 2
-//     pad    U1.1 SIG  layer 1  0 0  size 0.6 0.4                                where current can go in or out
-//
-// A coil L1 has the pins L1.1, at its outer end on the first of its layers, and L1.2 at its other end. On several layers it goes in on the first, through a via, out on the second, and so on, always
-// round the same way, so that all of them help each other. turns: on each layer. outer: over the copper; of a round coil the mean over all directions, as it gets narrower all along. The inner size follows:
-// outer - 2 (turns wide + (turns - 1) gap). inner 12: at least so much has to stay free in the middle, or it is refused.
+// What the file can hold is what --help shapes says, right below.
 #pragma once
 #include "board.hpp"
 #include <algorithm>
@@ -18,6 +7,20 @@
 #include <map>
 #include <sstream>
 #include <stdexcept>
+
+inline const char* const kShapes = R"help(
+stack  0.035 1.5 0.035                      copper, laminate, copper ... from the top down, in mm. Air is laminate too
+coil   L1  round   turns 10  outer 43  wide 0.8  gap 0.2  layers 1 2  at 0 0
+coil   L2  square  turns 5   outer 30 40  wide 0.5  gap 0.3  layers 3      a second coil, on its own layer; outer 30 40: a rectangle
+area   BAT  layer 4  -20 -20  20 -20  20 20  -20 20                        any flat shape by its corners: here a sheet of metal
+track  SIG  layer 1  wide 0.2  0 0  10 0  10 5                             a line of tracks from point to point
+via    SIG  10 5  drill 0.3  layers 1 2
+pad    U1.1 SIG  layer 1  0 0  size 0.6 0.4                                where current can go in or out
+
+A coil L1 has the pins L1.1, at its outer end on the first of its layers, and L1.2 at its other end. On several layers it goes in on the first, through a via, out on the second, and so on, always
+round the same way, so that all of them help each other. turns: on each layer. outer: over the copper; of a round coil the mean over all directions, as it gets narrower all along. The inner size follows:
+outer - 2 (turns wide + (turns - 1) gap). inner 12: at least so much has to stay free in the middle, or it is refused.
+)help";
 
 namespace shapes {
 

@@ -578,7 +578,7 @@ private:
             for (const auto& [g, a] : sum) if (std::abs(a.first) > 1e-6 * a.second) {
                 std::string names;
                 for (size_t p = 0; p < at_pin.size(); p++) if (!at_pin[p].empty() && t.root(at_pin[p][0].first) == g && std::any_of(t.flow[s].begin(), t.flow[s].end(), [&](const auto& f) { return f.first == at_pin[p][0].first && f.second != 0; })) names += (names.empty() ? "" : ", ") + name[p];
-                throw std::runtime_error("the currents at " + names + " don't add up to zero, and no copper or part leads the rest away");
+                throw std::runtime_error("the currents at " + names + " don't add up to zero, and no copper or part leads the rest away. For a meter, amps 0, there has to be a way as well: between two places that nothing joins the volts are set by capacitance, and that isn't in here");
             }
         }
     }

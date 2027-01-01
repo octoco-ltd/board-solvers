@@ -58,6 +58,9 @@ struct Asked {
     std::vector<Link> parts;
     std::function<std::vector<std::complex<double>>(double hertz)> ohms = [](double) { return std::vector<std::complex<double>>(); };  // of each part
     std::vector<double> hertz;
+    std::vector<std::array<size_t, 2>> across;  // pairs of states: what the pins of the one see for the currents of the other is asked as well
+    size_t silent = 0;                          // so many of the last states are only there for that. Nobody asks how sure they are of themselves
+    size_t pair(size_t s, size_t t) const { for (size_t k = 0; k < across.size(); k++) if (across[k] == std::array{s, t} || across[k] == std::array{t, s}) return k; return size_t(-1); }
     Material material = {};
     Ferrite above = {}, below = {};
 };
@@ -70,6 +73,7 @@ struct Sure {
     double base = 0;
     std::vector<Alternating::Answer> at;      // for each frequency
     std::vector<std::vector<Off>> off;        // and each state
+    std::vector<std::vector<double>> off_across;  // and each pair that was asked: how far off ohm[s][t] can be
     int rounds = 0;
 };
 // `certain`: how far off the volts of a state may be, as a part of what drives it. Tried at the lowest and at the highest frequency, in every state.
@@ -96,6 +100,10 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
     if (*most > 1.5 * *least) probes.push_back(*most);
     constexpr double kOhms = 3, kKeep = 2e9;  // bytes
     std::vector<std::vector<Sure::Off>> unsure(probes.size(), std::vector<Sure::Off>(states, {0, 0}));
+    // Of what one state sees of another: as a part of its size, or of a thousandth of what both see of themselves, where it is less than that
+    const auto size_of = [&](const std::vector<std::complex<double>>& ohm, const std::array<size_t, 2>& x) { return std::max(std::abs(ohm[x[0] * states + x[1]]), 1e-3 * std::sqrt(std::abs(ohm[x[0] * states + x[0]]) * std::abs(ohm[x[1] * states + x[1]]))); };
+    constexpr double kAcross = 3;  // it may be off by so many times `certain`: little comes across, and that is dear
+    std::vector<std::vector<double>> unsure_across(probes.size(), std::vector<double>(q.across.size(), 0)), change_across(probes.size(), std::vector<double>(q.across.size(), 1));
     std::vector<Alternating::Answer> before, last_ones;  // of the round before this one, and of this one
     std::vector<std::vector<Sure::Off>> change(probes.size(), std::vector<Sure::Off>(states, {1, 1}));  // from round to round, as a part of the ohms and of the reactance
     for (s.rounds = 1;; s.rounds++) {
@@ -110,9 +118,11 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
             now.push_back(s.solver->at(probes[p], large_one() ? 2e-2 : 1e-2, q.ohms(probes[p]), nullptr, true));
             kept += double(now.back().rounds + int(states)) * double(s.solver->unknown_values()) * 16;
             if (kept > kKeep) for (auto& a : now) a.search.reset();
+            std::vector<std::vector<double>> all_mine(states), all_heat(states);
             for (size_t k = 0; k < states; k++) {
-                std::vector<double> heat;
-                const std::vector<double> mine = s.solver->doubt(now.back(), k, heat);
+                const std::vector<double>& mine = all_mine[k] = s.solver->doubt(now.back(), k, all_heat[k]);
+                const std::vector<double>& heat = all_heat[k];
+                if (k >= states - q.silent) continue;
                 const std::complex<double> z = now.back().ohm[k * states + k];
                 if (!(std::abs(z) > 0)) continue;  // nothing is driven in this state
                 // Where parts resonate, little is left of all the volts that swing in them. Cells follow those, and what that leaves unsure of the little stays in what it says
@@ -128,6 +138,24 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
                 const std::complex<double> was = before[p].ohm[k * states + k];
                 change[p][k] = {std::abs(z.real() - was.real()) / std::abs(z.real()), std::abs(z.imag() - was.imag()) / std::abs(z.imag())};
                 moved = std::max({moved, std::abs(z - was) / whole, 0.2 * change[p][k].ohms * std::abs(z) / whole});  // the ohms of a loop at high frequency are a small part of what drives it
+            }
+            // Between two states a cell is wrong by what it is in the one times what it is in the other, each the root of what it is with itself
+            for (size_t x = 0; x < q.across.size(); x++) {
+                const auto& [one, two] = q.across[x];
+                const double size = size_of(now.back().ohm, q.across[x]), aim = kAcross * size;
+                if (!(size > 0)) continue;
+                double volts = 0, watts = 0;
+                for (size_t i = 0; i < doubt.size(); i++) {
+                    const double v = std::sqrt(all_mine[one][i] * all_mine[two][i]), w = std::sqrt(all_heat[one][i] * all_heat[two][i]);
+                    volts += v; watts += w;
+                    doubt[i] = std::max({doubt[i], kTold * v / aim, w / aim / kOhms});
+                }
+                unsure_across[p][x] = (volts + watts) / size;
+                worst = std::max({worst, kTold * volts / aim, watts / aim / kOhms});
+                if (before.empty()) continue;
+                const double by = std::abs(now.back().ohm[one * states + two] - before[p].ohm[one * states + two]);
+                change_across[p][x] = by / size;
+                moved = std::max(moved, by / aim);
             }
         }
         last_ones = now;
@@ -163,7 +191,7 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
     for (double f : q.hertz) {
         const auto same = std::find(probes.begin(), probes.end(), f);  // that one was solved already, less exactly
         s.at.push_back(s.solver->at(f, large_one() ? 5e-3 : 3e-3, q.ohms(f), same == probes.end() ? nullptr : &last_ones[size_t(same - probes.begin())]));
-        s.off.push_back({});
+        s.off.push_back({}); s.off_across.push_back({});
         const double part = probes.size() < 2 ? 0 : std::log(f / probes[0]) / std::log(probes[1] / probes[0]);
         for (size_t k = 0; k < states; k++) {
             const std::complex<double> z = s.at.back().ohm[k * states + k];
@@ -173,6 +201,11 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
             };
             // What an edge adds is learnt, and good to 1% or so of a loop's volts, and to 2.5% of its ohms
             s.off.back().push_back({(of(&Sure::Off::ohms) + 0.025) * std::abs(z.real()), (of(&Sure::Off::reactance) + 0.01) * std::abs(z.imag())});
+        }
+        for (size_t x = 0; x < q.across.size(); x++) {
+            const auto at = [&](size_t p) { return change_across[p][x] + unsure_across[p][x]; };
+            const std::complex<double> z = s.at.back().ohm[q.across[x][0] * states + q.across[x][1]];
+            s.off_across.back().push_back(((probes.size() < 2 ? at(0) : (1 - part) * at(0) + part * at(1)) + 0.01) * size_of(s.at.back().ohm, q.across[x]) + 0.025 * std::abs(z.real()));
         }
     }
     return s;

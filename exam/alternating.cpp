@@ -351,6 +351,52 @@ static void side_by_side(Team& team) {
     line(name, cells, worst, 0.02, now() - t0, text("%d numbers against the cross-section, worst: %s", count, where.c_str()));
 }
 
+// What a track picks up that lies beside another one over the same plane, from strong to weak, with the cells that the solver chooses: against the cross-section, and never further off than it says.
+// Little comes across, and nothing that the driven loop needs shows which cells matter for that: with cells for that loop alone it was up to 28% off. The two ends come from finer cells
+static void picked_up(Team& team) {
+    const std::string name = "what a track picks up from another";
+    if (!asked(name)) return;
+    const double t0 = now(), half = 2.5, l = 20;
+    double worst = 0, least = 1e9; std::string where; size_t cells = 0; int count = 0, outside = 0;
+    const std::vector<double> hertz{1e5, 3e6, 1e8};
+    for (const auto& [wide, gap, high, degrees] : {std::array{0.3, 0.2, 0.235, 0.}, std::array{0.5, 1.5, 0.235, 0.}, std::array{0.3, 1.2, 0.135, 27.}}) {
+        const double first = -(wide + gap) / 2, second = -first, e = 0.2;
+        const auto board = [&, wide = wide, high = high, degrees = degrees](double long_) {
+            Bench q(3, {high}, degrees);
+            for (int n : {1, 2}) q.copper(n, 0, q.box(0, (n == 1 ? first : second) - wide / 2, long_, (n == 1 ? first : second) + wide / 2));
+            q.copper(3, 1, q.box(0, -half, long_, half));
+            for (int n : {1, 2}) for (bool far_end : {false, true}) {  // the second track has an amp of its own only in the silent state
+                const double y = n == 1 ? first : second, x = far_end ? long_ - e : 0, amps = (far_end ? -1 : 1) * (n == 1 ? 1. : 0.);
+                q.pin(n, 0, q.box(x, y - wide / 2, x + e, y + wide / 2), amps); q.pin(3, 1, q.box(x, y - wide / 2, x + e, y + wide / 2), -amps);
+            }
+            q.nets[0].amps.push_back({0, 0}); q.nets[1].amps.push_back({1, -1}); q.nets[2].amps.push_back({0, 0, -1, 1});
+            return q;
+        };
+        std::vector<C> ends[2];
+        for (int k : {0, 1}) {
+            const Bench q = board(l / 2 * (k + 1));
+            const auto small = [&, wide = wide, high = high](int net, int, Vec v) { const double y = kicad::turned(v - q.middle, -q.degrees).y; return net < 2 ? wide / 10 : std::max(high / 4, (std::min(std::abs(y - first), std::abs(y - second)) - wide / 2) / 5); };
+            Alternating fine(q.b, q.nets, 0.5, small, team);
+            for (double f : hertz) ends[k].push_back(fine.at(f, 1e-4).ohm[1]);
+        }
+        const Bench q = board(l);
+        Asked ask{q.nets, {}, [](double) { return std::vector<C>(); }, hertz};
+        ask.across = {{0, 1}}; ask.silent = 1;
+        const Sure s = alternating(q.b, ask, team);
+        cells = std::max(cells, s.solver->cells.size());
+        for (size_t f = 0; f < hertz.size(); f++) {
+            const auto v = bars({{first * 1e-3, 0, wide * 1e-3, 35e-6, 24, 7, 1.}, {second * 1e-3, 0, wide * 1e-3, 35e-6, 24, 7, 0.}, {0, -high * 1e-3, 2 * half * 1e-3, 35e-6, 150, 7, -1.}}, kRho, hertz[f]);
+            const C want = (v[1].volts - v[2].volts) * (l * 1e-3) + 2. * ends[0][f] - ends[1][f], is = s.at[f].ohm[1];
+            const double off = std::abs(is - want) / std::abs(want), says = s.off_across[f][0] / std::abs(want);
+            count++; outside += off > says || says > 0.15;
+            least = std::min(least, std::abs(want) / std::abs(s.at[f].ohm[0]));
+            if (getenv("EACH")) printf("  %g wide, %g between, middle %g over that of the plane, %g Hz: %.4g ohms, %.2f%% off, says %.2f%%; the long piece by finer cells %.2f%%\n", wide, gap, high, hertz[f], std::abs(want), 100 * off, 100 * says, 100 * std::abs((ends[1][f] - ends[0][f]) / (v[1].volts - v[2].volts) / (l / 2 * 1e-3) - 1.));
+            if (!(off <= worst)) { worst = off; where = text("%g wide, %g between, at %g Hz, says %.1f%%", wide, gap, hertz[f], 100 * says); }
+        }
+    }
+    line(name, cells, outside ? 1 : worst, 0.03, now() - t0, text("%d numbers, %d outside what it says, down to %.2g%% of what drives the other; worst: %s", count, outside, 100 * least, where.c_str()));
+}
+
 // The same against each other, with the cells that the solver chooses, wherever the tracks lie on them: is any number further off than it says? The two ends come from finer cells
 static void facing_edges(Team& team) {
     const std::string name = "what it says between two edges";
@@ -728,6 +774,7 @@ int main(int argc, char** argv) {
     with_ferrite(team);
     side_by_side(team);
     facing_edges(team);
+    picked_up(team);
     loops(team);
     made_up(team);
     round_things();
