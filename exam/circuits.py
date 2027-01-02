@@ -886,6 +886,10 @@ L2 0 s 208.8u
     facts, _, _, _, t = solve(program, low, "repeats after 500u\nwatch V(sw)\n")  # a coil has no volts on average
     ms += t
     pairs.append(("two coils, V(sw) on average", facts["again", "V(sw)"]["average"], facts["again", "V(sw)"]["off average"], 5, 0, 1e-3))
+    # A rectifier whose diode begins to conduct between two points of a step: its supply never gets amps back
+    facts, _, _, _, t = solve(program, "R1 p a 1.2\nD1 a out dd\nC1 out 0 735u\nRL out 0 200\nV1 p 0 SIN(0 325 60)\n.model dd D(IS=52.5f)\n.meas tran most max V(out) from=38m to=146m\n.meas tran then find V(out) at=130m\n.end\n", "time 0.2\nwatch V(out)\nwatch I(V1)\nwatch W(D1)\n")
+    ms += t
+    if facts["time", "I(V1)"]["highest"] > 5e-3 or facts["time", "W(D1)"]["lowest"] < -5e-3: wrong.append("a diode that begins to conduct: amps that flow back")
     large = """VIN in 0 12
 L1 in sw 97n
 S1 sw 0 g 0 sw
@@ -1168,6 +1172,8 @@ FAULTS = [
     ("leaves the points inside a step as they come", (("xs[size_t(s)][size_t(i)] += m[size_t(i)];", ";"),), ["a ringing after a hundred swings"]),
     ("asks how large a charge is, not what it has gained", (("                since = &x; gone", "                since = nullptr; gone"), ("            since = &x; gone.assign(size_t(n), 0.);\n            look(x, t, 1, 0, false); q0 = qv;", "            since = nullptr; gone.assign(size_t(n), 0.);\n            look(x, t, 1, 0, false); q0 = qv;")), ["what switches, and what it loses"]),
     ("takes the end of its first step after an edge for the edge itself", (("twice && more_ < 8", "twice && more_ < 0"),), ["what switches, and what it loses"]),
+    ("takes a curve through six points for a diode's knee", (("bool near_enough = true;\n        if (triangles(4 / h)) {", "bool near_enough = true;\n        if (false) {"),), ["what switches, and what it loses"]),
+    ("creeps up on the corner of a sum", (("if (good) if (const double c = corner_in(xs, t, h);", "if (false) if (const double c = corner_in(xs, t, h);"), ("const double c = corner_in(xs, t, h); if (c < 0.999", "const double c = 1; if (c < 0.999")), ["what a part can take"]),
     ("goes on after an edge as if there was none", (("            if (flipped || jump || passed) {", "            if (false) {"),), ["what switches, and what it loses"]),
     ("flips a switch too late", (("            if (const double f = first_flip(xs, at, t, h); f < 1) {", "            if (const double f = first_flip(xs, at, t, h); f < 0) {"),), ["a switch that swings by itself"]),
     ("doesn't see volts that jump", (("            const bool jump = off > 1 &&", "            const bool jump = false &&"),), ["what switches, and what it loses"]),

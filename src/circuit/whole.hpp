@@ -279,7 +279,8 @@ public:
         }();
         double e[3] = {};
         for (size_t r = 0; r < 6; r++) { double d = 0; for (size_t i = 0; i < 6; i++) d += part.w[r][i] * v[i]; double& most = e[r < 3 ? 0 : r < 5 ? 1 : 2]; most = std::max(most, std::abs(d)); }
-        return e[1] < 0.4 * e[0] ? e[2] * std::max(e[1] / e[0], 1e-3) : 4 * std::max({e[0], e[1], e[2]});
+        const double less = e[1] / e[0];
+        return less < 0.4 ? std::max(e[2], e[1] * less) * std::max(less, 1e-3) : 4 * std::max({e[0], e[1], e[2]});  // (the last one can be next to nothing by chance)
     }
     void run(Values& x, const Values& begin, const Run& r, const Sees& sees) {
         static constexpr double a[6][6] = {{0}, {0.25, 0.25}, {8611. / 62500, -1743. / 31250, 0.25}, {5012029. / 34652500, -654441. / 2922500, 174375. / 388108, 0.25}, {15267082809. / 155376265600., -71443401. / 120774400, 730878875. / 902184768, 2285395. / 8070912, 0.25}, {82889. / 524892, 0, 15625. / 83664, 69875. / 102672, -2260. / 8211, 0.25}};
@@ -295,7 +296,6 @@ public:
             }
             return l;
         }();
-        static constexpr double kBends = 20;  // times what its end may be off
         const double span = r.to - r.from, least = 1e-15 * r.to + 1e-20;
         double t = r.from, most = r.most > 0 ? r.most : span / 50;
         for (const Source& s : sources) if (s.wave.kind == Wave::Sine || s.wave.kind == Wave::Modulated) most = std::min(most, s.wave.slowest() / 8);
@@ -465,6 +465,7 @@ public:
             const bool jump = off > 1 && kept <= 1 && h < 1e-2 * std::sqrt(r.certain / 1e-4) * calm && off > 0.3 * before(10 * h);  // (something steep gets smaller with the step, a jump doesn't)
             if (!(off <= 1) && !jump) {
                 if (good) bad.push_back({h, off});
+                if (good) if (const double c = corner_in(xs, t, h); c > 0.02 && c < 0.98) { h *= c; continue; }
                 again++; memory(was); near = 3;
                 const double by = good ? std::clamp(0.9 * std::pow(off, -0.25), 0.1, 0.7) : 0.125;
                 if (!good && ++row > 6 && !on_edge && any_condition()) { to_edge(x, t); row = 0; h *= 1e5; continue; }
@@ -476,6 +477,7 @@ public:
             }
             // Something that only happens between two points of this step, such as a diode that conducts for a moment at the top of a sine. Where nothing moves that fast it can't be: short steps go without
             if (!jump && h > 0.02 * most) if (const double f = between(xs, at, t, h); f < 1) { memory(was); again++; near = 3; h *= std::max(f, 0.05); continue; }
+            if (!jump) { const double c = corner_in(xs, t, h); if (c < 0.999 || h > 1e-3 * calm) if (const double f = knee(xs, k, t, h, mind, c < 0.999 ? c : 1); f < 1) { memory(was); again++; near = 3; h *= f; continue; } }
             // A switch that flips on the way: back to that moment
             if (const double f = first_flip(xs, at, t, h); f < 1) {
                 const double past = std::max(least * 100, 0.01 * r.certain * h);  // so far beyond that moment it may end
@@ -1146,6 +1148,61 @@ private:
         }
         return first;
     }
+    // How much of point p of a step is in its curve at s
+    static double share(double s, int p) { double l = 1; for (int j = 0; j < 6; j++) if (j != p) l *= (s - kStage[j]) / (kStage[p] - kStage[j]); return l; }
+    static constexpr double kStage[6] = {0, 0.5, 83. / 250, 31. / 50, 17. / 20, 1};
+    static constexpr int kInOrder[6] = {0, 2, 1, 3, 4, 5};
+    // The first corner of a sum in this step, as in min(2, V(a)): the curve of what is compared says when, as a part of the step. A step that ends there has nothing but smooth things in it, and so has the next. 1: none
+    double corner_in(const std::array<Values, 6>& xs, double t, double h) {
+        double first = 1;
+        std::array<Values, 6> m;
+        for (const auto& q : devices) {
+            double least = 0;
+            for (size_t s = 0; s < 6; s++) { seen_by(*q, xs[s], u); least = q->rises(u.data(), t + kStage[s] * h, m[s]); if (least > 0) break; }
+            if (least == 0) for (size_t j = 0; j < m[0].size(); j++) for (int o = 0; o < 5 && kStage[kInOrder[o]] < first; o++) if ((m[size_t(kInOrder[o])][j] < 0) != (m[size_t(kInOrder[o + 1])][j] < 0)) {
+                double low = kStage[kInOrder[o]], high = kStage[kInOrder[o + 1]];
+                for (int i = 0; i < 40; i++) { const double c = (low + high) / 2; double v = 0; for (int p = 0; p < 6; p++) v += share(c, p) * m[size_t(p)][j]; ((v < 0) == (m[size_t(kInOrder[o])][j] < 0) ? low : high) = c; }
+                first = std::min(first, high);
+                break;
+            }
+        }
+        return first;
+    }
+    // A junction that goes through its knee from one point to the next: nothing before it and a straight rise behind it, and no curve through the points can know where. So a point of the curve half way goes into all equations at once:
+    // where it should have been is one step of Newton away. Only for what somebody looks at, for what is stored comes from the points alone. The same round the corner of a sum. 1: near enough. Else the part of the step to try next
+    double knee(const std::array<Values, 6>& xs, const std::array<Values, 6>& k, double t, double h, const std::vector<int>& mind, double corner) {
+        if (mind.empty()) return 1;
+        int wide = -1;
+        if (corner < 1) { wide = 0; while (wide < 4 && kStage[kInOrder[wide + 1]] < corner) wide++; }
+        else {
+            std::array<Values, 6> m;
+            double most = 3;  // times what makes the amps of a junction e times as large
+            for (const auto& q : devices) {
+                double least = 0;
+                for (size_t s = 0; s < 6; s++) { seen_by(*q, xs[s], u); least = q->rises(u.data(), t + kStage[s] * h, m[s]); if (least == 0) break; }
+                if (least > 0) for (size_t j = 0; j < m[0].size(); j++) for (int o = 0; o < 5; o++) {
+                    const double a = m[size_t(kInOrder[o])][j], b = m[size_t(kInOrder[o + 1])][j];
+                    if (std::abs(b - a) > most && std::max(a, b) > 0) { most = std::abs(b - a); wide = o; }
+                }
+            }
+        }
+        if (wide < 0) return 1;
+        const double s = (kStage[kInOrder[wide]] + kStage[kInOrder[wide + 1]]) / 2;
+        Values x(static_cast<size_t>(n), 0.), d(static_cast<size_t>(n), 0.);
+        for (int p = 0; p < 6; p++) { const double l = share(s, p); for (int i = 0; i < n; i++) { x[size_t(i)] += l * xs[size_t(p)][size_t(i)]; d[size_t(i)] -= l * k[size_t(p)][size_t(i)]; } }
+        const auto was = memory();
+        for (const auto& q : devices) { seen_by(*q, x, u); q->last = u; }  // as it is there, and not held back on the way from elsewhere
+        look(x, t + s * h, 1, 0, true);
+        bool near_enough = true;
+        if (triangles(4 / h)) {
+            for (int i = 0; i < n; i++) d[size_t(i)] -= iv[size_t(i)];
+            now->solve(d);
+            for (int i : mind) near_enough = near_enough && std::abs(d[size_t(i)]) <= kBends * tol(i);
+        }
+        memory(was);
+        return near_enough ? 1 : corner < 1 ? std::max(corner, 0.01) : s;
+    }
+    static constexpr double kBends = 20;  // so many times what the end of a step may be off, a curve through its points may be
     // Does a part do something between the points of a step that none of them sees? What it looks at is a smooth curve through the six, so its top is known, and what the part does there too. Where that would move a volt by more than
     // it may be off: as a part of the step, where that is. 1: nothing
     double between(const std::array<Values, 6>& xs, const double* at, double t, double h) {

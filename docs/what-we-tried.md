@@ -443,6 +443,12 @@ Each step has six points, and peaks and averages come from the polynomial throug
 
 A peak detector that conducts for 1 µs at the top of a sine was missed by some of the solutions. The junction voltage is smooth even if the current isn't. So the solver interpolates it, finds its maximum between the points, and evaluates the device there.
 
+### Corners inside a step
+
+When a diode starts to conduct between two points, the current is zero before that moment and rises in a straight line after it. The polynomial through the six points overshoots: a supply showed 0.06 A flowing backwards, with a bound of 0.016 A. The points themselves give no sign of it, because their divided differences fall as they do for a smooth curve. The solver now inserts a point of the polynomial halfway between two points into all circuit equations, and checks how far one Newton step moves it.
+
+The corner of a function such as `min(2, V(a))` has an exact time. The step now ends there, where the solver used to approach it with ever shorter steps.
+
 ### Steps that are too short
 
 After a switch closed next to a 550 µF capacitor, the steps went down to 1e-28 s. The last digit of the charge, divided by such a step, looks like a large current, and the step control reacted with even shorter steps. Estimating that rounding error and allowing for it wasn't enough: of 160 generated converters, nine still stopped without an answer.
