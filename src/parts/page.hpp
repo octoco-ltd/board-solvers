@@ -126,7 +126,7 @@ const aim=(f,at,z)=>({x:at[0],y:at[1],z});
 
 // What is painted
 let asked=0;
-async function paint(){const mine=++asked;const high=await stage.show(state,mode==="volts",net);if(mine!==asked)return;
+async function paint(){const mine=++asked,busy=on=>$("space").setAttribute("aria-busy",on);busy(true);const high=await stage.show(state,mode==="volts",net);if(mine!==asked)return;busy(false);
   press(whats,mode==="amps"?0:1);const c=COLOURS[mode];$("ramp").style.background="linear-gradient(90deg,"+c.join()+")";
   const v=mode==="volts";$("t0").textContent=v?"0 V":"0";$("t1").textContent=v?volts(high/2):dense(high/4);$("t2").textContent=v?volts(high):dense(high)+" and above";bars()}
 const whats=buttons("what",ac?["Current density"]:["Current density","Voltage drop"],i=>{mode=i?"volts":"amps";paint()});

@@ -1,5 +1,5 @@
 """Chrome or Chromium without a window, to open a page as a person does. Python alone does it, over the pipe that Chrome keeps for its own test tools."""
-import fcntl, json, os, pathlib, select, shutil, subprocess, sys, tempfile, time
+import fcntl, json, os, pathlib, re, select, shutil, subprocess, sys, tempfile, time
 
 NAMES = (os.environ.get("CHROME", ""), "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/opt/pw-browsers/chromium")
 # Draws without a graphics card, so that every machine shows the same
@@ -10,6 +10,10 @@ START = "import os, sys\nos.dup2(int(sys.argv[1]), 3)\nos.dup2(int(sys.argv[2]),
 
 def find():
     return next((path for path in (shutil.which(name) for name in NAMES if name) if path), None)
+
+
+class Gone(ValueError):
+    """The page went to another one, or loaded again, before it answered."""
 
 
 class Browser:
@@ -47,7 +51,7 @@ class Browser:
                 one, self.rest = self.rest.split(b"\0", 1)
                 said = json.loads(one)
                 if said.get("id") == mine:
-                    if "error" in said: raise ValueError(f"{what}: {said['error']['message']}")
+                    if "error" in said: raise (Gone if re.search("navigated|context", said["error"]["message"]) else ValueError)(f"{what}: {said['error']['message']}")
                     return said["result"]
                 self.heard(said.get("method"), said.get("params", {}))
             if not select.select([self.back], [], [], max(0, end - time.monotonic()))[0]: raise ValueError(f"the browser didn't answer {what} within {seconds} s")
@@ -69,10 +73,12 @@ class Browser:
 
     def until(self, look, what, seconds=40):
         end = time.monotonic() + seconds
-        while not (found := look()):
-            if time.monotonic() > end: raise ValueError(f"no {what} within {seconds} s")
+        while time.monotonic() < end:
+            try:
+                if found := look(): return found
+            except Gone: pass
             time.sleep(0.05)
-        return found
+        raise ValueError(f"no {what} within {seconds} s")
 
     def open(self, page, hash=""):
         self.ask("Page.navigate", url=pathlib.Path(page).resolve().as_uri() + hash)

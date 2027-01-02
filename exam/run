@@ -864,12 +864,12 @@ def chrome(*how, **more):
 
 
 def settled(b):
-    """Waits until the board stands still: the marks on it say where it is."""
+    """Waits until the board is painted and stands still: the marks on it say where it is. By frames and not by time, for a slow machine draws one in a second."""
     was = [None]
     def same():
-        now = b.js("new Promise(done => setTimeout(() => done([...document.querySelectorAll('#pins button')].map(e => e.style.transform).join()), 150))")
+        now = b.js("""new Promise(done => { const after = n => n ? requestAnimationFrame(() => after(n - 1)) : done(document.getElementById("space").ariaBusy !== "true" && [...document.querySelectorAll("#pins button")].map(e => e.style.transform).join()); after(3) })""")
         was[0], before = now, was[0]
-        return now == before
+        return now is not False and now == before
     b.until(same, "rest")
 
 
@@ -919,7 +919,7 @@ def in_a_browser(program, name):
                     b.js(f"document.querySelectorAll('#states button')[{s}].click()")
                     for volts in (False, True):
                         b.js(f"document.querySelectorAll('#what button')[{int(volts)}].click()")
-                        b.js("new Promise(done => setTimeout(done, 400))")
+                        settled(b)
                         ramp = [tuple(map(int, c)) for c in re.findall(r"rgb\((\d+), (\d+), (\d+)\)", b.js("document.getElementById('ramp').style.background"))]
                         scale = [tuple(a + (z - a) * i / 100 for a, z in zip(*pair)) for pair in zip(ramp, ramp[1:]) for i in range(100)]
                         top = measured(b.js("document.getElementById('t2').textContent"), "V" if volts else "A/mm²")
@@ -957,9 +957,13 @@ def in_a_browser(program, name):
     pressed = lambda b: b.js("[...document.querySelectorAll('[aria-pressed=true]')].map(e => e.textContent)")
     middle = lambda b, of, i=0: b.js(f"(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelectorAll({json.dumps(of)})[{i}].getBoundingClientRect())")
     holes = lambda b: re.findall(r"undefined|NaN|null|\[object", words(b, "#tables"))
-    lose = lambda b: b.js("document.getElementById('space').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()")
-    again = lambda b: b.until(lambda: b.js("history.state?.back === null && " + READY), "second start")
-    without = lambda b: b.until(lambda: b.js("document.body.classList.contains('bare')"), "way without graphics", 15)
+    lose = lambda b: b.js("window.lost = true; document.getElementById('space').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()")
+    again = lambda b: b.until(lambda: b.js(f"(!window.lost && {READY} || document.body?.classList.contains('bare')) && document.body.className + '.'"), "second start")
+    def without(b):  # as soon as it has its graphics they are gone again, until it gives up
+        for _ in range(3):
+            lose(b)
+            if "bare" in again(b): return
+        raise ValueError("a page that keeps losing its graphics loads again for ever")
     heads, first = answer["maps"]["heads"], answer["maps"]["first"]
     with chrome(1200, 800, before="navigator.clipboard.writeText = async t => { window.copied = t }") as b:
         b.open(page)
@@ -987,6 +991,7 @@ def in_a_browser(program, name):
         b.key("c")
         must("what is copied", b.until(lambda: b.js("window.copied"), "copy") and looks[1]["title"] in b.js("window.copied") and "Board browser-1.kicad_pcb" in b.js("window.copied"))
         b.key("v")
+        settled(b)
         must("V changes what is shown", ("Voltage drop" in pressed(b)) != (looks[1]["show"] == "volts"))
         b.key("2")
         must("2 puts the layers together", "Stacked" in pressed(b))
@@ -1005,6 +1010,7 @@ def in_a_browser(program, name):
         b.click(*middle(b, "#layers button", 2))
         b.click(*middle(b, "#tour button", 2))
         b.key("v")  # not what this one shows by itself
+        settled(b)
         here = lambda: [pressed(b), chosen(b), words(b, "#title")]
         before = here()
         # A page in the background can lose its graphics. It loads again, goes back to the same place, and doesn't do that for ever
@@ -1012,7 +1018,6 @@ def in_a_browser(program, name):
         again(b)
         settled(b)
         must(f"back where it was: {before} {here()}", here() == before)
-        lose(b)
         without(b)
         b.click(*middle(b, "#states button", first))
         must("without graphics there are numbers", "stopped working" in words(b, "#drawer") and words(b, "#tables").startswith("State " + answer["states"][first]))
@@ -1031,9 +1036,6 @@ def in_a_browser(program, name):
         must(f"large enough for a finger: {small}", not small)
         b.key("n")
         must("the keys reach the numbers", b.js("document.activeElement.id") == "close")
-        lose(b)
-        again(b)
-        lose(b)
         without(b)
         b.js("new Promise(done => setTimeout(done, 300))")  # nothing may go on in the background
         must(f"no errors on a phone: {b.errors[:1]}", not b.errors)
@@ -2802,7 +2804,7 @@ SLOW = {"what it says between two edges": 120, "a net that begins on a sliver of
         "a track over the rim of its plane": 16, next(iter(CURRENTS)): 15, "the same for alternating current": 15, "what it says where it begins with large cells": 14, "what to change on the co2-light": 14,
         next(iter(COUPLING)): 13, "two coils that charge without a wire": 13, "current that spreads between planes": 13, "which capacitor or via helps most": 11, "the return current on gander": 11,
         "alternating current, states and supplies": 9, "one change at a time": 9, "what it says of a track over a large plane": 9, next(iter(WHY)): 9, "what it says of current that spreads": 8,
-        next(iter(CIRCUITS)): 7, BROWSER[0]: 20, BROWSER[1]: 12, "what happens at a slanted edge": 6, EQUATIONS[0]: 6, "two vias between planes": 6}
+        next(iter(CIRCUITS)): 7, BROWSER[0]: 30, BROWSER[1]: 12, "what happens at a slanted edge": 6, EQUATIONS[0]: 6, "two vias between planes": 6}
 
 
 def passed():
