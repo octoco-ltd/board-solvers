@@ -1,59 +1,80 @@
 # Board solvers
 
-Ask what a circuit board will do before it is made. You give a KiCad board and a few lines that say what draws current. You get the
-voltage at every pin, the current in every track and via, **what to change first**, and how far off each of those numbers can be.
+[![CI](https://github.com/octoco-ltd/board-solvers/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/octoco-ltd/board-solvers/actions/workflows/ci.yml)
+[![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache_2.0-blue)](LICENSE)
+![C++23, no dependencies](https://img.shields.io/badge/C%2B%2B23-no_dependencies-blue)
+![Linux and macOS](https://img.shields.io/badge/Linux_%7C_macOS-blue)
 
-Built by [Octoco](https://octoco.ltd), who build software, hardware and IoT products.
+Electrical simulation for KiCad boards, from the command line. Point it at a `.kicad_pcb` file and a short text file with the loads, and it calculates voltage drop, current density, loop inductance and PDN impedance. It also ranks the layout changes that would help most, and gives an error bound with every result.
 
-Made for AI agents and people who design boards: C++ without libraries, no network, and an answer in 0.2 to 2 seconds for most boards, up to 14 for the largest we know. Alternating current takes 1 to 10 seconds for one frequency on most boards, and up to 45 on the largest ones.
+The solvers are C++23 programs without dependencies, made to be run by engineers and AI agents after every layout change. `dc` solves most boards in a few seconds. `ac` takes from a second to about a minute per frequency, and minutes for a PDN sweep on a large board.
 
-| Solver | Answers | State |
+<table><tr>
+<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/volts-dark.png"><img alt="Top layer of a fan controller, coloured by voltage drop, up to 45 mV at the end of the supply track" src="docs/pictures/volts-light.png"></picture></td>
+<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/current-dark.png"><img alt="The same layer at 100 kHz, coloured by current density. The current concentrates between the regulator, its diode and its input capacitor" src="docs/pictures/current-light.png"></picture></td>
+</tr><tr>
+<td><code>dc</code>: voltage drop on a 24 V fan controller</td>
+<td><code>ac</code>: current in its switching loop at 100 kHz</td>
+</tr></table>
+
+| Solver | What it calculates | Status |
 |---|---|---|
-| `dc`: direct current in copper | Voltage at every pin, current in every track, via and area, what gets lost, what to change first | works |
-| `ac`: alternating current in copper | What a loop takes to drive (ohms and henries over frequency), what each capacitor carries and which helps most, where the return current flows, capacitance between nets, printed coils and wireless charging, the copper as a network for SPICE | works; not reviewed yet |
-| Circuits | Start-up, ripple, stability | planned |
-| Fields | Impedance, differential pairs, crosstalk, antennas | planned |
-| Heat | How warm every part gets | planned |
+| `dc` | Voltage drop (IR drop), current in every track, via and zone, copper losses, the changes that reduce the drop most | Ready |
+| `ac` | Loop resistance and inductance over frequency, PDN impedance, current in each decoupling capacitor, return paths, capacitance between nets, printed and wireless charging coils, SPICE export | Ready |
+| Circuits | Start-up, ripple, stability, tolerances | In progress |
+| Fields | Track impedance, differential pairs, crosstalk, antennas | Planned |
+| Heat | Temperature of components and copper | Planned |
 
-## Try it
+`dc` uses adaptive finite elements on the exact copper outlines. `ac` adds the magnetic coupling between all mesh cells, without radiation or propagation delay. It is therefore limited to boards much smaller than the wavelength.
 
-We build with [FTLC](https://github.com/rysana-os/ftlc), a C++ compiler that makes a solver in about a second: 20 to 40 times faster than Clang or GCC on the same machine. So your agent can change the
-solver, build it and ask again without waiting. On Linux or macOS:
+## Quick start
 
 ```sh
-git clone https://github.com/octoco-ltd/board-solvers && cd board-solvers && mkdir -p build
-tools/ftlc-latest.sh                     # installs the newest FTLC, only from its official project
-tools/ftlc -O3 -o build/dc src/dc.cpp
+git clone https://github.com/octoco-ltd/board-solvers
+cd board-solvers && mkdir -p build
+tools/ftlc-latest.sh                      # installs the FTLC compiler in ~/.local/share/ftlc
+tools/ftlc -O3 -o build/dc src/dc.cpp     # takes about half a second
 build/dc examples/fan-controller/fan-controller.kicad_pcb examples/fan-controller/question.txt --why J3.1 --against J3.2
 ```
 
-No FTLC for your machine, or would you rather use your own compiler? Any that knows C++23 will do (GCC 14, Clang 18, Xcode 16 and later): `c++ -std=c++23 -O3 -pthread -o build/dc src/dc.cpp`.
-The answers are the same, you only wait longer for the build.
+[FTLC](https://github.com/rysana-os/ftlc) is a fast C++ compiler for Linux, with experimental support for macOS. GCC 14, Clang 18 and Xcode 16 (or later) work too, and take about 20 seconds:
 
-The question says what sits between the pins. This one is a 24 V fan controller with 3 A for the fan and 3 A at 5 V:
+```sh
+c++ -std=c++23 -O3 -pthread -ffp-contract=off -o build/dc src/dc.cpp
+```
+
+Windows isn't supported yet. WSL may work, but we haven't tested it.
+
+The question file is a small netlist of the supplies, loads, fuses, diodes and switches between the pins. This is the one for the fan controller, with 3 A for the fan, 3 A at 5 V, and two states of the switching regulator:
 
 ```
 pin     conducts  not
-J1.1    J1.2    volts   24              # the supply: plus first
-F1.1    F1.2    ohms    0.005           # the fuse
-D1.2    D1.1    drop    0.4             # a diode
-J3.1    J3.2    amps    3               # the fan
+J1.1    J1.2    volts   24
+F1.1    F1.2    ohms    0.005
+D1.2    D1.1    drop    0.4
+J3.1    J3.2    amps    3
+Q1.3    Q1.2    ohms    0.02
+U1.1    U1.2    ohms    0.05    open
+D2.2    D2.1    drop    0.4
+L1.1    L1.2    ohms    0.03
+J2.1    J2.2    amps    3
 ```
 
-And this is part of the answer: what takes the voltage on the way to the fan and back, and what helps most.
+`--why` breaks the voltage drop at the fan connector down by net and by track, then tests the changes that could reduce it. Shortened output:
 
 ```
 why   J3.1 against J3.2  state conducts  volts 23.42699  off by at most 0.00013  the copper takes 0.0830145
 lost  54.1%  volts 0.04491  net /BUS
 lost  20.6%  volts 0.01706  net /FAN-
-lost  10.4%  volts 0.008656  net /RAW
 takes 14.1%  volts 0.01171  net /BUS  track 107 74 to 108 63.8  F.Cu  2 wide  10.61 long  amps 5.16 to 5.963
 takes 11.7%  volts 0.009668  net /BUS  track 97 94 to 107 85  F.Cu  2 wide  16.07 long  amps 2.946
 change leaves 0.043945  off by at most 0.0002  47.1% less, volts 23.46605: twice the copper, F.Cu
-...
+change leaves 0.0753235  off by at most 0.00024  9.26% less, volts 23.43468: net /BUS  twice as wide, track 107 74 to 108 63.8  F.Cu  2 wide  10.61 long  amps 5.16 to 5.963
 ```
 
-The same board for alternating current: how large is the loop in which its regulator switches? That decides how hard the voltage rings.
+The fan gets 23.43 V, and the copper accounts for 83 mV of the drop. Going from 1 oz to 2 oz copper on the top layer would save 39 mV. Doubling the width of the worst track would save 8 mV.
+
+`ac` reads the same kind of file with a frequency range. This run gives the inductance of the regulator's switching loop, 7.4 nH at 21.5 MHz. That includes the ESL of the input capacitors. Without it, the copper alone has about 4.1 nH.
 
 ```sh
 tools/ftlc -O3 -o build/ac src/ac.cpp
@@ -61,50 +82,103 @@ build/ac examples/fan-controller/fan-controller.kicad_pcb examples/fan-controlle
 ```
 
 ```
-seen  U1.1 to U1.2  state switching  hertz 2.154e+07  ohms 0.09201  off by at most 0.0065  henries 7.1992e-09  off by at most 3.6e-10  size 0.9789  degrees 84.6
-part  C4.1 to C4.2  state switching  hertz 2.154e+07  amps 0.6577  degrees 179.1  volts 0.3969
+seen  U1.1 to U1.2  state switching  hertz 2.154e+07  ohms 0.08685  off by at most 0.0017  henries 7.417e-09  off by at most 9.6e-11  size 1.008  degrees 85.1
 ```
 
-**Your own board:** [docs/your-own-board.md](docs/your-own-board.md) says how to write the question and read the answer. [Other tools](docs/other-tools.md) for the same.
+Add `--picture page.html` for an interactive view of every layer, or `--answer a.json` for the full result as JSON. [Simulating your own board](docs/your-own-board.md) explains the question file and the output.
 
-`--picture page.html` writes a page with the current on every layer, for any browser. `--answer a.json` writes everything as
-JSON. `--help` says the rest, in pieces: `--help question` what a question can hold, `--help answer` what each line means.
+## Test results
 
-**Made for agents:**
+The test suite compares the solvers with formulas, published benchmarks, measured coils and finer meshes. It runs on every pull request with FTLC, GCC, Clang and Apple Clang. The last three skip the 40 tests that need downloads. A separate run injects faults into the solvers to check that the tests catch them.
 
-- `--check` looks before it solves, in a fraction of a second: what it read, what it takes for granted, every pin that is missing, and between how many seconds the answer will take.
-- It repeats your question in its own words ("takes 3 A out of /BUS and gives it back into /FAN-"), and says what looks odd, such as 500 A into one pin. A run that works and solves another problem is a common mistake.
-- It gives no number that nobody can vouch for. Where the file has copper that it can't use, or the board is too large for the frequency, the answer is "can't tell", and why. `--anyway` gives the number all the same.
-- A wrong pin, net, state or option is refused with the ones that there are.
-- Each answer names its source: fingerprints of the solver, the board and the question, and whether that solver passed the exam. One that you changed says so until it has.
-- The answer fits on a screen, what matters most first. The rest is in the JSON, or comes with `--all`.
-- `limit U3.5 U3.8 volts 3.2` in the question makes it judge: how much room is left, and the program ends with 3 when it isn't kept, or too near to tell. `accept ... because ...` keeps a place quiet that you looked
-  at and found good, until it gets worse.
-- `compare before.json after.json` says what got better and what got worse from one version of a board to the next, by the names of pins, parts and nets.
-- Nothing ever writes over a board, not through a link and not over one whose name is in capitals. A file that is there already is written over only if it is empty or one of these programs wrote it.
+<!-- tested: exam/report.py writes this -->
+**328 of 328 tests passed, 222 of 222 injected faults caught** ([CI run](https://github.com/octoco-ltd/board-solvers/actions/runs/53231500608) of 2027-01-02, commit [`d9ce7c6`](https://github.com/octoco-ltd/board-solvers/commit/d9ce7c6caf87c7b2b0b2b2eca474356820004068)).
 
-## Can I trust it?
+| | Compared with | Passed | Median error | 90% of errors below |
+|---|---|---|---|---|
+| **`dc`, direct current** | Formulas, an independent finite-element solver, KiCad's polygons, boards with up to 12 layers | 188 of 188 | 0.021% | 0.24% |
+| **`ac`, alternating current** | Formulas, filament models of the cross-section, measured coils | 65 of 65 | 0.83% | 5.1% |
+| **`net`, resistor networks** | IBM power grids with up to 953,000 nodes, networks calculated by hand | 56 of 56 | 5 microvolts | 7 microvolts |
+| **Command-line behaviour** | Expected output: limits, error messages, restated questions | 19 of 19 | | |
 
-Every answer says how far off it can be. `exam/run` checks that against problems with a known answer: formulas, published power grids with up to
-950,000 unknowns, and nine open-hardware boards of up to 12 layers. It also breaks the solver on purpose, in more than a hundred ways, to see
-whether the exam notices.
+Each test counts once, with its largest error. For `net`, only the IBM power grids are included in the errors.
+<!-- /tested -->
 
-- [docs/results.md](docs/results.md): how accurate and how fast, with the numbers
-- [docs/limits.md](docs/limits.md): **what it gets wrong or can't do.** Read this before you rely on an answer
-- [docs/what-we-tried.md](docs/what-we-tried.md): what worked, what didn't, and why it is built this way
+See the [test report](docs/test-report.md) for every test with its error, limit and run time, and [accuracy and speed](docs/results.md) for the background. To run the suite yourself, use `exam/run --offline`, or `exam/run "one via"` for a single test. It needs Python 3.11.
 
-An answer is as good as what goes in. The thickness of the copper and what the parts draw are often guesses. It doesn't replace a measurement.
+Independent AI agents also checked the error bounds of `dc` and `ac` on new problems. These results were outside their bound:
 
-## Change it
+| | Real boards | Generated shapes |
+|---|---|---|
+| `dc`, voltage | 0 of 4,312 nets on 12 boards | 7 of 3,027, by at most 0.1 percentage points |
+| `dc`, current density in zones | 7 of 14,781 zones on 12 boards | |
+| `ac`, resistance and inductance | 0 of 99 loops on 13 boards | 2 of 1,448, by 1.3% and 3.1% |
 
-These solvers are meant to be changed. Is your board unusual? Change the solver, or let your agent do it, and run the exam: it tells
-you at once when something that worked is broken. What the exam can't see is in [docs/limits.md](docs/limits.md). [CONTRIBUTING.md](CONTRIBUTING.md) has the rules, [GOAL.md](GOAL.md) what
-comes next and when a solver counts as finished, and [SOLVERS.md](SOLVERS.md) every use case we want to cover.
+For `dc`, the reviewer compared with its own solver. For `ac`, it did that for 355 of the shapes, and compared the other shapes and the loops with a finer mesh. The `dc` count leaves out 139 shapes that touch in a single point or are thinner than 0.02 mm, of which 17 were outside their bound. Both `ac` misses have since been fixed or are covered by a wider error bound. No board has been measured against these solvers in a lab yet. The reference measurements are of published coils.
 
-Every version also goes through the exam with GCC, Clang and Apple's compiler, so that the answers don't hang on one compiler.
+Read [known limits](docs/limits.md) before you rely on a result. It lists the shapes for which the error bound can be too small. The error bound covers the calculation, and doesn't cover wrong inputs such as the copper thickness or the load currents.
+
+## Speed
+
+Time for `dc` to solve every net of a board with 1 A through it, without reading the file, on a standard GitHub runner (4 cores, 16 GB). The fan controller is a complete run with its real loads.
+
+<!-- speed: exam/report.py writes this -->
+| Board | Layers | Nets | Mesh cells | Time |
+|---|---|---|---|---|
+| [Fan controller](examples/fan-controller), ten operating states | 2 |  |  | 224 ms |
+| [Bitaxe](https://github.com/skot/bitaxe), Bitcoin miner | 4 | 61 | 555,084 | 722 ms |
+| [ULX3S](https://github.com/emard/ulx3s), FPGA board | 4 | 287 | 2,754,552 | 2.8 s |
+| [Jetson Nano carrier](https://github.com/antmicro/jetson-nano-baseboard) | 8 | 340 | 2,983,460 | 3.3 s |
+| [OpenESC](https://github.com/OpenDrone-hw/OpenESC-30x30), four motor drivers | 6 | 152 | 1,785,190 | 3.6 s |
+| [Zynq SoM](https://github.com/pinguz97/Zynq-SoM), computer module | 8 | 393 | 3,476,872 | 3.8 s |
+| [ButterStick](https://github.com/butterstick-fpga/butterstick-hardware), FPGA board | 8 | 317 | 3,465,651 | 4.8 s |
+| [ThunderScope](https://github.com/EEVengers/ThunderScope), oscilloscope | 6 | 475 | 7,088,335 | 15.7 s |
+| [Jetson AGX Thor carrier](https://github.com/KiCad/kicad-source-mirror/tree/master/demos/jetson-agx-thor-baseboard) | 10 | 883 | 10,742,624 | 21.6 s |
+| [VME-WREN](https://github.com/KiCad/kicad-source-mirror/tree/master/demos/vme-wren), timing card | 12 | 1,307 | 13,828,072 | 24.6 s |
+<!-- /speed -->
+
+With `--memory`, a second run only recalculates the nets that changed. After one track changed on a 4-layer board, that took 0.05 s for half of the nets and 0.15 s for the slowest.
+
+`ac` takes longer, and the time depends on how much copper is close to the loop. For one frequency: 1.2 s for the switching loop of the fan controller, 45 s for a supply loop on the Jetson Nano carrier, and 56 s on a 10-layer board with 14,000 vias. These times and the ones for `--memory` are from a 4-core 2.1 GHz Xeon.
+
+The solvers are meant to be modified, so build time matters as well. With `-O3` on an Apple M3 Pro:
+
+| Compiler | `dc` | `ac` |
+|---|---|---|
+| FTLC 0.6.2 | 0.35 s | 0.56 s |
+| Apple Clang 21 | 17 s | 19 s |
+
+The resulting programs run at about the same speed.
+
+## Using it with AI agents
+
+- `--check` reads the inputs in a fraction of a second. It lists missing pins and assumptions, and estimates the run time.
+- The output restates the question ("takes 3 A out of /BUS and gives it back into /FAN-"), so an agent can spot a wrong connection.
+- If a result can't be trusted, the program says "can't tell" and gives the reason.
+- Limits in the question file, such as `limit U3.5 U3.8 volts 3.2`, set the exit code. `compare` shows what improved or got worse between two versions of a board.
+- The solvers never write to the board file.
+
+More in [using the solvers from an agent](docs/for-agents.md). Our [hardware design skills](https://github.com/octoco-ltd/hardware-agent-skills) for agents already use both solvers. In [a test with 24 questions](https://github.com/octoco-ltd/hardware-agent-skills/blob/master/evals/README.md) about third-party boards, an agent answered 24 correctly in 43 minutes with the skill, and 23 in 128 minutes without it. That was one run of each, on a machine shared with other work, so treat the times as rough.
+
+## Documentation
+
+- [Simulating your own board](docs/your-own-board.md): the question file, the options and the output
+- [Known limits](docs/limits.md)
+- [Accuracy and speed](docs/results.md), and the [test report](docs/test-report.md)
+- [Using the solvers from an agent](docs/for-agents.md)
+- [Use cases and code structure](SOLVERS.md)
+- [Roadmap](GOAL.md) and [changelog](CHANGELOG.md)
+- [Design notes](docs/what-we-tried.md): what worked, what didn't, and why
+- [Other tools](docs/other-tools.md) for voltage drop analysis
+
+## Contributing
+
+The most useful contribution is a board or formula that a solver gets wrong. Please [open an issue](https://github.com/octoco-ltd/board-solvers/issues/new/choose) with the smallest file that shows it. For code changes, see [CONTRIBUTING.md](CONTRIBUTING.md). Agents that change the code should also read [AGENTS.md](AGENTS.md).
 
 ## Licence
 
-Copyright 2026 Octoco. [Apache 2.0](LICENSE), also for the made-up boards, the questions and the known answers. Our own boards in `boards/` and `examples/` have a `LICENSE.txt` in each
-zip or folder: the design is free to use, the KiCad symbols, footprints and 3D models in it are CC BY-SA 4.0 with KiCad's exception for designs. The exam fetches other people's boards
-from their makers; they aren't in this repository.
+[Apache 2.0](LICENSE). Copyright 2026 Octoco.
+
+The boards in `boards/` and `examples/` have their own `LICENSE.txt`. Their designs are free to use. The KiCad symbols, footprints and 3D models in them are CC BY-SA 4.0 with KiCad's exception for designs. The test suite downloads third-party boards from their publishers, and they aren't included here.
+
+Developed by [Octoco](https://octoco.ltd), a software, hardware and IoT company.

@@ -10,19 +10,19 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(Threads REQUIRED)
 
-# Every solver is one source file with the headers beside it. No other libraries.
-foreach(solver dc net)
+# Each program is one source file plus headers, without other libraries.
+foreach(solver dc ac net compare)
   add_executable(${solver} src/${solver}.cpp)
   target_link_libraries(${solver} PRIVATE Threads::Threads)
   if(NOT MSVC)
-    # The answers have to be the same with every compiler: no fused multiply-add behind our back.
+    # No fused multiply-add, so that every compiler gives the same results.
     target_compile_options(${solver} PRIVATE -ffp-contract=off)
   endif()
 endforeach()
 
-install(TARGETS dc net)
+install(TARGETS dc ac net compare)
 
-# The exam builds the solvers itself, once with each compiler it is given.
+# The test suite builds the solvers itself, once with each compiler.
 enable_testing()
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)

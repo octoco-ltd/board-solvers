@@ -1,18 +1,17 @@
-# Boards with known answers
+# Test boards
 
-Our own boards as KiCad files, and the answers our earlier solvers gave. A new solver has to match them, or show why the old answer was wrong.
+KiCad boards with reference results from older solvers. A new solver has to match them, or show why the old result was wrong.
 
-| File | Holds |
+| File | Contents |
 |---|---|
-| `*-kicad.zip` | the board, with its `LICENSE.txt` |
-| `current.json` | current in, volts lost and heat for ten settings of the board |
-| `flow.bin` | the current everywhere on the board, gzipped |
-| `fan-controller/switching.json`, `heat.json` | the switching loop, and the temperatures |
-| `gander/return.json` | the way back of the clock's current at 41 frequencies |
-| `co2-light/lights.json` | what the firmware gives each light |
-| `loads/` | the questions the exam asks about boards, and answers in very small cells (`*.fine`) |
-| `odd/` | one made-up board with every oddity of the file format we know |
-| `fooled.zip` | 90 made-up boards that once fooled a solver, with voltages from a reviewer's own finite elements |
+| `*-kicad.zip` | The board, with its `LICENSE.txt` |
+| `current.json` | Input current, voltage drop and heat for ten operating states |
+| `flow.bin` | Current everywhere on the board (gzip) |
+| `fan-controller/switching.json`, `heat.json` | The switching loop, and the temperatures |
+| `gander/return.json` | Return current of the clock track at 41 frequencies |
+| `co2-light/lights.json` | Current that the firmware sets for each LED |
+| `loads/` | Question files for the boards in the test suite, and results from a very fine mesh (`*.fine`) |
+| `odd/` | A board drawn for the tests, with every unusual feature of the file format that we know of |
+| `fooled.zip` | 90 generated boards that an earlier version got wrong, with voltages from the finite-element solver of a reviewer (an AI agent) |
 
-**Licence.** The designs of our boards are free to use, change, make and sell. The KiCad symbols, footprints and 3D models in them are by their authors, some of them changed:
-CC BY-SA 4.0 with KiCad's exception for designs. All else in this folder is Apache 2.0, like the code. More boards of ours are at [sheetsdata.com](https://sheetsdata.com).
+**Licence.** The board designs in this folder are free to use, change, make and sell. The KiCad symbols, footprints and 3D models in them belong to their authors, and some were modified: CC BY-SA 4.0 with KiCad's exception for designs. Everything else in this folder is Apache 2.0, like the code.

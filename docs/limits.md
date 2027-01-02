@@ -1,61 +1,86 @@
-# What it gets wrong, or can't do
+# Known limits
 
-Found by reviewers who tried to break it, with thousands of made-up shapes and every net of twelve real boards. On the real boards no voltage was
-further off than the answer said. What is left:
+Where the solvers are less accurate than their error bound says, and what they can't model. Most of this comes from independent reviewers (AI agents) who tried to break them with thousands of generated shapes and every net of twelve real boards. On the real boards every voltage from `dc` was inside its error bound.
 
-## Direct current in copper
+## `dc`: direct current in copper
 
-- Two tracks that part at less than about 3 degrees: up to 2% off where it says 0.5%. What lies between them there is narrower than anybody can etch.
-- A slit of 20 micrometres or less can be joined at one spot where it leaves the copper between two scan lines and large cells lie next to small ones: in 6 of 300 made-up cases, with
-  cells mixed at random (`cut or whole` in the exam, whose limit of 1 in 20 was set after seeing that). Of 240 single slits of 2 and 5 micrometres 8 were further off than they said, the worst 0.9%.
-- The current for each mm in a filled area right next to a pad is often too high by 10 to 30% where it says 4 to 15%. On twelve real boards 7 of 14,781 areas were further off than they
-  said: one for a fault that is repaired since, five by being 6 to 9% off, and one 46%.
-- Pads of 0.06 to 0.2 mm across in a disc of about a millimetre, in a large net: 14 of 300 are further off than they say, the worst of all 300 0.24% off. (With 8 scan lines in a cell 34, the worst 0.51%.)
-- Slits of a micrometre in a large net: 10 of 793 are further off than they say: nine by at most 0.8%, one that lies nearly level 1.8%. One that lies within a degree of level can be refused as "not joined" though copper goes round its end (9 of 800).
-  Wider slits, of 0.026 mm and more, aren't (2 of 144,000).
-- Copper under 0.01 mm wide isn't looked for, nor a neck that two shapes form together. Where a drill just touches the edge of the copper, a micrometre decides the answer.
-- Copper that touches in exactly one point is taken as joined, or partly: vias of 0.6 mm at 0.6 mm from one another, or a via's ring that just touches the next track. 0.1 micrometre
-  decides between two right answers there, and it doesn't say so. Of 139 such made-up shapes, or ones thinner than 0.02 mm, 17 were further off than they said. None seen on twelve real boards.
-- With `--certain 2` (rougher than usual: 2% allowed): of 128 pads that copper nearly joins, one share is further off than it says (0.10 A of 20, says 0.07). At 1 and finer none is.
-- The current through a via, where an area reaches only part of its bare wall: up to 0.8% of the net's current off where it says 0.2 to 0.4%, in 4 of 114 made-up nets. Not on the twelve real boards.
-- In a question with loads and supplies between the pins (a circuit), one of 1,414 figures was further off than it said: a voltage between two pins of one net, 0.38% off where it says 0.28%.
-- Memory: all nets of a board of 12 layers with 1,307 nets and two states take about 5 GB.
+The solver measures the copper in each mesh cell along at least 16 scan lines. Very narrow gaps can fall between two of them.
 
-## Alternating current in copper
+### Shapes that can exceed the error bound
 
-- **Only for boards much smaller than the wavelength.** Every current goes round in the copper, none through the air. Where the pins you ask about lie more than a tenth of a wavelength apart (at 100 MHz about 15 cm), the answer is "can't tell"; `--anyway` gives what the copper alone does.
-- Copper of other nets, and copper on no net, answers with currents of its own where one can go round in it: areas, rings of track, many small areas that touch, two layers that vias join at both ends. A track that only
-  branches is left out, and so is everything further from the driven copper than 5 mm and a fifth of its size. Holes and rings of less than 1 to 25 mm2, by the size of the loop, don't count as ways round.
-- The ohms at high frequency are the least certain: they come from a layer of copper a few micrometres thin, and how the current crowds at an edge was learnt from straight strips. Allow 2 to 6% at 100 MHz. Rough copper adds 10 to 50% there, and
-  that isn't in it.
-- A track less than one and a half times as wide as it is thick, such as 0.15 mm in copper of 0.14 mm, carries current down its sides, and two flat faces can't show that: above a few skin depths its ohms are 5 to 8% too low, at an angle up to 20%.
-  The answer says so, and smaller cells don't help. Less than 1.3 times as wide, as 0.1 mm in copper of 0.1 mm, it also has 10 to 20% too few henries below a few skin depths, and the answer gives them that much room.
-- Between two edges with fewer than ten cells in the gap the ohms at high frequency are less sure. The answer says so, and asks for smaller cells where the current is large.
-- On a large board, such as a computer module with ten layers and 14,000 vias, it stops at about 100,000 cells and says what that leaves open: 3 to 6% in the ohms and 3 to 7% in the henries of the supply loops that we tried there. `--certain 0.5` allows more cells: half of that, in twice the time.
-- `--network` solves both ends of the range and puts the frequencies between together from those: within 0.5% of the volts, but the ohms alone can be 5% off there.
-- `--network` shares the capacitance between two nets out over their pins, and its pins are those in the question. `--change` takes one line with amps; of a second via it only counts what the first one's own ohms and henries lose, so a real one brings more: 2.7% where it said 1.1%. Taking a via away is within 1%.
-- The current of a part enters evenly over its pad, and at the end of its leg. The metal of the part itself, and the loop from its pads up into it, are what you give with `henries`.
-- What flows from net to net through the laminate isn't in the ohms and henries. `--farads` gives the capacitance on its own, and `--network` puts both together for a circuit. All laminate counts as one, and solder mask is left out: a track on the outside
-  under mask has a little more than it says.
-- `limit ... dip 0.05 jump 2` compares the ohms at every frequency with the dip over the jump. One jump then dips no further than that: so in 400 made-up supplies, each worked out over time. Jumps that come again and again at the
-  worst moments went up to 1.5 times as far. And the highest frequency of the question has to be as fast as the jump: about 0.35 over the time it takes, so 350 MHz for a nanosecond. The chip's own capacitance is a line that you give.
-- The volts between two pieces of copper that nothing joins are set by capacitance: a meter there is refused. End the track with what is at its far end, as `ohms`.
-- How long a question takes shows only while it is solved. `--check` gives a range that held for every question so far, and it is wide: often 0.1 to 100 s.
-- A diode or a transistor is what you say it is at that moment: so many ohms.
-- Where a current has no other way than through two or more parts of over a megohm each, it is refused. A single one is fine.
-- A sheet of ferrite goes on for ever to the sides and loses nothing. Its mu is at most 10,000; beyond that hardly anything changes. A real one has to reach well beyond the coil, and adds ohms of its own.
-- A coil's own capacitance isn't in it. Near its resonance the measured henries rise: 5% at a fifth of that frequency.
+| Shape | How far off |
+|---|---|
+| Two tracks that separate at an angle of less than about 3 degrees. The gap at that point is narrower than anyone can etch | up to 2%, with a bound of 0.5% |
+| A slit of 20 micrometres or less, where it leaves the copper between two scan lines and large mesh cells lie next to small ones. It can be bridged at one spot | 6 of 300 generated cases with a random mix of cell sizes (test `cut or whole`, whose limit of 1 in 20 was set after this result). Of 240 single slits of 2 and 5 micrometres, 8 exceeded the bound, the worst 0.9% off |
+| Slits of a micrometre in a large net | 10 of 793 exceed the bound: nine by at most 0.8%, and one that is nearly horizontal by 1.8% |
+| Slits of a micrometre within a degree of horizontal | 9 of 800 were rejected as "not joined", although there is copper around the end. With slits of 0.026 mm and wider it was 2 of 144,000 |
+| Pads of 0.06 to 0.2 mm across in a disc of about a millimetre, in a large net | 14 of 300 exceed the bound. The worst of all 300 is 0.24% off (with 8 scan lines in a cell: 34, the worst 0.51%) |
+| Copper that touches in exactly one point, such as 0.6 mm vias 0.6 mm apart, or an annular ring that just touches the next track. It counts as joined, or partly joined, without a warning. Moving the copper by 0.1 micrometre changes the correct result from joined to separate | 17 of 139 generated shapes, including ones thinner than 0.02 mm. None on the twelve real boards |
+| A drill that just touches the edge of the copper | a micrometre decides the result |
 
-## What isn't read from a board
+### Values that can exceed the error bound
 
-Checked against KiCad's own polygons: on 11 boards and one with every oddity we know (`boards/odd`), the copper
-of each layer is the same within 0.2%, mostly within 0.03% (`exam/areas.tsv`).
+- **Current density in a zone right next to a pad** is often 10 to 30% too high, with a bound of 4 to 15%. On twelve real boards, 7 of 14,781 zones exceeded the bound: one because of a fault that has been fixed, five that were 6 to 9% off, and one that was 46% off.
+- **Via current** where a zone reaches only part of the bare via barrel: up to 0.8% of the net's current, with a bound of 0.2 to 0.4%, in 4 of 114 generated nets. None on the twelve real boards.
+- **Questions with loads and supplies between pins (circuits):** one of 1,414 values exceeded its bound, a voltage between two pins of one net that was 0.38% off with a bound of 0.28%.
+- **With `--certain 2`**, which allows 2% instead of the default 0.5%: of 128 pads that copper nearly joins, one current share exceeded its bound (0.10 A of 20 A, with a bound of 0.07 A). With 1 or finer, none did.
 
-- It refuses, with the reason: back-drilled vias and pads, dashed lines and hatched fills in copper, Bezier curves, KiCad 5.
-- It says so and leaves out: texts and other things drawn on copper layers. They are on no net.
-- Net ties and closed solder bridges join their nets into one here, and it says so. KiCad's checker keeps them apart.
-- Through-hole pads that a file from before KiCad 10 lists on the outer layers only: KiCad 10 gives them copper on every layer, we don't.
+### Not checked
 
-## What no solver here can know
+The solver doesn't look for copper narrower than 0.01 mm, or for a narrow neck that two shapes form together.
 
-Copper thickness, laminate, what a part really draws, and the air round the board. An answer is as good as what goes in.
+### Memory
+
+All nets of a 12-layer board with 1,307 nets and two states take about 5 GB.
+
+## `ac`: alternating current in copper
+
+### Where it applies
+
+- **Only for boards much smaller than the wavelength.** All current flows in the copper, and nothing radiates. If the pins you ask about are more than a tenth of a wavelength apart (about 15 cm at 100 MHz), the result is "can't tell". `--anyway` calculates what the copper alone does.
+- Floating copper and copper of other nets carries induced currents where there is a loop: zones, rings of track, groups of small zones that touch, two layers joined by vias at both ends. Left out are tracks that only branch, anything further from the driven copper than 5 mm plus a fifth of its size, and holes and rings smaller than 1 to 25 mm² (depending on the size of the loop).
+- Diodes and transistors are fixed resistances, with the value that you give for that moment.
+- Current enters a component evenly over its pad, or at the end of its lead. Include the component's own metal, and the loop from the pads up into it, as `henries`.
+- Displacement current between nets isn't included in the resistance and inductance. `--farads` calculates the capacitance separately, and `--network` combines both for circuit simulation. All laminate is treated as one material, and solder mask is ignored, so an outside track under mask has slightly more capacitance than reported.
+- If a current can only flow through two or more components of over a megohm each, the program stops with an error. One such component is fine.
+- It can't calculate the voltage between two pieces of copper that nothing connects, because capacitance sets that voltage. A meter there is rejected. Terminate the track with what is at its far end, as `ohms`.
+
+### Resistance at high frequency
+
+Resistance is the least certain result. The current flows in a layer of copper a few micrometres thick, and the model for current crowding at an edge was fitted to straight strips.
+
+- Allow 2 to 6% at 100 MHz. Copper roughness adds another 10 to 50% at that frequency, and isn't modelled.
+- A track less than 1.5 times as wide as it is thick, such as 0.15 mm in 0.14 mm copper, also carries current in its side walls, which the model of two flat faces can't represent. Above a few skin depths its resistance is 5 to 8% too low, and up to 20% for a slanted track. The error bound gets much wider there, without a separate warning. A finer mesh doesn't help.
+- At less than 1.3 times as wide as thick, such as 0.1 mm in 0.1 mm copper, the inductance below a few skin depths is also 10 to 20% too low. The error bound includes this.
+- Where a gap between two edges has fewer than ten mesh cells, the resistance is less certain. The error bound includes this, and the mesh is refined where the current is large.
+
+### Large boards
+
+- The mesh stops at about 100,000 cells, and the error bound includes what that leaves open. On a computer module with ten layers and 14,000 vias, that was 3 to 6% in the resistance and 3 to 7% in the inductance of the supply loops we tried. `--certain 0.5` allows more cells, which halves the error and doubles the time.
+- The run time is only known once it is solving. The estimate from `--check` was right for every question so far, but the range is wide, often 0.1 to 100 s.
+
+### `--network`, `--change` and PDN limits
+
+- `--network` solves both ends of the frequency range and interpolates between them. Voltages are within 0.5%, but the resistance alone can be 5% off in between.
+- `--network` divides the capacitance between two nets over their pins. Only the pins in the question become nodes of the network.
+- `--change` needs exactly one line with `amps`. For a second via it only counts the reduction in the first via's own resistance and inductance, so a real second via helps more: 2.7% where the prediction was 1.1%. Removing a via is predicted within 1%.
+- `limit ... dip 0.05 jump 2` compares the magnitude of the impedance at every frequency with the allowed dip divided by the current step. In 400 generated supplies, each simulated over time, a single step never dipped further than that. Repeated steps at the worst moments went up to 1.5 times as far.
+- For that limit, the highest frequency in the question has to match the step: about 0.35 divided by its rise time, so 350 MHz for a nanosecond. Add the chip's own capacitance as a line.
+
+### Coils and ferrite
+
+- A ferrite sheet is infinitely wide and lossless, with a relative permeability of at most 10,000. Higher values hardly change the result. A real sheet has to extend well beyond the coil, and adds losses of its own.
+- The self-capacitance of a coil isn't modelled. Near its resonance the measured inductance rises, by 5% at a fifth of that frequency.
+
+## Reading KiCad boards
+
+The copper area of each layer was compared with KiCad's own polygons, on 11 boards and a test board with every unusual feature we know of (`boards/odd`). It matches within 0.2%, and mostly within 0.03% (`exam/areas.tsv`).
+
+- **Rejected, with the reason:** back-drilled vias and pads, dashed lines and hatched fills in copper, Bezier curves, files from KiCad 5.
+- **Left out, with a note:** text and other graphics on copper layers. They don't belong to a net.
+- Net ties and closed solder bridges join their nets into one, with a note. KiCad's design rule checker keeps them apart.
+- Through-hole pads that a file from before KiCad 10 lists on the outer layers only: KiCad 10 gives them copper on every layer, and these solvers don't.
+
+## Inputs you have to check
+
+Copper thickness, laminate, the real current of each component, and the surroundings of the board. The error bound assumes that they are right.

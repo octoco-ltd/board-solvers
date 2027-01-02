@@ -1,40 +1,46 @@
 # Contributing
 
-The most useful thing you can send is **a problem with a known answer that a solver gets wrong**: a formula, a published result, a board that somebody
-measured. Use the *Wrong answer* form, or add it to the exam.
+The most useful contribution is a problem with a known answer that a solver gets wrong: a formula, a published result, or a board that somebody measured. Open an issue with the *Wrong result* form, or add a test.
 
 ## Build and test
 
 ```sh
-tools/ftlc-latest.sh                    # installs FTLC, the compiler we work with: a solver in about a second
+tools/ftlc-latest.sh            # installs the FTLC compiler
 tools/ftlc -O3 -o build/dc src/dc.cpp
-exam/run --offline              # without downloads
-exam/run                        # everything. The first time it fetches about 300 MB of boards and grids
-exam/run "one via"              # only the cases with this in their name
-exam/run --broken               # breaks the solver on purpose: does the exam notice? After every change to the exam
-exam/run --second               # with a second compiler, your own: before every pull request
-exam/run --share 1/3            # a third of it: for several machines at once, as GitHub does for every pull request
+exam/run --offline              # all tests without downloads
+exam/run                        # everything. The first run downloads about 300 MB of boards and power grids
+exam/run "one via"              # only the tests with this in their name
+exam/run --broken               # injects faults into the solvers, which the tests have to catch. Run it after changing a test
+exam/run --second               # with a second compiler, your own. Run it before every pull request
+exam/run --share 1/3            # a third of the tests, to divide them over several machines
 ```
 
-A whole run in which every case is right writes `exam/passed.txt`: the fingerprint of each program's source. So does `exam/run --passed`, for after a green `all` on GitHub. From then on a program built from that source with `tools/ftlc` says in its answers that it passed, and one that
-you changed says that it didn't. Commit that file together with the change.
+The test suite needs Python 3.11 and nothing else. Without FTLC it uses your own compiler (`CXX`, or `c++`). The results are the same, but building takes longer. On Linux, the download of the IBM power grids can fail because their server leaves out an intermediate certificate. [ci.yml](.github/workflows/ci.yml) shows how to add it with `CURL_CA_BUNDLE`. Or use `--offline`, which skips everything that needs a download.
 
-`exam/run` needs Python 3.11 and nothing else. Without FTLC it takes your own compiler (`CXX`, or `c++`), and only building takes longer.
+### Generated files
+
+- `exam/passed.txt` holds the fingerprint of each solver that passed the whole suite. A full run without failures writes it, and so does `exam/run --passed` after a green CI run. A solver built with `tools/ftlc` uses it to report whether it has been modified since. Commit it together with your change.
+- [docs/test-report.md](docs/test-report.md) and the result tables in [README.md](README.md) come from `exam/report.py RUN`, where `RUN` is the number of a green CI run. Run it when tests, accuracy or speed changed. Don't edit those numbers by hand.
+- `exam/readme.py` runs the examples in the README and compares the output. CI does this for every pull request.
 
 ## Rules
 
-1. **Write the case with the known answer first**, and see it fail. Then change the solver.
-2. **Never widen a limit to make a case pass.** Is the known answer wrong? Then show why.
-3. **An answer says how sure it is.** A solver that can't do something says so and stops. A wrong answer without a warning is the worst there is.
-4. **What calculates is C++**, without other libraries. Use `std::thread`.
-5. **A shared part knows no physics.** [SOLVERS.md](SOLVERS.md#what-they-share) lists the parts that exist and how the code is laid out: look there before you write one.
-6. **Speed is a result too.** Say what your change costs or saves on the boards in the exam.
-7. **Don't copy code from other solvers.** Comparing answers with them is welcome.
+1. Write the test first, with its reference result, and see it fail. Then change the solver.
+2. Never widen a limit to make a test pass. If the reference is wrong, show why.
+3. Every result needs an error bound. If a solver can't handle something, it has to stop and say so. A wrong result without a warning is the most serious kind of bug.
+4. Solvers are written in C++ without other libraries. Use `std::thread` for parallel work.
+5. Shared code contains no physics. [SOLVERS.md](SOLVERS.md#what-they-share) describes the existing components and the code layout. Look there before you write a new one.
+6. Report what your change does to the run time of the boards in the test suite.
+7. Don't copy code from other solvers. Comparing results with them is welcome.
 
-## Commits and pull requests
+## Pull requests
 
-One change for each pull request. The title says what is different for somebody who uses the solver: "A thin neck no longer counts as cut", not
-"Fix `thin_copper`". Pull requests are squashed into one commit, so its description becomes the history: what was wrong, how you know, what
-it costs. A new version of a solver gets a line in [CHANGELOG.md](CHANGELOG.md).
+- One change per pull request, squashed into one commit. The description becomes the commit message, so explain what was wrong, how you know, and what the fix costs.
+- Write the title from the user's point of view: "A thin neck no longer counts as cut", rather than "Fix `thin_copper`".
+- Add a line to [CHANGELOG.md](CHANGELOG.md) if users will notice the change.
 
-Working with an AI agent is welcome: [AGENTS.md](AGENTS.md) is written for it. You answer for what it sends.
+You can use AI agents. [AGENTS.md](AGENTS.md) has the instructions for them. You are responsible for what they submit.
+
+## Writing documentation
+
+Write for a hardware engineer who doesn't know this project. Use the standard terms: voltage drop, loop inductance, PDN impedance, ESR, return path, copper zone, mesh, error bound. Put the result or the instruction first, keep to one or two facts per sentence, and give the number with its conditions. Leave out general lessons and slogans.

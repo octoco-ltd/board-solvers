@@ -1,9 +1,9 @@
-name: Something it can't do yet
-description: A question about a board that these solvers should answer
+name: Feature request
+description: Something about a board that the solvers should be able to calculate
 labels: [use case]
 body:
   - type: textarea
     attributes: { label: "What do you want to know about your board?" }
     validations: { required: true }
   - type: textarea
-    attributes: { label: "How would we know that an answer is right?", description: "A formula, a published result, a board that somebody measured. This is the hard part, so it helps most." }
+    attributes: { label: "How can we check the result?", description: "A formula, a published result or a board that somebody measured. Every feature needs one, so this helps most." }

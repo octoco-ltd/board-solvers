@@ -1,15 +1,15 @@
-name: Wrong answer
-description: A solver says something that isn't so, or is further off than it says
+name: Wrong result
+description: A result is wrong, or further off than its error bound
 labels: [wrong answer]
 body:
   - type: textarea
-    attributes: { label: "What did you ask?", description: "The command and the question file." }
+    attributes: { label: "Command and question file" }
     validations: { required: true }
   - type: textarea
-    attributes: { label: "What did it say?" }
+    attributes: { label: "Output" }
     validations: { required: true }
   - type: textarea
-    attributes: { label: "What is right, and how do you know?", description: "A formula, another solver, a measurement." }
+    attributes: { label: "Expected result, and where it comes from", description: "A formula, another solver or a measurement." }
     validations: { required: true }
   - type: textarea
-    attributes: { label: "The board", description: "The smallest .kicad_pcb that shows it. Only what you may share." }
+    attributes: { label: "Board", description: "The smallest .kicad_pcb that shows the problem. Only attach what you are allowed to share." }

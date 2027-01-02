@@ -14,7 +14,7 @@
 It exits 1 if a case fails, or is missing. "refused" counts as right only where there is no answer.
 A limit is set before the solver has seen the case, and never widened to make it pass.
 """
-import argparse, array, base64, bz2, concurrent.futures, csv, datetime, hashlib, itertools, json, math, os, pathlib, random, re, shutil, subprocess, sys, time, zipfile
+import argparse, array, base64, bz2, concurrent.futures, csv, datetime, hashlib, itertools, json, math, os, pathlib, random, re, shutil, subprocess, sys, threading, time, zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -263,14 +263,19 @@ class NotHere(Exception):
 offline = False
 boxed = []  # what tools/box said about itself
 
+fetching = {}  # a lock for each file that is being downloaded
+
 
 def download(url, path, seconds):
     if offline:
         raise NotHere(path.name)
     path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_suffix(".part")
-    subprocess.run(["curl", "-sfL", "--max-time", str(seconds), "-o", part, url], check=True)
-    part.rename(path)
+    with fetching.setdefault(path, threading.Lock()):  # several tests can want the same board at the same time
+        if path.exists():
+            return
+        part = path.with_suffix(".part")
+        subprocess.run(["curl", "-sfL", "--max-time", str(seconds), "-o", part, url], check=True)
+        part.rename(path)
 
 
 def run(*command, ok=(0,), minutes=2, short=False):  # for one answer. The programs in exam/ hold many cases each: they get 10
@@ -2398,7 +2403,8 @@ def main():
         if not any(x in expected for x in names):
             continue
         try:
-            for level, name, result in results(programs[source]):
+            only = [x for x in names if x in expected] if want.only and results is copper else []  # this program can run a single test by itself
+            for level, name, result in results(programs[source], *only):
                 if wanted(name):
                     add(level, name, result)
         except (RuntimeError, ValueError) as e:

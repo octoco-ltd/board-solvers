@@ -1,6 +1,6 @@
 name: CI
-# Everything that has to be right before a merge, on many machines at once: the exam with FTLC and with three other compilers, and the planted faults.
-# Only GitHub's standard machines: those cost nothing for a public repository. Larger ones do, also for a public one. At most 20 run at once for all our projects together, so this leaves some free.
+# The whole test suite with FTLC and three other compilers, and the injected faults. Required before every merge.
+# Only standard GitHub runners, which are free for public repositories. At most 20 jobs run at once for the whole organisation, so this leaves some free.
 on:
   push: { branches: [main] }
   pull_request:
@@ -11,9 +11,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  # Main only moves forward to a commit that was right in its pull request. That one needn't run again while the next pull request waits for machines. A commit without a green "all" runs everything.
+  # main is fast-forwarded to a commit that already passed in its pull request, so it doesn't have to run again. A commit without a green "all" runs everything.
   before:
-    name: was this commit right before
+    name: already tested?
     runs-on: ubuntu-24.04
     outputs: { right: "${{ steps.look.outputs.right }}" }
     steps:
@@ -28,7 +28,7 @@ jobs:
   second:
     needs: before
     if: needs.before.outputs.right != 'yes'
-    name: exam, ${{ matrix.machine.cxx }} on ${{ matrix.machine.os }}, ${{ matrix.share }}
+    name: tests, ${{ matrix.machine.cxx }} on ${{ matrix.machine.os }}, ${{ matrix.share }}
     strategy:
       fail-fast: false
       matrix:
@@ -40,11 +40,14 @@ jobs:
     runs-on: ${{ matrix.machine.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - if: matrix.share == '1/3'
         run: cmake -B build/cmake -DCMAKE_CXX_COMPILER=${{ matrix.machine.cxx }} && cmake --build build/cmake -j
-      - run: exam/run --second --offline --share ${{ matrix.share }}
+      - run: mkdir -p build && exam/run --second --offline --share ${{ matrix.share }} | tee build/table.txt
+        shell: bash
         env: { CXX: "${{ matrix.machine.cxx }}" }
+      - if: always()
+        run: exam/report.py --summary build/table.txt >> "$GITHUB_STEP_SUMMARY"
 
   ftlc:
     needs: before
@@ -54,33 +57,38 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - { name: whole exam, share: 1/3 }
-          - { name: whole exam, share: 2/3 }
-          - { name: whole exam, share: 3/3 }
-          - { name: planted faults, share: 1/4, broken: --broken }
-          - { name: planted faults, share: 2/4, broken: --broken }
-          - { name: planted faults, share: 3/4, broken: --broken }
-          - { name: planted faults, share: 4/4, broken: --broken }
+          - { name: all tests, share: 1/3 }
+          - { name: all tests, share: 2/3 }
+          - { name: all tests, share: 3/3 }
+          - { name: injected faults, share: 1/4, broken: --broken }
+          - { name: injected faults, share: 2/4, broken: --broken }
+          - { name: injected faults, share: 3/4, broken: --broken }
+          - { name: injected faults, share: 4/4, broken: --broken }
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: tools/ftlc-latest.sh
-      # Other people's boards and IBM's grids: fetched once from their makers, and compared with the SHA-256 we know each time they are used.
-      - uses: actions/cache@v4
+      # Third-party boards and the IBM power grids: downloaded from their publishers, and verified against a fixed SHA-256 on every use.
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/board-solvers
           key: boards-${{ matrix.what.name }}-${{ matrix.what.share }}-${{ hashFiles('exam/run', 'exam/boards.tsv', 'exam/ibm.sha256') }}
           restore-keys: boards-${{ matrix.what.name }}-${{ matrix.what.share }}-
-      # The server with IBM's grids leaves out a certificate between its own and the root. This is that one, and it counts only if this system's own roots vouch for it.
+      # The server with the IBM power grids leaves out its intermediate certificate. Add it, after verifying it against the system's root certificates.
       - run: |
           curl -fsS --max-time 30 http://cert.ssl.com/SSL.com-TLS-I-RSA-R1.cer | openssl x509 -inform der -out between.pem
           openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt between.pem
           cat /etc/ssl/certs/ca-certificates.crt between.pem > "$RUNNER_TEMP/roots.pem"
           echo "CURL_CA_BUNDLE=$RUNNER_TEMP/roots.pem" >> "$GITHUB_ENV"
-      - run: exam/run ${{ matrix.what.broken }} --share ${{ matrix.what.share }}
+      - if: matrix.what.name == 'all tests' && matrix.what.share == '1/3'
+        run: mkdir -p build && exam/readme.py
+      - run: mkdir -p build && exam/run ${{ matrix.what.broken }} --share ${{ matrix.what.share }} | tee build/table.txt
+        shell: bash
+      - if: always() && !matrix.what.broken
+        run: exam/report.py --summary build/table.txt >> "$GITHUB_STEP_SUMMARY"
 
-  # One name to wait for.
+  # The one required check.
   all:
     if: always()
     needs: [before, second, ftlc]

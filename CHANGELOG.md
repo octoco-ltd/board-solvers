@@ -2,11 +2,11 @@
 
 ## Unreleased
 
-- **Direct current in copper** (`dc`): voltage at every pin; current in every track, via, leg and area; supplies, fuses, diodes and loads between the pins, through several nets
-  and back; what takes the voltage and what to change first; warm copper and plating; a picture; JSON; a memory of the nets that didn't change.
-- **Alternating current in copper** (`ac`): ohms and henries of any loop over frequency, what each capacitor carries, where the return current flows, what one loop induces in another; which capacitor or via helps most;
-  capacitance between nets; coils from their measures, ferrite behind them, wireless charging, which coil gives so many henries; the copper as a network for SPICE; a picture; JSON.
-- **Made for agents**, in both: `--check`, answers that fit on a screen, `--help` in pieces, limits with an exit code, what was accepted and why, and `compare` for two versions of a board. The question repeated in the
-  program's own words; "can't tell" instead of a number that nobody can vouch for, until `--anyway`; refusals that name what there is; and in each answer which source gave it, and whether that source passed the exam.
-- **Networks of resistors** (`net`), read from a SPICE file.
-- The exam: known answers for all of them, and solvers broken on purpose to test the exam itself.
+No version has been released yet. The main branch contains:
+
+- **`dc`, direct current in copper.** Voltage at every pin. Current in every track, via, lead and zone. Supplies, fuses, diodes and loads between pins, across several nets and back through ground. Voltage drop by net and track, and the layout changes that reduce it most. Copper temperature and plating thickness as inputs. HTML view, JSON output, and a cache for nets that didn't change.
+- **`ac`, alternating current in copper.** Resistance and inductance of any loop over frequency, current in each capacitor, return current, and coupling between loops. PDN impedance limits. Ranking of capacitors and vias. Capacitance between nets. Coils from their dimensions, ferrite, wireless charging, and a search for a coil with a given inductance. SPICE export, HTML view and JSON output.
+- **`net`, resistor networks** from a SPICE file.
+- **`compare`** for the results of two versions of a board.
+- **For agents and scripts:** `--check`, output that fits on one screen, `--help` by topic, limits with an exit code, and accepted exceptions with a reason. Questions are restated in words. Unreliable results are reported as "can't tell" unless you pass `--anyway`. Each result names the version of the solver and whether that version passed the test suite.
+- **Test suite** with reference results for all of them, and injected faults to test the suite itself. [docs/test-report.md](docs/test-report.md) lists every test with its error, limit and run time. `exam/report.py` generates it from a CI run.
