@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-No version has been released yet. The main branch contains:
+## 0.1.0 - 2 January 2027
+
+The first version. Question files, output and options may still change before 1.0.
 
 - **`dc`, direct current in copper.** Voltage at every pin. Current in every track, via, lead and zone. Supplies, fuses, diodes and loads between pins, across several nets and back through ground. Voltage drop by net and track, and the layout changes that reduce it most. Copper temperature and plating thickness as inputs. 3D view, JSON output, and a cache for nets that didn't change.
 - **`ac`, alternating current in copper.** Resistance and inductance of any loop over frequency, current in each capacitor, return current, and coupling between loops. PDN impedance limits. Ranking of capacitors and vias. Capacitance between nets. Coils from their dimensions, ferrite, wireless charging, and a search for a coil with a given inductance. SPICE export, 3D view and JSON output.
