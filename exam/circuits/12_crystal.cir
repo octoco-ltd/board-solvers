@@ -1,0 +1,18 @@
+* 8 MHz crystal oscillator starting up (inverter as a saturating transconductance)
+Lm in a 14m IC=1u
+Cm a b 28.27f
+Rm b out 40
+C0 in out 5p
+C1 in 0 18p
+C2 out 0 18p
+Rf out in 1meg
+Ro out 0 2k
+B1 out 0 I=1m*tanh(v(in)*5)
+.tran 2n 400u 0 2n uic
+.meas tran amp pp v(in) from=0.38m to=0.4m
+* freq: 150 whole periods between rising zero crossings after 0.38 ms
+.meas tran t150 trig v(in) val=0 rise=1 td=0.38m targ v(in) val=0 rise=151 td=0.38m
+.meas tran freq param='150/t150'
+* tstart: first rise through a quarter of amp. .meas takes no measured value as level, so 0.716582 = known amp / 4
+.meas tran tstart when v(in)=0.716582 rise=1
+.end

@@ -107,6 +107,42 @@ The two misses were a plane in which two slots leave a 1 mm bridge under a track
 | Impedance limit over a frequency range, on a computer module with 81 copper zones | 210 s |
 | Coil given by its dimensions | about 1 s |
 
+## `circuit`: SPICE netlists
+
+| What | Compared with | Largest error | Limit |
+|---|---|---|---|
+| Twenty circuits from a divider to a flyback converter: 86 voltages, currents, ripples, peaks and edges | Two integration methods with decreasing time steps, or a second program | 0.3% at edges, 0.005% elsewhere | 1%; 0.1% |
+| IBM's first power grid with switching loads: 54,265 unknowns over 10 ns, 20 nodes | Published voltages | 0.005 mV | 0.1 mV |
+| An LC circuit after 100 cycles; the start-up of a crystal | Formula | 0.0006% in voltage, 0.0002% in frequency | 0.002%; 0.001% |
+| Diodes, bipolar transistors and MOSFETs at 27 and 85 degrees; twelve constructs that manufacturers use in their models | The model equations | 0.0004% | 0.01% |
+| 53 manufacturers' models: 258 switching times, gains and voltages | ngspice with small time steps | within the error bounds of both | 1% |
+| Unity-gain frequency of five op-amp models | The datasheets | 8.4% | 10% |
+| Noise of resistors, junctions and filters; loop gain; start-up margin of a crystal | Formula | 0.02% | 0.1% |
+| Switching converters: the onset of subharmonic oscillation, and the loop gain | Formula | 0.02% | 1% |
+| Transmission line with a capacitor at its end; a resonance with a Q of 7,000; losses in an ideal switch | Formula | 0.03% | 0.1% |
+| Models made from datasheet values | Points of the datasheet curves that weren't given | 5% | 6% |
+| Yield of 1,000 boards | Formula for a divider | within the range it gives | |
+
+### Do the error bounds hold?
+
+At five settings of `--certain` from 10% to 0.03%, all of 460 values were within their bound. An independent reviewer found 1.6% of 24,000 values outside it, in 1,880 generated circuits. After the repairs it is 0.1% of 26,000 values on the same circuits, and each of them gets an answer. A second review, with new circuits, is still to come.
+
+### Speed
+
+Each run includes the second solution with a tenth of the tolerance.
+
+| Question | Time |
+|---|---|
+| Divider or filter | less than 1 ms |
+| Start-up of a step-up converter, 500 periods | 0.5 s |
+| Start-up of a step-down converter with two MOSFETs, 200 periods | 3.6 s |
+| Start-up of a flyback converter | 3.8 s |
+| Steady state, losses and loop gain of a switching converter | 0.05 to 2 s |
+| 1,000 variants of a small circuit | 0.2 s |
+| Start-up with the manufacturer's model of a switching regulator, 600 periods | 30 s |
+
+Ideas to make it faster, none of them needed yet: only evaluate the parts that change, skip periods that hardly differ, and store the operating point of each device between steps.
+
 ## `net`: resistor networks and equations
 
 | Compared with | Error | Time |

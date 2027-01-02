@@ -1,0 +1,31 @@
+* 2N7002, by onsemi: MOSFET N small signal. A bench of ours round the maker's model, which isn't ours: see ../models.tsv
+.include "2n7002.lib"
+* on-state drop at a load current
+Vgon gon 0 DC 10
+Ion 0 d1 DC 0.2
+X1 d1 gon 0 F2N7002
+* working point in the linear region of the transfer curve, small signal on the gate
+Vdd vdd 0 DC 30
+Vb g2 0 SIN(2.3 0.02 200k)
+Rd vdd d2 1000
+X2 d2 g2 0 F2N7002
+* switching a resistive load
+Vp p 0 PULSE(0 10 1u 10n 10n 4u 20u)
+Rg p g3 50
+Vs g3 g DC 0
+Rl vdd d3 150
+X3 d3 g 0 F2N7002
+* body diode
+Ibd d4 0 DC 0.2
+X4 d4 0 0 F2N7002
+.tran 1n 12u 0 2n
+.meas tran vdson find v(d1) at=0.5u
+.meas tran vdq find v(d2) at=0.5u
+.meas tran vpp pp v(d2) from=2u to=12u
+.meas tran tdon trig v(p) val=5.0 rise=1 targ v(d3) val=27.0 fall=1
+.meas tran tf trig v(d3) val=27.0 fall=1 targ v(d3) val=3.0 fall=1
+.meas tran tdoff trig v(p) val=5.0 fall=1 targ v(d3) val=3.0 rise=1
+.meas tran tr trig v(d3) val=3.0 rise=1 targ v(d3) val=27.0 rise=1
+.meas tran qg integ i(Vs) from=1u to=4.9u
+.meas tran vsd find v(d4) at=0.5u
+.end

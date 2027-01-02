@@ -1,0 +1,9 @@
+* divider 12 V with load
+V1 in 0 12
+R1 in out 10k
+R2 otu 0 4.7k
+RL out 0 47k
+.op
+* ask op vout = v(out)
+* ask op iin = -i(v1)
+.end

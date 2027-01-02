@@ -43,6 +43,20 @@ All the reviewers mentioned here were independent AI agents that hadn't written 
 - [x] The same count once more on the repaired version, with new shapes: none of 99 loops on real boards was outside its error bound, and 2 of 1,448 generated shapes were
 - [x] A public agent skill that uses it: [loops and supplies](https://github.com/octoco-ltd/hardware-agent-skills/blob/master/skills/pcb-routing/LOOPS.md), tested without it, with it and with the nearest free tools
 
+**Solver 3, circuits: every use case in the table works, and one of two reviews is done.** See [SOLVERS.md](SOLVERS.md#3-circuits) and [known limits](docs/limits.md#circuit-spice-netlists).
+
+- [x] Netlists as ngspice, LTspice and PSpice write them. Unknown keywords are rejected by name
+- [x] Operating point, transient, AC and noise analysis, `.meas`, each with an error bound
+- [x] Stability from the circuit equations, loop gain with its margins, and the start-up margin of a crystal
+- [x] Periodic steady state of switching converters, with stability, loop gain and losses
+- [x] Component ratings and junction temperature; yield over tolerances; standard values for a target; what to change first
+- [x] Manufacturers' models: 54 of the 57 we tried work, and 53 are in the test suite. MOSFETs with BSIM3 models are rejected
+- [x] Models from datasheet values; S-parameter files; the board as a subcircuit; IBM's first power grid over time
+- [x] An HTML view of the waveforms; JSON; `compare`
+- [x] A first review with 1,880 generated circuits. 1.6% of their 24,000 values were outside the error bound, and some ordinary circuits were wrong without a warning. All 29 findings are repaired and tested, or listed in the known limits
+- [ ] A second review, to count
+- [ ] A public agent skill that uses it, tested with and without
+
 ## After the five: in people's hands
 
 This is the goal behind all five solvers. It starts when the fifth solver is done, and it has its own definition of done:

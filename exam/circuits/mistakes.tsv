@@ -1,0 +1,11 @@
+file	wrong	name_it
+m01.cir	R2 is connected to node otu instead of out, so R2 hangs loose.	otu
+m02.cir	The load is written 1M, which means 1 milliohm, not 1 megohm.	RL (value 1M)
+m03.cir	The flyback diode across the relay coil is turned round.	D1
+m04.cir	The secondary side of the transformer has no path to ground.	sret
+m05.cir	D1 names a model ss54 that is not defined.	ss54
+m06.cir	The diode model parameter BV is misspelt VB, so the TVS has no breakdown.	VB
+m07.cir	The load step is 90 A where 90 mA was meant.	Istep
+m08.cir	A second ideal voltage source is in parallel with Vin.	Vin2
+m09.cir	The low-side gate resistor goes to node g2x, so the gate g2 floats.	g2x
+m10.cir	The time step of 1 us is far too coarse for a 2 us switching period.	.tran (step 1u)

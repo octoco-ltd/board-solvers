@@ -1,0 +1,20 @@
+* MOSFET switching 48 V 5 A, 10 ohm gate resistor, one cycle
+Vbus bus 0 48
+Iload bus d 5
+Dfw d bus dfw
+Vs d dd 0
+M1 dd g 0 0 nm
+Cgs g 0 1.5n
+Cgd g dd 150p
+Cds dd 0 300p
+Vg drv 0 PULSE(0 10 100n 5n 5n 995n 3u)
+Rg drv g 10
+.model nm NMOS(VTO=3 KP=8)
+.model dfw D(IS=1n N=1.1 RS=10m)
+.tran 1n 3.2u 0 1n
+.meas tran e_on integ par('v(d)*i(vs)') from=100n to=400n
+.meas tran e_off integ par('v(d)*i(vs)') from=1.1u to=1.5u
+.meas tran e_cycle integ par('v(d)*i(vs)') from=50n to=3.05u
+.meas tran vds_pk max v(d)
+.meas tran t_fall trig v(d) val=43.2 fall=1 td=100n targ v(d) val=4.8 fall=1 td=100n
+.end

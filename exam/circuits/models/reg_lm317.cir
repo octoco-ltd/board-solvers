@@ -1,0 +1,18 @@
+* LM317, by Texas Instruments: linear regulator. A bench of ours round the maker's model, which isn't ours: see ../models.tsv
+.include "LM317_TRANS.LIB"
+Vin in 0 PWL(0 0 50u 10)
+Ci in 0 1u
+X1 in adj out out LM317_TRANS
+R1 out adj 240
+R2 adj 0 720
+Co out 0 10u
+Rl out 0 500
+Il out 0 PULSE(0 0.5 500u 1u 1u 200u 5m)
+.tran 500n 1m 0 500n
+.meas tran vlight find v(out) at=490u
+.meas tran vheavy find v(out) at=695u
+.meas tran vmin min v(out) from=500u to=700u
+.meas tran vmax max v(out) from=700u to=1000u
+.meas tran tup trig v(in) val=5.0 rise=1 targ v(out) val=4.5 rise=1
+.meas tran iin find i(Vin) at=695u
+.end

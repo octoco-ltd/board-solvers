@@ -9,7 +9,7 @@
 static const char* const kOptions = R"help(
 compare before.json after.json [--worse 1] [--all] [--answer c.json]
 
-What got better and what got worse from one version of a board to the next. Both files come from --answer of the same program (dc or ac), asked the same question.
+What got better and what got worse from one version of a board to the next. Both files come from --answer of the same program (dc, ac or circuit), asked the same question.
 
 It pairs pins, parts and nets by their names, never by where they lie: a part that got another name is one that is gone and one that is new, and it says so. Two facts of one name, such as two limits
 in ohms on one pair of pins, are told apart by their order in the file: the second is #2.
@@ -45,6 +45,20 @@ const std::vector<Kind> kKinds = {
     {"pair", {"from", "to", "with", "and", "hertz"}, {{"henries", "off henries", 0}, {"link %", "off link %", 1}}},
     {"back", {"net", "state", "hertz"}, {{"half within mm", "10%", -1}}},  // it doesn't say how far off that is
     {"farads", {"from", "to"}, {{"farads", "off farads", 0}}},
+    // Of a circuit. Whether more volts are good, only its limits can tell
+    {"meas", {"of"}, {{"is", "off", 0}}},
+    {"rest", {"of"}, {{"volts", "off", 0}, {"amps", "off", 0}, {"watts", "off", 0}, {"celsius", "off", 0}, {"is", "off", 0}}},
+    {"time", {"of"}, {{"highest", "off highest", 0}, {"lowest", "off lowest", 0}, {"ends", "off ends", 0}}},
+    {"again", {"of"}, {{"average", "off average", 0}, {"ripple", "off ripple", 0}, {"rms", "off rms", 0}}},
+    {"settled", {"of"}, {{"after", "off after", -1}}},
+    {"hertz", {"of", "at"}, {{"size", "off size", 0}}},
+    {"peak", {"of"}, {{"size", "off size", 0}, {"at", "off at", 0}}},
+    {"drops", {"of"}, {{"at", "off at", 0}}},
+    {"loses", {"of"}, {{"watts", "off watts", -1}}},
+    {"gives", {"of"}, {{"watts", "off watts", -1}}},
+    {"loop", {"of"}, {{"degrees left", "off degrees", 1}, {"hertz", "off hertz", 0}}},
+    {"noise", {"of", "from", "to"}, {{"rms", "off rms", -1}}},
+    {"share", {"of"}, {{"good %", "", 1}}},
 };
 std::string slurp(const std::string& path) {
     std::ifstream f(path, std::ios::binary);
@@ -185,6 +199,10 @@ int main(int argc, char** argv) try {
         }
         for (const auto& [name, f] : is) if (!was.contains(name)) facts.add("new").s("  ", "name", name).say();
     }
+    const auto grows = [](const Json& all) { for (const Json& f : all.all) if (f.str("fact") == "grows") return true; return false; };
+    const auto stays = [](const Json& all) { for (const Json& f : all.all) if (f.str("fact") == "stable") return true; return false; };
+    if (stays(*x) && grows(*y)) { compared++; worse = true; facts.add("worse").rank(1e9).s("  ", "name", "stable").s("  was ", "before", "stable").s(", is ", "after", "a swing that grows").say(); }
+    if (grows(*x) && stays(*y)) { compared++; facts.add("better").rank(1e9).s("  ", "name", "stable").s("  was ", "before", "a swing that grows").s(", is ", "after", "stable").say(); }
     for (const auto& [of, pins] : apart) facts.add("note").s("  ", "text", "volts of " + pins + " on net " + of[0] + " in state " + of[1] + " aren't compared: the first file has them against " + of[2] + ", the second against " + of[3] + ", and there is no telling what lies between those two").say();
     const auto u = most_loaded(*x), v = most_loaded(*y);
     for (const auto& [name, m] : u) if (const auto g = v.find(name); g != v.end()) weigh(name, "A/mm2", m.first, g->second.first, m.second + g->second.second, -1);

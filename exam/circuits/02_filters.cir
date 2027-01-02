@@ -1,0 +1,23 @@
+* RC and LC low-pass with real capacitors
+V1 in 0 DC 0 AC 1
+R1 in rc 100
+* 1 uF ceramic: 20 mohm, 1 nH
+Resr1 rc a 20m
+Lesl1 a b 1n
+C1 b 0 1u
+* 10 uH coil with 50 mohm, 22 uF capacitor with 5 mohm and 2 nH
+Rdcr in c 50m
+L1 c lc 10u
+Resr2 lc d 5m
+Lesl2 d e 2n
+C2 e 0 22u
+RL lc 0 10
+.ac dec 500 10 100meg
+.meas ac rc_1k find vm(rc) at=1k
+.meas ac rc_1meg find vm(rc) at=1meg
+.meas ac rc_100meg find vm(rc) at=100meg
+.meas ac lc_peak max vm(lc) from=100 to=100meg
+.meas ac lc_1meg find vm(lc) at=1meg
+* ngspice needs this to keep the vectors that .meas ac reads
+.save all
+.end

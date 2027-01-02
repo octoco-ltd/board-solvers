@@ -1,0 +1,18 @@
+* UCC27517, by Texas Instruments: gate driver. A bench of ours round the maker's model, which isn't ours: see ../models.tsv
+.include "UCC27517_TRANS.LIB"
+Vdd vdd 0 DC 12
+Cdd vdd 0 1u
+Vp inp 0 PULSE(0 5 100n 5n 5n 500n 1u)
+Vm inm 0 DC 0
+X1 inp inm 0 out vdd UCC27517_TRANS
+Rg out g 2
+Cg g 0 1.8n
+.tran 1n 3u 0 1n
+.meas tran vhigh find v(g) at=550n
+.meas tran vlow find v(g) at=1050n
+.meas tran tdr trig v(inp) val=2.5 rise=1 targ v(g) val=1.2 rise=1
+.meas tran tr trig v(g) val=1.2 rise=1 targ v(g) val=10.8 rise=1
+.meas tran tdf trig v(inp) val=2.5 fall=1 targ v(g) val=10.8 fall=1
+.meas tran tf trig v(g) val=10.8 fall=1 targ v(g) val=1.2 fall=1
+.meas tran icc avg i(Vdd) from=1u to=3u
+.end

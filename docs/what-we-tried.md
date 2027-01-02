@@ -1,6 +1,6 @@
 # Design notes
 
-What we tried while building the `dc` and `ac` solvers: what worked, what was dropped and why, with the measurements. Check here before you try something again. Most of these problems were found by the test suite or by a reviewer, not by inspection. The reviewers were independent AI agents with test shapes and reference solvers of their own.
+What we tried while building the solvers: what worked, what was dropped and why, with the measurements. Check here before you try something again. Most of these problems were found by the test suite or by a reviewer, not by inspection. The reviewers were independent AI agents with test shapes and reference solvers of their own.
 
 Faults described in the past tense have been fixed, or the error bound covers them. Terms on this page:
 
@@ -394,7 +394,7 @@ These didn't help:
 - Keeping freed memory for the next array. FTLC does that itself, and its arrays don't use our own `operator new`.
 - Letting each unknown fetch its neighbours instead of sorting a list of all.
 
-## Equations and circuits
+## Equations
 
 ### Order of elimination
 
@@ -430,6 +430,59 @@ We compared a generated program, with every step written out and no loops, with 
 Generated code only helps in small pieces, such as the model of one transistor. Don't generate it for whole boards.
 
 The ordinary program solves 1,024 points in 87 µs with new values each time, which is about 11,000 variants a second on one core. Work out the steps once, and then only change the values.
+
+## Circuits
+
+### Interpolation between time steps
+
+The step size is controlled by the error of the charges and fluxes. A circuit without capacitance has none, so nothing limited the steps. The average of a rectifier without junction capacitance was 0.01% off, with a bound of 0.0004%. Both solutions used the same steps and made the same error.
+
+Each step has six points, and peaks and averages come from the polynomial through them. For a smooth waveform each divided difference is smaller than the one of the next lower order, and the error is about the last difference times that ratio. If the differences don't decrease, there is a corner or a jump between the points, and the error is up to several times the largest of them. The fifth difference alone isn't enough: it is zero for a corner at about 0.79 of the step. This estimate now limits the step for every waveform that is measured, and is part of the error bound.
+
+### Events between two points
+
+A peak detector that conducts for 1 µs at the top of a sine was missed by some of the solutions. The junction voltage is smooth even if the current isn't. So the solver interpolates it, finds its maximum between the points, and evaluates the device there.
+
+### Corners inside a step
+
+When a diode starts to conduct between two points, the current is zero before that moment and rises in a straight line after it. The polynomial through the six points overshoots: a supply showed 0.06 A flowing backwards, with a bound of 0.016 A. The points themselves give no sign of it, because their divided differences fall as they do for a smooth curve. The solver now inserts a point of the polynomial halfway between two points into all circuit equations, and checks how far one Newton step moves it.
+
+The corner of a function such as `min(2, V(a))` has an exact time. The step now ends there, where the solver used to approach it with ever shorter steps.
+
+### Steps that are too short
+
+After a switch closed next to a 550 µF capacitor, the steps went down to 1e-28 s. The last digit of the charge, divided by such a step, looks like a large current, and the step control reacted with even shorter steps. Estimating that rounding error and allowing for it wasn't enough: of 160 generated converters, nine still stopped without an answer.
+
+Each step now solves for the change of every voltage and current since the step began, and the charge of a linear capacitor or inductor is calculated from that change alone. The rounding error no longer grows when the step gets shorter. All 160 converters have an answer, including four that no earlier version could solve.
+
+### Voltages that jump
+
+The switch node of a converter without any capacitance jumps when the inductor current reaches zero. A shorter step doesn't help there, so the solver has to recognize the jump and step across it. Its first rule compared the error of the present step with that of the first rejected one. That error depends on where in the step the jump falls, by a factor of ten, so the rule missed some jumps and the run stopped. The solver now compares with the last rejected step that was at least ten times longer. At a jump the error stays the same, at a steep edge it falls.
+
+### The value right after an edge
+
+After an edge the solver takes one very short step to find the new slopes, and reports the end of that step as the value right after the edge. When a switch connected a 1 µF capacitor to 1 ohm, the peak was 9.888 A with a bound of 0.001 A, and 9.900 A is right. Both solutions used the same short step, so their difference didn't show it. The step is now shortened until the requested signals hardly change within it, but not below 1e-18 s. With 1e-22 s the matrix covered 30 orders of magnitude and the solution was useless.
+
+### Periodic steady state
+
+- The first version gave no answer for 49 of 80 generated converters. Each period started with a tolerance based on the current at that moment, which is picoamperes in a switch that is off. The maximum of each current from the settling run is now used.
+- Newton's method on the state after one period (shooting) fails in discontinuous conduction. The inductor rings with the diode capacitance until the next period, and the phase of that ringing depends strongly on the output voltage. Anderson acceleration, with plain periods in between, converges for all of them.
+- The small charges on a switch node follow the large ones within one period. The remaining error is therefore judged one period later.
+- The method also finds periodic states that aren't stable. One converter was reported with 27.20 V, but it oscillates at half of its switching frequency and its output is 27.98 V. The solver now calculates the stability of each periodic state, reports an unstable one, and gives no verdict on its limits. A transient compares the last period with the third one before it. With the fourth one before it, this oscillation was invisible.
+- While the solver searches, a trial state can contain an inductor current that a diode blocks. The first step turns it into a voltage pulse of millions of volts for less than a femtosecond. Newton's method then can't reach the usual absolute tolerance, and now stops when a correction is below 1e-12 of the value itself.
+- Stability was first calculated by disturbing each charge and flux in turn. Some of these disturbances are impossible in the circuit, such as a current against a diode, and a stable converter was reported as unstable. The disturbances are now taken from the circuit's own response after one period (Arnoldi's method). That also takes fewer simulated periods.
+
+### Transmission lines
+
+The far end of a line received straight lines between the time steps of the near end. With a capacitor at the end, the peak was 0.6% too low at every tolerance. The line now passes on the interpolating polynomial.
+
+### Settings for other programs
+
+`.options cshunt` adds a small capacitor to every node to help other programs converge. Applied literally, it made op-amp models oscillate at femtosecond periods, and the run never finished. It is now ignored with a note.
+
+### What a review found that the tests didn't
+
+All 45 tests passed when the first reviewer started. The worst finding was a limit reported as kept at twice the allowed current. `I(M1)` and `Id(M1)` in one question each inserted an ammeter in the same pin, and the second one disconnected the first. Most findings came from combinations like this, and not from a single feature.
 
 ## The test suite
 

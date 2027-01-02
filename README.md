@@ -22,7 +22,7 @@ The solvers are C++23 programs without dependencies, made to be run by engineers
 |---|---|---|
 | `dc` | Voltage drop (IR drop), current in every track, via and zone, copper losses, the changes that reduce the drop most | Ready |
 | `ac` | Loop resistance and inductance over frequency, PDN impedance, current in each decoupling capacitor, return paths, capacitance between nets, printed and wireless charging coils, SPICE export | Ready |
-| Circuits | Start-up, ripple, stability, tolerances | In progress |
+| `circuit` | SPICE netlists: operating point, start-up, ripple, noise, stability, steady state and losses of switching converters, component ratings, yield over tolerances | New, one independent review so far |
 | Fields | Track impedance, differential pairs, crosstalk, antennas | Planned |
 | Heat | Temperature of components and copper | Planned |
 
@@ -86,19 +86,34 @@ build/ac examples/fan-controller/fan-controller.kicad_pcb examples/fan-controlle
 seen  U1.1 to U1.2  state switching  hertz 2.154e+07  ohms 0.08685  off by at most 0.0017  henries 7.417e-09  off by at most 9.6e-11  size 1.008  degrees 85.1
 ```
 
-Add `--picture page.html` for an interactive view of every layer, or `--answer a.json` for the full result as JSON. [Simulating your own board](docs/your-own-board.md) explains the question file and the output.
+`circuit` reads a SPICE netlist. This one is a 5 V to 12 V step-up converter that gets plugged in:
+
+```sh
+tools/ftlc -O3 -o build/circuit src/circuit.cpp
+build/circuit examples/step-up-converter/step-up.cir examples/step-up-converter/start-up.txt
+```
+
+```
+time    V(out)  highest 15.4671  off by at most 0.0017  at 0.0002585  lowest 0  off by at most 0.0016  at 0  ends at 11.8187  off by at most 0.0017
+again   V(out)  every 4e-06  average 11.8103  off by at most 0.0017  ripple 0.03638  off by at most 0.0016  rms 11.8103  off by at most 0.0017
+```
+
+The output overshoots to 15.5 V before it settles at 11.8 V with 36 mV of ripple.
+
+Add `--picture page.html` for an interactive view of every layer, or of the waveforms, and `--answer a.json` for the full result as JSON. [Simulating your own board](docs/your-own-board.md) explains the question file and the output.
 
 ## Test results
 
 The test suite compares the solvers with formulas, published benchmarks, measured coils and finer meshes. It runs on every pull request with FTLC, GCC, Clang and Apple Clang. The last three skip the 40 tests that need downloads. A separate run injects faults into the solvers to check that the tests catch them.
 
 <!-- tested: exam/report.py writes this -->
-**328 of 328 tests passed, 222 of 222 injected faults caught** ([CI run](https://github.com/octoco-ltd/board-solvers/actions/runs/53267121707) of 2027-01-02, commit [`802f2c7`](https://github.com/octoco-ltd/board-solvers/commit/802f2c7a2a6bded777aa611243002af4dd9ee728)).
+**385 of 385 tests passed, 335 of 335 injected faults caught** ([CI run](https://github.com/octoco-ltd/board-solvers/actions/runs/53287937357) of 2027-01-02, commit [`716ec39`](https://github.com/octoco-ltd/board-solvers/commit/716ec39700bdf4861f80063df45b1e4ff1861ace)).
 
 | | Compared with | Passed | Median error | 90% of errors below |
 |---|---|---|---|---|
 | **`dc`, direct current** | Formulas, an independent finite-element solver, KiCad's polygons, boards with up to 12 layers | 188 of 188 | 0.021% | 0.24% |
 | **`ac`, alternating current** | Formulas, filament models of the cross-section, measured coils | 65 of 65 | 0.83% | 5.1% |
+| **`circuit`, circuits** | Formulas, two methods with decreasing time steps, manufacturers' models in ngspice, an IBM power grid | 57 of 57 | 0.0014% | 0.62% |
 | **`net`, resistor networks** | IBM power grids with up to 953,000 nodes, networks calculated by hand | 56 of 56 | 5 microvolts | 7 microvolts |
 | **Command-line behaviour** | Expected output: limits, error messages, restated questions | 19 of 19 | | |
 
@@ -126,16 +141,16 @@ Time for `dc` to solve every net of a board with 1 A through it, without reading
 <!-- speed: exam/report.py writes this -->
 | Board | Layers | Nets | Mesh cells | Time |
 |---|---|---|---|---|
-| [Fan controller](examples/fan-controller), ten operating states | 2 |  |  | 282 ms |
-| [Bitaxe](https://github.com/skot/bitaxe), Bitcoin miner | 4 | 61 | 555,084 | 908 ms |
-| [OpenESC](https://github.com/OpenDrone-hw/OpenESC-30x30), four motor drivers | 6 | 152 | 1,785,190 | 3.6 s |
-| [ULX3S](https://github.com/emard/ulx3s), FPGA board | 4 | 287 | 2,754,552 | 3.7 s |
-| [Jetson Nano carrier](https://github.com/antmicro/jetson-nano-baseboard) | 8 | 340 | 2,983,460 | 4.3 s |
-| [Zynq SoM](https://github.com/pinguz97/Zynq-SoM), computer module | 8 | 393 | 3,476,872 | 5.0 s |
-| [ButterStick](https://github.com/butterstick-fpga/butterstick-hardware), FPGA board | 8 | 317 | 3,465,651 | 6.3 s |
-| [ThunderScope](https://github.com/EEVengers/ThunderScope), oscilloscope | 6 | 475 | 7,088,335 | 16.1 s |
-| [Jetson AGX Thor carrier](https://github.com/KiCad/kicad-source-mirror/tree/master/demos/jetson-agx-thor-baseboard) | 10 | 883 | 10,742,624 | 22.7 s |
-| [VME-WREN](https://github.com/KiCad/kicad-source-mirror/tree/master/demos/vme-wren), timing card | 12 | 1,307 | 13,828,072 | 30.0 s |
+| [Fan controller](examples/fan-controller), ten operating states | 2 |  |  | 283 ms |
+| [Bitaxe](https://github.com/skot/bitaxe), Bitcoin miner | 4 | 61 | 555,084 | 739 ms |
+| [OpenESC](https://github.com/OpenDrone-hw/OpenESC-30x30), four motor drivers | 6 | 152 | 1,785,190 | 2.7 s |
+| [ULX3S](https://github.com/emard/ulx3s), FPGA board | 4 | 287 | 2,754,552 | 4.7 s |
+| [ButterStick](https://github.com/butterstick-fpga/butterstick-hardware), FPGA board | 8 | 317 | 3,465,651 | 5.2 s |
+| [Jetson Nano carrier](https://github.com/antmicro/jetson-nano-baseboard) | 8 | 340 | 2,983,460 | 5.5 s |
+| [Zynq SoM](https://github.com/pinguz97/Zynq-SoM), computer module | 8 | 393 | 3,476,872 | 6.3 s |
+| [ThunderScope](https://github.com/EEVengers/ThunderScope), oscilloscope | 6 | 475 | 7,088,335 | 12.9 s |
+| [Jetson AGX Thor carrier](https://github.com/KiCad/kicad-source-mirror/tree/master/demos/jetson-agx-thor-baseboard) | 10 | 883 | 10,742,624 | 17.4 s |
+| [VME-WREN](https://github.com/KiCad/kicad-source-mirror/tree/master/demos/vme-wren), timing card | 12 | 1,307 | 13,828,072 | 25.0 s |
 <!-- /speed -->
 
 With `--memory`, a second run only recalculates the nets that changed. After one track changed on a 4-layer board, that took 0.05 s for half of the nets and 0.15 s for the slowest.

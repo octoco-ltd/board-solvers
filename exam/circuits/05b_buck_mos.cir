@@ -1,0 +1,31 @@
+* synchronous buck 12 V, 500 kHz, two n-channel MOSFETs, 20 ns dead time
+Vin in 0 12
+Vdh hd sw PULSE(0 8 20n 10n 10n 810n 2u)
+Rgh hd g1 5
+Vdl ld 0 PULSE(0 8 880n 10n 10n 1110n 2u)
+Rgl ld g2 5
+M1 in g1 sw sw nm
+M2 sw g2 0 0 nm
+Cgs1 g1 sw 800p
+Cgd1 g1 in 100p
+Cds1 in sw 200p
+Cgs2 g2 0 800p
+Cgd2 g2 sw 100p
+Cds2 sw 0 200p
+Vsl sw l0 0
+Rdcr l0 l1 30m
+L1 l1 out 4.7u
+C1 out c 47u
+Resr c 0 10m
+RL out 0 2.5
+.model nm NMOS(VTO=2 KP=20)
+.tran 10n 400u 0 10n
+.meas tran vpeak max v(out)
+.meas tran ilpeak max i(vsl)
+.meas tran vavg avg v(out) from=360u to=400u
+.meas tran vripple pp v(out) from=398u to=400u
+.meas tran pout avg par('v(out)*v(out)/2.5') from=360u to=400u
+.meas tran pin avg par('-v(in)*i(vin)') from=360u to=400u
+.meas tran eff param='pout/pin'
+.meas tran swmin min v(sw) from=360u to=400u
+.end

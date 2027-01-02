@@ -1,0 +1,43 @@
+* LDO 5 V to 3.3 V from seven transistors: output, loop gain, load step
+Vin in 0 5
+Vref ref 0 1.2
+Itail tail 0 200u
+* error amplifier: pair with p mirror; diode on the reference side
+Q1 m ref tail qn
+Q2 amp fb tail qn
+Q3 m m in qp
+Q4 amp m in qp
+Cc amp 0 1n
+* driver and pass transistor
+Q6 drv amp e6 qn
+Re6 e6 0 100
+Rb drv pb 220
+Rbe in pb 1k
+Q5 out pb in qpass
+C1 out c 10u
+Resr c 0 200m
+Vinj out top DC 0 AC 1
+R1 top fb 17.5k
+R2 fb 0 10k
+RL out 0 330
+Istep out 0 PULSE(0 90 20u 1u 1u 49u 500u)
+.model qn NPN(IS=1f BF=200 VAF=80)
+.model qp PNP(IS=1f BF=100 VAF=50)
+.model qpass PNP(IS=100f BF=80 VAF=30)
+.op
+.ac dec 100 1 100meg
+.tran 200n 150u 0 200n
+* ask op vout = v(out)
+* loop gain is -v(out)/v(top). vinj is 1 V ac, so v(top) = v(out)-1 and the loop gain is 1 where vr(out) = 0.5
+.meas ac mag_out find vm(out) at=10
+.meas ac mag_top find vm(top) at=10
+.meas ac t0 param='mag_out/mag_top'
+.meas ac fc when vr(out)=0.5 cross=1
+.meas ac ph_out find vp(out) when vr(out)=0.5 cross=1
+* vp is in radians. at fc: phase margin = 180 + 2 * phase of v(out)
+.meas ac pm param='180+2*ph_out*180/3.14159265358979'
+.meas tran vmin_step min v(out) from=20u to=70u
+.meas tran vmax_step max v(out) from=70u to=150u
+* ngspice needs this to keep the vectors that .meas ac reads
+.save all
+.end

@@ -1,0 +1,17 @@
+* surge into a 24 V line: TVS, then 10 ohm and 100 nF at the input pin
+Vsurge s 0 EXP(0 200 1u 2u 5u 20u)
+Rs s a 2
+Ls a line 100n
+Vt line t 0
+Dtvs 0 t tvs
+R1 line pin 10
+C1 pin 0 100n
+RL pin 0 10k
+.model tvs D(IS=1n BV=27 IBV=1m RS=0.2)
+.tran 20n 100u 0 20n
+.meas tran vline_pk max v(line)
+.meas tran itvs_pk max i(vt)
+.meas tran e_tvs integ par('v(line)*i(vt)') from=0 to=100u
+.meas tran vpin_pk max v(pin)
+.meas tran vline_20us find v(line) at=20u
+.end

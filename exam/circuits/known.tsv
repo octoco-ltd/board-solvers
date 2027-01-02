@@ -1,0 +1,101 @@
+# What each measure in these netlists comes to, by how much that itself can be off, the largest error allowed (a part of it), and where it comes from. "trapezoidal": a small program for each circuit that shares nothing with ours
+circuit	name	known	unsure	limit	source
+01_divider	vout	3.592356688	0	0.001	Vin*(R2||RL)/(R1+R2||RL)
+01_divider	iin	0.0008407643312	0	0.001	Vin*(R2||RL)/(R1+R2||RL)
+02_filters	rc_1k	0.8466850801	0	0.001	divider of complex impedances
+02_filters	rc_1meg	0.001541434843	0	0.001	divider of complex impedances
+02_filters	rc_100meg	0.006269083272	0	0.001	divider of complex impedances
+02_filters	lc_peak	6.713466218	0	0.001	divider of complex impedances
+02_filters	lc_1meg	0.0001162684481	0	0.001	divider of complex impedances
+03_supply4c	z_100	0.02000000159	0	0.001	parallel impedances
+03_supply4c	z_10k	0.02001908138	0	0.001	parallel impedances
+03_supply4c	z_1meg	0.01014315456	0	0.001	parallel impedances
+03_supply4c	z_30meg	0.02762344566	0	0.001	parallel impedances
+03_supply4c	z_peak	0.06647833648	0	0.001	parallel impedances
+04_bridge	vavg	13.97955747	1.2e-06	0.001	trapezoidal, 10000 and 5000 ns
+04_bridge	ripple	1.018000499	1.7e-05	0.01	trapezoidal, 10000 and 5000 ns
+04_bridge	inrush	7.86398913	8.1e-06	0.01	trapezoidal, 10000 and 5000 ns
+04_bridge	ipk	1.768300341	1.6e-06	0.01	trapezoidal, 10000 and 5000 ns
+04_bridge	v_7ms	13.57258582	6.2e-06	0.01	trapezoidal, 10000 and 5000 ns
+05a_buck_ideal	vpeak	7.949788671	2.8e-07	0.01	trapezoidal, 1 and 0.5 ns
+05a_buck_ideal	ilpeak	14.84436649	5.6e-07	0.01	trapezoidal, 1 and 0.5 ns
+05a_buck_ideal	vavg	4.936724219	2.5e-09	0.001	trapezoidal, 1 and 0.5 ns
+05a_buck_ideal	vripple	0.01291615893	2.5e-10	0.01	trapezoidal, 1 and 0.5 ns
+05a_buck_ideal	v_50us	7.826137285	2.7e-07	0.01	trapezoidal, 1 and 0.5 ns
+05b_buck_mos	vpeak	7.964404685	0.0015	0.01	trapezoidal, 2 and 1 ns
+05b_buck_mos	ilpeak	14.87243119	0.0021	0.01	trapezoidal, 2 and 1 ns
+05b_buck_mos	vavg	4.803262892	0.00065	0.001	trapezoidal, 2 and 1 ns
+05b_buck_mos	vripple	0.016733	3e-06	0.01	ngspice 42, gear and trapezoidal at 1 and 0.3 ns: 16.7325 to 16.7330 mV
+05b_buck_mos	eff	0.9502906242	0.0003	0.01	trapezoidal, 2 and 1 ns
+05b_buck_mos	swmin	-0.8598	1e-05	0.01	ngspice 42, gear and trapezoidal at 1 and 0.3 ns: -0.859801 all four; the first reference rang at the edge (trapezoidal)
+06_boost	inrush	15.91002	2e-05	0.01	ngspice 42, gear at 0.2 and 0.05 ns: 15.91002 both
+06_boost	vpeak	14.03158	2e-05	0.01	ngspice 42, gear at 0.1 and 0.04 ns: 14.03158 both
+06_boost	vavg	11.81068566	0.00013	0.001	trapezoidal, 10 and 5 ns (0.2/0.1 ns after edges)
+06_boost	vripple	0.03634	3e-05	0.01	ngspice 42, gear at 0.2 ns: 36.363 mV, falling with the step (37.14 at 1 ns); by hand 20 mohm x 1.177 A and what the capacitor gives
+06_boost	v_200us	13.36566	5e-06	0.01	ngspice 42, gear at 4, 2, 1 and 0.5 ns and trapezoidal at 1 and 0.5 ns: 13.36566 all
+07_ldo	vout	3.312990451	0	0.001	trapezoidal, 20 and 10 ns
+07_ldo	t0	4106.456203	0.02	0.001	trapezoidal, 20 and 10 ns; without the 1e-12 S that SPICE puts across each junction
+07_ldo	fc	44264.14163	0	0.001	trapezoidal, 20 and 10 ns
+07_ldo	pm	39.13882326	0	0.001	trapezoidal, 20 and 10 ns
+07_ldo	vmin_step	3.28689137	2.1e-08	0.01	trapezoidal, 20 and 10 ns
+07_ldo	vmax_step	3.33288122	1.7e-08	0.01	trapezoidal, 20 and 10 ns
+08_opamp	g_dc	10.99877275	0	0.001	exact solution of the linear nodal equations
+08_opamp	f3db	89615.77847	0	0.001	exact solution of the linear nodal equations
+08_opamp	h_10k	0.999476691	0	0.001	exact solution of the linear nodal equations
+08_opamp	h_peak	1.162322457	0	0.001	exact solution of the linear nodal equations
+08_opamp	h_1meg	0.005192400619	0	0.01	exact solution of the linear nodal equations
+09_mosfet_sw	e_on	2.020388504e-06	2.7e-11	0.01	trapezoidal, 0.1 and 0.05 ns
+09_mosfet_sw	e_off	2.553257883e-06	1.5e-12	0.01	trapezoidal, 0.1 and 0.05 ns
+09_mosfet_sw	e_cycle	4.888165213e-06	2.9e-11	0.01	trapezoidal, 0.1 and 0.05 ns
+09_mosfet_sw	vds_pk	48.68662252	2.4e-09	0.01	trapezoidal, 0.1 and 0.05 ns
+09_mosfet_sw	t_fall	1.010500169e-08	2.9e-14	0.01	trapezoidal, 0.1 and 0.05 ns
+10_halfbridge	swmin	-0.8469123844	0.007	0.01	trapezoidal, 2 and 1 ns (0.25/0.125 ns after edges)
+10_halfbridge	swmax	23.99314954	2.4e-08	0.01	trapezoidal, 2 and 1 ns (0.25/0.125 ns after edges)
+10_halfbridge	iavg	1.057512429	1.5e-06	0.001	trapezoidal, 2 and 1 ns (0.25/0.125 ns after edges)
+10_halfbridge	ihi_pk	2.219905714	0.0081	0.01	trapezoidal, 2 and 1 ns (0.25/0.125 ns after edges)
+10_halfbridge	i_100us	0.438161902	1.4e-06	0.01	trapezoidal, 2 and 1 ns (0.25/0.125 ns after edges)
+11_mirror_diff	iref	0.002326383039	0	0.001	Newton to 1e-7 V, same transistor equations
+11_mirror_diff	itail	0.002598374418	0	0.001	Newton to 1e-7 V, same transistor equations
+11_mirror_diff	vod	2.339550903	0	0.001	Newton to 1e-7 V, same transistor equations
+11_mirror_diff	vc3	4.245592411	0	0.001	Newton to 1e-7 V, same transistor equations
+11_mirror_diff	gain	229.3383075	0	0.001	Newton to 1e-7 V, same transistor equations
+12_crystal	amp	2.8717	0.0003	0.01	ngspice 42, trapezoidal at 0.4 and 0.2 ns: 2.87187 and 2.87170
+12_crystal	freq	8008628.617	1.1e+02	0.00001	trapezoidal, 0.5 and 0.25 ns
+12_crystal	tstart	0.000301957	3e-08	0.01	ngspice 42, trapezoidal at 0.4 and 0.2 ns: 3.01957e-4 and 3.01963e-4
+13_tvs	vline_pk	40.60264182	1.5e-07	0.01	trapezoidal, 10 and 5 ns
+13_tvs	itvs_pk	66.5769156	7.6e-07	0.01	trapezoidal, 10 and 5 ns
+13_tvs	e_tvs	0.0435399848	3.3e-09	0.01	trapezoidal, 10 and 5 ns
+13_tvs	vpin_pk	40.13712241	5.2e-07	0.01	trapezoidal, 10 and 5 ns
+13_tvs	vline_20us	33.40264931	3.1e-10	0.01	trapezoidal, 10 and 5 ns
+14_revpol_inrush	ipk	78.88147083	0.00017	0.01	trapezoidal, 200 and 100 ns
+14_revpol_inrush	t90	0.0006653403927	2.6e-09	0.01	trapezoidal, 200 and 100 ns
+14_revpol_inrush	drop	0.009531882483	5.6e-07	0.001	trapezoidal, 200 and 100 ns
+14_revpol_inrush	rev_i	2.075894819	0.0047	0.01	trapezoidal, 200 and 100 ns
+14_revpol_inrush	rev_v	-0.06356848787	0.00014	0.01	trapezoidal, 200 and 100 ns
+15_relay	i_2ms	0.0315464674	0	0.001	V/R*(1-exp(-tR/L))
+15_relay	i_on	0.04979025115	0	0.001	V/R*(1-exp(-tR/L))
+15_relay	vsw_pk	12.79060955	1e-05	0.01	trapezoidal, 500 and 250 ns
+15_relay	t_release	0.002798430186	4.1e-11	0.01	trapezoidal, 500 and 250 ns
+15_relay	i_22ms	0.0163504582	3.8e-10	0.01	trapezoidal, 500 and 250 ns
+16_i2c	vol	0.08215767635	0	0.001	RC step response, 30-70 %
+16_i2c	trise	7.965067107e-07	0	0.01	RC step response, 30-70 %
+16_i2c	tfall	2.100883892e-08	0	0.01	RC step response, 30-70 %
+16_i2c	v_5u5	1.407556609	0	0.01	RC step response, 30-70 %
+17_tline	v_first	4.90086879	0	0.001	bounce diagram
+17_tline	v_second	2.511026558	0	0.001	bounce diagram
+17_tline	v_third	3.676400727	0	0.001	bounce diagram
+17_tline	v_pk	4.90086879	0	0.01	bounce diagram
+17_tline	v_near	2.462686567	0	0.001	bounce diagram
+18_comparator	utp	1.799378838	3e-05	0.001	fold of the static curve of the loop; the loop takes some nanoseconds to go over, and the input rises 3.3 uV in each
+18_comparator	ltp	1.500621162	3e-05	0.001	the same
+19_flyback	vavg	5.740142932	0.0014	0.001	trapezoidal, 2.5 and 1.25 ns (0.125 ns after edges), extrapolated
+19_flyback	ip_pk	1.332043416	0.00036	0.01	trapezoidal, 2.5 and 1.25 ns (0.125 ns after edges), extrapolated
+19_flyback	vsw_pk	65.51162455	0.011	0.01	trapezoidal, 2.5 and 1.25 ns (0.125 ns after edges), extrapolated
+19_flyback	vclamp	33.05263145	0.0086	0.001	trapezoidal, 2.5 and 1.25 ns (0.125 ns after edges), extrapolated
+19_flyback	v_200us	7.815950256	0.0035	0.01	trapezoidal, 2.5 and 1.25 ns (0.125 ns after edges), extrapolated
+20_montecarlo	yield	0.95833405	0.012	0.001	2e7 samples of the formula; err = what 1000 samples can tell apart (95 %)
+20_montecarlo	mean	4.990063563	0.0015	0.001	2e7 samples of the formula; err = what 1000 samples can tell apart (95 %)
+20_montecarlo	std	0.02495058156	0.0011	0.001	2e7 samples of the formula; err = what 1000 samples can tell apart (95 %)
+20_montecarlo	lo	4.915881355	0	0.001	worst corner
+20_montecarlo	hi	5.065595827	0	0.001	worst corner
+20_montecarlo	n	1000	0	0.01	asked

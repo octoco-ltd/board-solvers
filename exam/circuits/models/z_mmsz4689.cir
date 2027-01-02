@@ -1,0 +1,26 @@
+* MMSZ4689, by onsemi: Zener diode. A bench of ours round the maker's model, which isn't ours: see ../models.tsv
+.include "mmsz4689t1.lib"
+* zener volts at two currents
+I1 0 k1 DC 50u
+Xz1 0 k1 mmsz4689t1
+I2 0 k2 DC 5m
+Xz2 0 k2 mmsz4689t1
+* leakage below the knee
+Vr r 0 DC 3
+Xr 0 r mmsz4689t1
+* forward drop
+I3 0 a3 DC 10m
+Xf a3 0 mmsz4689t1
+* clamping an edge and releasing it
+Vp in 0 PULSE(0 12 50n 5n 5n 200n 1u)
+R1 in s 1k
+Vs s c DC 0
+Xs 0 c mmsz4689t1
+.tran 0.5n 600n 0 0.5n
+.meas tran vz1 find v(k1) at=20n
+.meas tran vz2 find v(k2) at=20n
+.meas tran ileak find i(Vr) at=20n
+.meas tran vf find v(a3) at=20n
+.meas tran vclamp find v(c) at=240n
+.meas tran qz integ i(Vs) from=50n to=250n
+.end

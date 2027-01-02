@@ -5,7 +5,7 @@
   exam/run ibm1 grid     only cases whose name contains one of these
   exam/run --release     also the cases kept aside: only before a release, never to tune by
   exam/run --second      built with your own compiler ($CXX, or c++) instead of FTLC; without FTLC that happens anyway
-  exam/run --offline     leaves out what would have to be downloaded: other people's boards and IBM's grids
+  exam/run --offline     leaves out what would have to be downloaded: other people's boards, IBM's grids and the makers' models
   exam/run --broken      (with names: only those faults) does the exam itself work? Breaks the solver on purpose; every case with an answer has to fail
   exam/run --share 2/3   only the second of three equal parts, of the cases or with --broken of the faults: for several machines at once
   exam/run --passed      runs nothing and writes exam/passed.txt for this source: only once the check `all` on GitHub is green for exactly this source. A whole run here that is right writes it by itself
@@ -17,6 +17,9 @@ A limit is set before the solver has seen the case, and never widened to make it
 import argparse, array, base64, bz2, concurrent.futures, csv, datetime, hashlib, itertools, json, math, os, pathlib, random, re, shutil, subprocess, sys, threading, time, zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.dont_write_bytecode = True
+import circuits  # exam/circuits.py: solver 3
 ROOT = HERE.parent
 BUILD = ROOT / "build"
 STORE = pathlib.Path.home() / ".cache/board-solvers"
@@ -279,7 +282,7 @@ def download(url, path, seconds):
 
 
 def run(*command, ok=(0,), minutes=2, short=False):  # for one answer. The programs in exam/ hold many cases each: they get 10
-    if not short and re.fullmatch(r"(dc|ac)(-second)?", pathlib.Path(command[0]).name) and "--help" not in command:
+    if not short and re.fullmatch(r"(dc|ac|circuit)(-second)?", pathlib.Path(command[0]).name) and "--help" not in command:
         command += ("--all",)  # every line. What it says without that is a case of its own
     try:
         p = subprocess.run([str(ROOT / "tools/box"), *map(str, command)], capture_output=True, text=True, cwd=ROOT, timeout=60 * minutes)
@@ -294,6 +297,9 @@ def run(*command, ok=(0,), minutes=2, short=False):  # for one answer. The progr
     if ok and p.returncode not in ok:
         raise RuntimeError(f"stopped with {p.returncode}: {(p.stderr or p.stdout).strip()[-200:]}")
     return p
+
+
+circuits.run, circuits.download, circuits.STORE = run, download, STORE
 
 
 def fetch(name, packed_sha, plain_sha):
@@ -361,6 +367,34 @@ def grid(program, number, hashes):
     # the one name they have and we don't is "G", ground
     right = within(float(error), VOLT) and int(missing) <= 1 and int(compared) + int(missing) == lines
     return right, float(error), VOLT, best, f"{unknowns:,} unknowns, {int(compared):,} voltages compared"
+
+
+OVER_TIME = "ibm1 over time"  # packed and unpacked: the grid, and what IBM's own program found
+OVER_TIME_FILES = [("ibmpg1t.spice.bz2", "b07ff53c59c288fe4da9a62e9e0216676e334dec12ed2f6ebb46946e2b4436b5", "8069b2175ed08348bc1c228d12af91057f0ca975a79e5109efd71e1278f7977f"),
+                   ("ibmpg1t.output.bz2", "77035fd8a6650262e2ecbfbdd14cf1bde437694a1944a11066e7cb6e30d8e7fd", "d66da1b01c726e296dc90ab8cc2377f252d611826feeae433f1c8844a7d93823")]
+
+
+def grid_over_time(program, name):
+    """IBM's first power grid with its loads that switch, 10 ns of it. At every published node, at ten moments, as near to the published volts as those are to each other: 0.1 mV of 1.8 V"""
+    spice, known = (fetch(*f) for f in OVER_TIME_FILES)
+    want, node = {}, None
+    for line in known.read_text().splitlines():
+        words = line.split()
+        if line.startswith("Node:"): node = words[1]
+        elif node and len(words) == 2 and words[0][0].isdigit() and abs(float(words[0]) * 1e9 % 1 - 0.5) < 1e-6: want[node, words[0]] = float(words[1])  # at 0.5, 1.5 ... 9.5 ns
+    text = spice.read_text()
+    cards = {f"m{i}": key for i, key in enumerate(want)}
+    net = program.parent / "grid-over-time.cir"
+    net.write_text("* IBM's grid\n" + text[:text.rindex(".end")] + "".join(f".meas tran {m} find v({n}) at={t}\n" for m, (n, t) in cards.items()) + ".end\n")
+    file = program.parent / "grid-over-time.json"
+    began = time.perf_counter()
+    run(program, net, "--certain", 1, "--answer", file, minutes=10)
+    ms = 1e3 * (time.perf_counter() - began)
+    got = {f["of"]: f for f in json.loads(file.read_text())["facts"] if f["fact"] == "meas"}
+    off = {m: abs(got[m]["is"] - want[key]) for m, key in cards.items()}
+    worst = max(off, key=off.get)
+    right = len(off) > 100 and off[worst] <= 1e-4 and all(off[m] <= got[m]["off"] + 1e-4 for m in off)
+    return right, off[worst], 1e-4, ms, f"{len(off)} volts at {len({n for n, _ in want})} nodes; worst {1e3 * off[worst]:.3f} mV"
 
 
 
@@ -2043,9 +2077,9 @@ def broken(only, part, parts):
                 shutil.copy(HERE / file, copy / "exam")
         program = copy / pathlib.Path(source).stem
         subprocess.run([str(ROOT / "tools/ftlc"), "-O3", "-o", str(program), str(copy / source)], check=True, cwd=ROOT)
-        judge = {"exam/every_net.cpp": lambda n: complex_board(program, n) if n in COMPLEX else bars(program, n), "src/dc.cpp": lambda n: noticed(fooled, program, n) if n in FOOLED else noticed(changes, program, n) if n in CHANGES else noticed(promises, program, n) if n in PROMISES else noticed(followed, program, n) if n in FOLLOWED else noticed(used, program, n) if n in USE else noticed(for_agents, program, n) if n in AGENTS else noticed(picture_by_formula, program, n) if n in PICTURE else noticed(picture_beside_slit, program, n) if n in SLIT else noticed(picture_of_board, program, n) if n in PICTURES else board_text(program, *BOARDS[n]), "src/ac.cpp": lambda n: noticed(picture_of_alternating if n in ALTERNATING_PICTURE else for_agents if n in AGENTS_AC else asked, program, n), "src/compare.cpp": lambda n: noticed(side_by_side, program, n)}.get(source)
+        judge = {"src/circuit.cpp": lambda n: noticed(circuits.judge, program, n), "exam/every_net.cpp": lambda n: complex_board(program, n) if n in COMPLEX else bars(program, n), "src/dc.cpp": lambda n: noticed(fooled, program, n) if n in FOOLED else noticed(changes, program, n) if n in CHANGES else noticed(promises, program, n) if n in PROMISES else noticed(followed, program, n) if n in FOLLOWED else noticed(used, program, n) if n in USE else noticed(for_agents, program, n) if n in AGENTS else noticed(picture_by_formula, program, n) if n in PICTURE else noticed(picture_beside_slit, program, n) if n in SLIT else noticed(picture_of_board, program, n) if n in PICTURES else board_text(program, *BOARDS[n]), "src/ac.cpp": lambda n: noticed(picture_of_alternating if n in ALTERNATING_PICTURE else for_agents if n in AGENTS_AC else asked, program, n), "src/compare.cpp": lambda n: noticed(side_by_side, program, n)}.get(source)
         try:
-            results = [(n, judge(n)) for n in notice] if judge else [(n, r) for _, n, r in ({"exam/copper.cpp": copper, **dict.fromkeys(["exam/coupling.cpp", "exam/edge.cpp", "exam/slant.cpp", "exam/alternating.cpp"], limited), "exam/equations.cpp": equations, "exam/currents.cpp": currents, "exam/why.cpp": why, "exam/circuit.cpp": lambda p: currents(p, CIRCUITS)}[source](program, *(notice if source in ("exam/copper.cpp", "exam/alternating.cpp") else ()))) if n in notice]
+            results = [(n, judge(n)) for n in notice] if judge else [(n, r) for _, n, r in ({"exam/copper.cpp": copper, **dict.fromkeys(["exam/coupling.cpp", "exam/edge.cpp", "exam/slant.cpp", "exam/alternating.cpp"], limited), "exam/equations.cpp": equations, "exam/currents.cpp": currents, "exam/why.cpp": why, "exam/load_to_source.cpp": lambda p: currents(p, CIRCUITS)}[source](program, *(notice if source in ("exam/copper.cpp", "exam/alternating.cpp") else ()))) if n in notice]
         except RuntimeError as e:  # it stopped
             results = [(n, (False, None, None, 0, str(e))) for n in notice]
         assert len(results) == len(notice), f"{name}: {len(results)} of {len(notice)} cases ran"
@@ -2217,10 +2251,10 @@ def broken(only, part, parts):
             ("takes the edge of a pad for a track", (("if (s.at.size() == 2) edges.insert(line(l, s));", ";"),), "src/dc.cpp", ["what to change on the fan-controller"]),
             ("cuts an arc where a track ends on it", (("!fresh) join(at->second, i);", "false) join(at->second, i);"),), "src/dc.cpp", ["what to change on the co2-light"]),
             ("stops at the first change that helps", (("1.25 * open[from].first < volts - std::abs(all.best[size_t(count) - 1].volts)", "true"),), "exam/why.cpp", ["nothing helps more"]),
-            ("lets a diode conduct backwards", ((": -(start[k][s] + v) / std::max(largest(x, nodes), 1e-30);", ": 0;"), (": amps < -std::max(1e-9 * volts / blocking, 1e-12 * largest(x, nodes))) off", ": false) off")), "exam/circuit.cpp", ["every law of the circuit"]),
-            ("forgets the copper between two parts", (("+= side * end * state(b.drive[e.at])[q.at] * warm[s];", "+= 0;"),), "exam/circuit.cpp", ["pins that share a current", "every law of the circuit"]),
+            ("lets a diode conduct backwards", ((": -(start[k][s] + v) / std::max(largest(x, nodes), 1e-30);", ": 0;"), (": amps < -std::max(1e-9 * volts / blocking, 1e-12 * largest(x, nodes))) off", ": false) off")), "exam/load_to_source.cpp", ["every law of the circuit"]),
+            ("forgets the copper between two parts", (("+= side * end * state(b.drive[e.at])[q.at] * warm[s];", "+= 0;"),), "exam/load_to_source.cpp", ["pins that share a current", "every law of the circuit"]),
             ("is too sure of what flows through a pin", (("const double off = off_by[nodes + k];", "const double off = 0.1 * off_by[nodes + k];"),), "src/dc.cpp", ["from source to load on bitaxe", "from source to load on openesc"]),
-            ("leaves out what still moved", (("mix[s][size_t(d)] = nets[n].amps[s][p] - all[n].amps[s][p];", "mix[s][size_t(d)] = 0;"),), "exam/circuit.cpp", ["pins that share a current"]),
+            ("leaves out what still moved", (("mix[s][size_t(d)] = nets[n].amps[s][p] - all[n].amps[s][p];", "mix[s][size_t(d)] = 0;"),), "exam/load_to_source.cpp", ["pins that share a current"]),
             ("promises what the old copper does", (("a.states[s] = known[i].states[s];", ";"),), "src/dc.cpp", ["what to change from source to load on fan-controller"]),
             ("joins any two nets that touch", (("[&](int net) { return with(net) == with(on[i][0]); }", "[&](int) { return true; }"),), "src/dc.cpp", ["board, two nets that touch by mistake", "board, a net tie of other pads"]),
             ("weighs the way back as nothing", (("amps[p] = m.amps[0][q];", "amps[p] = std::max(0.0, m.amps[0][q]);"),), "src/dc.cpp", ["what to change from source to load on bitaxe"]),
@@ -2252,7 +2286,7 @@ def broken(only, part, parts):
             ("takes a long oval pad for a track", (("if (q.at.size() == 2) add(l, q.at[0], q.at[1], q.r, -1);", "if (q.at.size() == 2) {}"),), "exam/copper.cpp", ["long oval pads"]),
             ("leaves out the lid between stacked vias", (("if (id < 0 && (in = around(q, l))) {", "if (id < 0 && (in = around(q, l))) { id = -1; in = nullptr; continue;"),), "exam/copper.cpp", ["a via on a wider one, cells of 0.1", "a via on a wider one, beside its middle, cells of 0.1"]),
             ("lets a via conduct where it was drilled away", (("!(in && in == last_in)", "true"),), "exam/copper.cpp", ["a via inside another, cells of 0.1", "a via inside another, beside its middle, cells of 0.1"]),
-            ("starts with every diode conducting", (("bool looking = !again && ", "bool looking = false && "),), "exam/circuit.cpp", ["diodes on one pin"]),
+            ("starts with every diode conducting", (("bool looking = !again && ", "bool looking = false && "),), "exam/load_to_source.cpp", ["diodes on one pin"]),
             ("looks only at the heat for the cells round a via", (("kLoaded = 0.01, ", "kLoaded = 2, "),), "exam/currents.cpp", ["vias anywhere in a plane"]),
             ("takes another round where a slit hides in a large cell", (("kHides = 0.4;", "kHides = 9;"),), "exam/every_net.cpp", ["ulx3s"]),
             ("cuts copper where an edge leans for a micrometre", ((" && across(u, left(*t), down, v.x)) return true;", ") return true;"), (" && across(back(v), back(right(*w)), -down, -u.x);", ";")), "exam/copper.cpp", ["cut or whole"]),
@@ -2267,7 +2301,7 @@ def broken(only, part, parts):
             ("drills a second via into another hole", (("!free(holes, at, v.r + between) || ", ""),), "exam/why.cpp", ["room for a second via"]),
             ("lays the copper to a second via across other nets", (("|| !joins(at, half)) continue;", ") continue;"),), "exam/why.cpp", ["room for a second via"]),
             ("joins copper across a slanting slit", (("if (goes_on && comes_from) return true;", "if (goes_on && comes_from) return false;"),), "exam/copper.cpp", ["slits of a micrometre"]),
-            ("takes two quiet pins for settled", (("kStill = 0.1;", "kStill = 0;"),), "exam/circuit.cpp", ["meters beside a large current"]),
+            ("takes two quiet pins for settled", (("kStill = 0.1;", "kStill = 0;"),), "exam/load_to_source.cpp", ["meters beside a large current"]),
             ("takes every leg for the same metal", (("material.copper * b.legs * across", "1.5e4 * across"),), "exam/copper.cpp", ["legs of any metal"]),
             ("lets a track run on through a pad", (("}).first != Thing::pad) if (", "}).first != Thing::via) if ("),), "exam/why.cpp", ["what a row of tracks takes"]),
             ("takes two parts of one name for one", (("if (board.pads[i].part != board.pads[pads[0]].part) throw", "if (false) throw"),), "src/dc.cpp", ["board, two parts of one name"]),
@@ -2276,7 +2310,8 @@ def broken(only, part, parts):
             ("says nothing of what it leaves out", (("strange[int(f.number(n))]++;", ";"), ("nowhere[std::string(f.word(f.find(c, \"layer\")))]++; off_board[net_of(c)]++; continue;", "continue;")), "src/dc.cpp", ["board, a track on a layer that isn't there", "board, a track on a net that isn't listed"]),
             ("paints no point on the border of two cells", (("const Vec aside{1.3e-6, 1.7e-6};", "const Vec aside{0, 0};"), ("int i = std::max(0, int((low - from) / step - 0.5) - 1); while (at(from, i, by) < low) i++; return i;", "return std::max(0, int(std::ceil((low - from) / step - 0.5))) + int(0 * by);")), "src/dc.cpp", USE[:1]),
             ("takes every hole for plated alike", (("(2 * v.r + b.plating) * b.plating;", "(2 * v.r + 0.018) * 0.018;"),), "exam/copper.cpp", ["one via"]),
-            ("drills blind vias right through", (("{&drilled[i], v.from, v.to, wall,", "{&drilled[i], 0, int(b.layers.size()) - 1, wall,"), ("for (int l = v.from; l <= v.to; l++) holes[l]", "for (int l = 0; l < layers; l++) holes[l]")), "src/dc.cpp", ["board, blind via over a pin"])):
+            ("drills blind vias right through", (("{&drilled[i], v.from, v.to, wall,", "{&drilled[i], 0, int(b.layers.size()) - 1, wall,"), ("for (int l = v.from; l <= v.to; l++) holes[l]", "for (int l = 0; l < layers; l++) holes[l]")), "src/dc.cpp", ["board, blind via over a pin"]),
+            *((name, edits, "src/circuit.cpp", notice) for name, edits, notice in circuits.FAULTS)):
         with_fault(name, edits, source)  # does it still fit? Before any of them runs
         jobs.append((copper_solver, name, edits, source, notice))
     if only: jobs = [job for job in jobs if any(o in job[1] for o in only)]
@@ -2292,12 +2327,12 @@ def broken(only, part, parts):
 
 
 # Seconds on a machine with 4 processors, to make the shares of --share equal. What isn't here counts as one second; a program that answers many cases in one go has all of its time at the first.
-SLOW = {"what it says between two edges": 120, "a net that begins on a sliver of copper": 67, "what a track picks up from another": 75, next(iter(COPPER)): 75, "a supply when its load jumps": 54, "made-up loops": 52, "the copper as a network": 51,
+SLOW = {"what it says between two edges": 120, "ibm1 over time": 30, "a net that begins on a sliver of copper": 67, "what a track picks up from another": 75, next(iter(COPPER)): 75, "a supply when its load jumps": 54, "made-up loops": 52, "the copper as a network": 51,
         "alternating current, what makes no sense": 44, "capacitance between nets": 37, "two tracks side by side": 22, EDGE[0]: 18, "coils that somebody measured": 18, "a track over a plane": 17,
         "a track over the rim of its plane": 16, next(iter(CURRENTS)): 15, "the same for alternating current": 15, "what it says where it begins with large cells": 14, "what to change on the co2-light": 14,
         next(iter(COUPLING)): 13, "two coils that charge without a wire": 13, "current that spreads between planes": 13, "which capacitor or via helps most": 11, "the return current on gander": 11,
         "alternating current, states and supplies": 9, "one change at a time": 9, "what it says of a track over a large plane": 9, next(iter(WHY)): 9, "what it says of current that spreads": 8,
-        next(iter(CIRCUITS)): 7, "what happens at a slanted edge": 6, EQUATIONS[0]: 6, "two vias between planes": 6}
+        "makers' op-amps and comparators": 12, next(iter(CIRCUITS)): 7, "what happens at a slanted edge": 6, EQUATIONS[0]: 6, "two vias between planes": 6}
 
 
 def passed():
@@ -2345,12 +2380,12 @@ def main():
         return (name not in ASIDE or want.release) and (not want.only or any(o in name for o in want.only))
 
     grids = {f"ibm{line.split()[0]}": line.split() for line in (HERE / "ibm.sha256").read_text().splitlines()}
-    expected = [x for x in [*LAYOUT, *EQUATIONS, *SMALL, *COPPER, *CURRENTS, *BOARDS, *AREAS, *OURS, *CHANGES, *WHY, *CIRCUITS, *FOLLOWED, *PROMISES, *PICTURE, *SLIT, *PICTURES, *ALTERNATING_PICTURE, *USE, *AGENTS, *AGENTS_AC, *COMPARE, *FOOLED, *KNOWN, *COUPLING, *EDGE, *SLANTED, *ALTERNATING, *GANDER, *ASKED, *grids, *COMPLEX, *BARS] if wanted(x)]
+    expected = [x for x in [OVER_TIME, *LAYOUT, *EQUATIONS, *SMALL, *COPPER, *CURRENTS, *BOARDS, *AREAS, *OURS, *CHANGES, *WHY, *CIRCUITS, *FOLLOWED, *PROMISES, *PICTURE, *SLIT, *PICTURES, *ALTERNATING_PICTURE, *USE, *AGENTS, *AGENTS_AC, *COMPARE, *FOOLED, *KNOWN, *COUPLING, *EDGE, *SLANTED, *ALTERNATING, *GANDER, *ASKED, *circuits.CASES, *circuits.MODEL_CASES, *grids, *COMPLEX, *BARS] if wanted(x)]
     if not expected:
         sys.exit("no case has that name" + (", or it is kept aside: --release" if any(o in x for o in want.only for x in ASIDE) else ""))
     rows, absent = [], []
     groups = [(KNOWN, "exam/known_ac.cpp", known), (COUPLING, "exam/coupling.cpp", limited), (EDGE, "exam/edge.cpp", limited), (SLANTED, "exam/slant.cpp", limited),
-              (EQUATIONS, "exam/equations.cpp", equations), (COPPER, "exam/copper.cpp", copper), (CURRENTS, "exam/currents.cpp", currents), (WHY, "exam/why.cpp", why), (CIRCUITS, "exam/circuit.cpp", lambda program: currents(program, CIRCUITS))]
+              (EQUATIONS, "exam/equations.cpp", equations), (COPPER, "exam/copper.cpp", copper), (CURRENTS, "exam/currents.cpp", currents), (WHY, "exam/why.cpp", why), (CIRCUITS, "exam/load_to_source.cpp", lambda program: currents(program, CIRCUITS))]
     kinds = [  # which names, level, program, how to judge one
         (LAYOUT, 1, None, layout),
         (ALTERNATING, 1, "exam/alternating.cpp", lambda program, name: next(limited(program, name))[2]),
@@ -2359,6 +2394,7 @@ def main():
         (ALTERNATING_PICTURE, 1, "src/ac.cpp", picture_of_alternating),
         (SMALL, 1, "src/net.cpp", lambda program, name: network(program, *SMALL[name])),
         (BOARDS, 1, "src/dc.cpp", lambda program, name: board_text(program, *BOARDS[name])),
+        ([OVER_TIME], 3, "src/circuit.cpp", grid_over_time),
         (grids, 3, "src/net.cpp", lambda program, name: grid(program, int(grids[name][0]), grids[name][1:])),
         (AREAS, 4, "exam/areas.cpp", copper_areas),
         (OURS, 4, "src/dc.cpp", our_board),
@@ -2375,6 +2411,8 @@ def main():
         (COMPLEX, 4, "exam/every_net.cpp", complex_board),
         (BARS, 4, "exam/every_net.cpp", bars),
         (FOOLED, 1, "src/dc.cpp", fooled),
+        (circuits.CASES, 1, "src/circuit.cpp", circuits.judge),
+        (circuits.MODEL_CASES, 2, "src/circuit.cpp", circuits.judge),
     ]
 
     # A share: the slowest first, each to whoever has the least so far. What one program answers in one go stays together.

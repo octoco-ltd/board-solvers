@@ -1,0 +1,18 @@
+* VO3120, by Vishay: gate driver optocoupler. A bench of ours round the maker's model, which isn't ours: see ../models.tsv
+.include "VO3120.lib"
+Vcc vcc 0 DC 24
+Vp p 0 PULSE(0 5 10u 20n 20n 20u 50u)
+Rled p a 270
+Vs a a1 DC 0
+X1 nc1 a1 0 nc2 0 out out vcc VO3120
+Rg out g 10
+Cg g 0 10n
+.tran 20n 100u 0 50n
+.meas tran iled find i(Vs) at=20u
+.meas tran vhigh find v(g) at=29u
+.meas tran vlow find v(g) at=49u
+.meas tran tplh trig v(p) val=2.5 rise=1 targ v(g) val=12 rise=1
+.meas tran tphl trig v(p) val=2.5 fall=1 targ v(g) val=12 fall=1
+.meas tran tr trig v(g) val=2.4 rise=1 targ v(g) val=21.6 rise=1
+.meas tran icc avg i(Vcc) from=50u to=100u
+.end

@@ -1,0 +1,27 @@
+* half bridge 24 V, 50 kHz, 200 ns dead time, R-L load to the middle rail
+Vbus bus 0 24
+Vmid mid 0 12
+Vsh bus hs 0
+Vdh hd sw PULSE(0 10 200n 20n 20n 11.76u 20u)
+Rgh hd g1 10
+Vdl ld 0 PULSE(0 10 12.2u 20n 20n 7.76u 20u)
+Rgl ld g2 10
+M1 hs g1 sw sw nm
+M2 sw g2 0 0 nm
+Cgs1 g1 sw 1n
+Cgd1 g1 hs 100p
+Cds1 hs sw 200p
+Cgs2 g2 0 1n
+Cgd2 g2 sw 100p
+Cds2 sw 0 200p
+Vsl sw l0 0
+Rl l0 l1 2
+L1 l1 mid 100u
+.model nm NMOS(VTO=3 KP=10)
+.tran 20n 400u 0 20n
+.meas tran swmin min v(sw) from=360u to=400u
+.meas tran swmax max v(sw) from=360u to=400u
+.meas tran iavg avg i(vsl) from=360u to=400u
+.meas tran ihi_pk max i(vsh) from=360u to=400u
+.meas tran i_100us find i(vsl) at=100u
+.end

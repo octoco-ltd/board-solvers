@@ -1,0 +1,12 @@
+* 3V3 driver of 17 ohm into 1 ns of 50 ohm line, far end 10 kohm
+V1 in 0 PULSE(0 3.3 100p 200p 200p 20n 50n)
+Rs in near 17
+T1 near 0 far 0 Z0=50 TD=1n
+RL far 0 10k
+.tran 100p 10n
+.meas tran v_first find v(far) at=2n
+.meas tran v_second find v(far) at=4n
+.meas tran v_third find v(far) at=6n
+.meas tran v_pk max v(far)
+.meas tran v_near find v(near) at=1n
+.end

@@ -1,0 +1,34 @@
+* reverse-polarity p-MOSFET, plug into 2200 uF; the same with the battery the wrong way round
+Vp p 0 PWL(0 0 1u 12)
+Rc p c1 0.1
+Lc c1 in 1u
+Vsa in d 0
+M1 d g load load pm
+Dbody d load dbody
+Cgs g load 2n
+Cgd g d 500p
+Rg g 0 10k
+C1 load c 2200u
+Resr c 0 30m
+RL load 0 12
+Vm m 0 PWL(0 0 1u -12)
+Rc2 m c2 0.1
+Lc2 c2 in2 1u
+Vsb in2 d2 0
+M2 d2 g2 load2 load2 pm
+Dbody2 d2 load2 dbody
+Cgs2 g2 load2 2n
+Cgd2 g2 d2 500p
+Rg2 g2 0 10k
+C2 load2 c3 2200u
+Resr2 c3 0 30m
+RL2 load2 0 12
+.model pm PMOS(VTO=-1.5 KP=10)
+.model dbody D(IS=1n N=1.5 RS=10m)
+.tran 1u 10m 0 2u
+.meas tran ipk max i(vsa)
+.meas tran t90 when v(load)=10.8 rise=1
+.meas tran drop find par('v(in)-v(load)') at=10m
+.meas tran rev_i max par('abs(i(vsb))') from=0 to=10m
+.meas tran rev_v min v(load2)
+.end

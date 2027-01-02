@@ -1,0 +1,33 @@
+* 2N3904, by onsemi: BJT NPN. A bench of ours round the maker's model, which isn't ours: see ../models.tsv
+.include "2n3904.lib"
+Vcc vcc 0 DC 10
+* amplifier with divider bias and emitter resistor
+R1 vcc b 47k
+R2 b 0 10k
+Rc vcc c 1k
+Re e 0 220
+Ce e 0 10u
+Vin in 0 SIN(0 5m 100k)
+Cin in b 1u
+Q1 c b e Q2n3904
+Ebe vbe 0 b e 1
+* current gain at a fixed base current
+Ib 0 bg DC 10u
+Vg vg 0 DC 5
+Q2 vg bg 0 Q2n3904
+* saturated switch
+Vp p 0 PULSE(0 5 5u 10n 10n 5u 50u)
+Rb p sb 4.7k
+Rl vcc sc 1k
+Q3 sc sb 0 Q2n3904
+.tran 10n 50u 0 20n
+.meas tran vc find v(c) at=0.1u
+.meas tran vbe find v(vbe) at=0.1u
+.meas tran vpp pp v(c) from=20u to=50u
+.meas tran icg find i(Vg) at=0.1u
+.meas tran vsat find v(sc) at=9u
+.meas tran tdon trig v(p) val=2.5 rise=1 targ v(sc) val=9.0 fall=1
+.meas tran tf trig v(sc) val=9.0 fall=1 targ v(sc) val=1.0 fall=1
+.meas tran tdoff trig v(p) val=2.5 fall=1 targ v(sc) val=1.0 rise=1
+.meas tran tr trig v(sc) val=1.0 rise=1 targ v(sc) val=9.0 rise=1
+.end

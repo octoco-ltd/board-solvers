@@ -1,0 +1,14 @@
+* I2C SDA at 100 kHz: 4k7 pull-up, 200 pF, open drain behind 100 ohm
+Vcc vcc 0 3.3
+Rp vcc bus 4.7k
+Cb bus 0 200p
+Rs bus pin 100
+S1 pin 0 g 0 od
+Vg g 0 PULSE(0 1 0 2n 2n 4.998u 10u)
+.model od SW(RON=20 ROFF=100meg VT=0.5 VH=0)
+.tran 50n 20u 0 50n
+.meas tran vol find v(bus) at=4u
+.meas tran trise trig v(bus) val=0.99 rise=1 td=5u targ v(bus) val=2.31 rise=1 td=5u
+.meas tran tfall trig v(bus) val=2.31 fall=1 td=10u targ v(bus) val=0.99 fall=1 td=10u
+.meas tran v_5u5 find v(bus) at=5.5u
+.end

@@ -1,0 +1,29 @@
+* TLV9002, by Texas Instruments: op-amp. A bench of ours round the maker's model, which isn't ours: see ../models.tsv
+.include "tlv9002.lib"
+Vp vp 0 DC 5
+Vn vn 0 DC 0
+Vcm cm 0 DC 2.5
+* gain of 10, sine
+Vs in1 cm SIN(0 0.1 10k)
+R1 n1 cm 1k
+R2 o1 n1 9k
+Rl1 o1 cm 10k
+X1 in1 n1 vp vn o1 TLV9002
+* follower, step up and down
+Vst in2 cm PULSE(-1 1 2e-05 10n 10n 8e-05 0.0004)
+Rl2 o2 cm 10k
+Cl2 o2 cm 100p
+X2 in2 o2 vp vn o2 TLV9002
+* comparator use: the output runs to both ends
+Vsw in3 cm SIN(0 1 10k)
+Rl3 o3 cm 2k
+X3 in3 cm vp vn o3 TLV9002
+.options cshunt=1e-14
+.tran 100n 200u 0 100n
+.meas tran vpp1 pp v(o1) from=8e-05 to=0.0002
+.meas tran vavg1 avg v(o1) from=8e-05 to=0.0002
+.meas tran trise trig v(o2) val=1.7 rise=1 targ v(o2) val=3.3 rise=1
+.meas tran vset find v(o2) at=9.6e-05
+.meas tran vmax max v(o3) from=0 to=0.0002
+.meas tran vmin min v(o3) from=0 to=0.0002
+.end

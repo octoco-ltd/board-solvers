@@ -1,0 +1,20 @@
+* synchronous buck 12 V, 500 kHz, duty 0.42, switches as switches
+Vin in 0 12
+Vg g 0 PULSE(0 5 0 10n 10n 830n 2u)
+Vgn gn 0 PULSE(5 0 0 10n 10n 830n 2u)
+S1 in sw g 0 swm
+S2 sw 0 gn 0 swm
+Vsl sw l0 0
+Rdcr l0 l1 30m
+L1 l1 out 4.7u
+C1 out c 47u
+Resr c 0 10m
+RL out 0 2.5
+.model swm SW(RON=20m ROFF=1meg VT=2.5 VH=0)
+.tran 20n 600u 0 20n
+.meas tran vpeak max v(out)
+.meas tran ilpeak max i(vsl)
+.meas tran vavg avg v(out) from=560u to=600u
+.meas tran vripple pp v(out) from=598u to=600u
+.meas tran v_50us find v(out) at=50u
+.end
