@@ -125,7 +125,7 @@ The two misses were a plane in which two slots leave a 1 mm bridge under a track
 
 ### Do the error bounds hold?
 
-At five settings of `--certain` from 10% to 0.03%, all of 460 values were within their bound. An independent reviewer found 1.6% of 24,000 values outside it, in 1,880 generated circuits. Those causes are repaired, and a second count is still to come.
+At five settings of `--certain` from 10% to 0.03%, all of 460 values were within their bound. An independent reviewer found 1.6% of 24,000 values outside it, in 1,880 generated circuits. After the repairs it is 0.1% of 26,000 values on the same circuits, and each of them gets an answer. A second review, with new circuits, is still to come.
 
 ### Speed
 

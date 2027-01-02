@@ -78,7 +78,7 @@ The error bound covers the numerical solution of the netlist. It doesn't cover a
 
 ### Error bounds
 
-- An independent reviewer solved 1,880 generated circuits with its own program. 1.6% of 24,000 values were outside their bound, and the causes are repaired. A second count is still to come.
+- An independent reviewer solved 1,880 generated circuits with its own program. 1.6% of 24,000 values were outside their bound. The causes are repaired, and on the same circuits it is now 0.1% of 26,000 values, the worst by 1.6% of its value. A second review, with new circuits, is still to come.
 - The program solves everything twice, the second time with a tenth of the tolerance. The bound is the difference between the two, plus the interpolation error between time steps. It is at least ten times the error allowed in one step, which is 0.01% of the largest value with the default `--certain`. At the operating point it also includes rounding: 1 microampere for a microohm at 400 V.
 - At the moment an ideal switch closes onto a capacitor or a diode with stored charge, the calculated peak power is real for the netlist, and lasts for picoseconds. A MOSFET switches more slowly and has a lower peak.
 - A diode without junction capacitance behind an inductor jumps from one voltage to another. The values are correct before and after the jump, and not defined within it.
