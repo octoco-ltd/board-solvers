@@ -192,8 +192,8 @@ def main():
         logs = list(pool.map(lambda job: gh("api", f"repos/{REPOSITORY}/actions/jobs/{job[1]}/logs"), jobs))
     for (kind, _), log in zip(jobs, logs):
         text = re.sub(r"(?m)^\ufeff?\S+Z ", "", log)
-        if kind[0] == "whole exam": found |= dict(rows(text, names))
-        elif kind[0] == "planted faults":
+        if kind[0] in ("all tests", "whole exam"): found |= dict(rows(text, names))
+        elif kind[0] in ("injected faults", "planted faults"):
             for a, b in re.findall(r"(?m)^(\d+) of (\d+) noticed", text): noticed = [noticed[0] + int(a), noticed[1] + int(b)]
         else:
             for a, b in re.findall(r"(?m)^(\d+) of (\d+) right", text): others[kind[1]] = [x + int(y) for x, y in zip(others.get(kind[1], [0, 0]), (a, b))]

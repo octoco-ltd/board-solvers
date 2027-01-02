@@ -92,7 +92,7 @@ Add `--picture page.html` for an interactive view of every layer, or `--answer a
 The test suite compares the solvers with formulas, published benchmarks, measured coils and finer meshes. It runs on every pull request with FTLC, GCC, Clang and Apple Clang. The last three skip the 40 tests that need downloads. A separate run injects faults into the solvers to check that the tests catch them.
 
 <!-- tested: exam/report.py writes this -->
-**328 of 328 tests passed, 222 of 222 injected faults caught** ([CI run](https://github.com/octoco-ltd/board-solvers/actions/runs/53231500608) of 2027-01-02, commit [`d9ce7c6`](https://github.com/octoco-ltd/board-solvers/commit/d9ce7c6caf87c7b2b0b2b2eca474356820004068)).
+**328 of 328 tests passed, 222 of 222 injected faults caught** ([CI run](https://github.com/octoco-ltd/board-solvers/actions/runs/53267121707) of 2027-01-02, commit [`802f2c7`](https://github.com/octoco-ltd/board-solvers/commit/802f2c7a2a6bded777aa611243002af4dd9ee728)).
 
 | | Compared with | Passed | Median error | 90% of errors below |
 |---|---|---|---|---|
@@ -120,21 +120,21 @@ Read [known limits](docs/limits.md) before you rely on a result. It lists the sh
 
 ## Speed
 
-Time for `dc` to solve every net of a board with 1 A through it, without reading the file, on a standard GitHub runner (4 cores, 16 GB). The fan controller is a complete run with its real loads.
+Time for `dc` to solve every net of a board with 1 A through it, without reading the file, on a standard GitHub runner (4 cores, 16 GB). The fan controller is a complete run with its real loads. These runners differ: the same version was up to 30% faster in another run.
 
 <!-- speed: exam/report.py writes this -->
 | Board | Layers | Nets | Mesh cells | Time |
 |---|---|---|---|---|
-| [Fan controller](examples/fan-controller), ten operating states | 2 |  |  | 224 ms |
-| [Bitaxe](https://github.com/skot/bitaxe), Bitcoin miner | 4 | 61 | 555,084 | 722 ms |
-| [ULX3S](https://github.com/emard/ulx3s), FPGA board | 4 | 287 | 2,754,552 | 2.8 s |
-| [Jetson Nano carrier](https://github.com/antmicro/jetson-nano-baseboard) | 8 | 340 | 2,983,460 | 3.3 s |
+| [Fan controller](examples/fan-controller), ten operating states | 2 |  |  | 282 ms |
+| [Bitaxe](https://github.com/skot/bitaxe), Bitcoin miner | 4 | 61 | 555,084 | 908 ms |
 | [OpenESC](https://github.com/OpenDrone-hw/OpenESC-30x30), four motor drivers | 6 | 152 | 1,785,190 | 3.6 s |
-| [Zynq SoM](https://github.com/pinguz97/Zynq-SoM), computer module | 8 | 393 | 3,476,872 | 3.8 s |
-| [ButterStick](https://github.com/butterstick-fpga/butterstick-hardware), FPGA board | 8 | 317 | 3,465,651 | 4.8 s |
-| [ThunderScope](https://github.com/EEVengers/ThunderScope), oscilloscope | 6 | 475 | 7,088,335 | 15.7 s |
-| [Jetson AGX Thor carrier](https://github.com/KiCad/kicad-source-mirror/tree/master/demos/jetson-agx-thor-baseboard) | 10 | 883 | 10,742,624 | 21.6 s |
-| [VME-WREN](https://github.com/KiCad/kicad-source-mirror/tree/master/demos/vme-wren), timing card | 12 | 1,307 | 13,828,072 | 24.6 s |
+| [ULX3S](https://github.com/emard/ulx3s), FPGA board | 4 | 287 | 2,754,552 | 3.7 s |
+| [Jetson Nano carrier](https://github.com/antmicro/jetson-nano-baseboard) | 8 | 340 | 2,983,460 | 4.3 s |
+| [Zynq SoM](https://github.com/pinguz97/Zynq-SoM), computer module | 8 | 393 | 3,476,872 | 5.0 s |
+| [ButterStick](https://github.com/butterstick-fpga/butterstick-hardware), FPGA board | 8 | 317 | 3,465,651 | 6.3 s |
+| [ThunderScope](https://github.com/EEVengers/ThunderScope), oscilloscope | 6 | 475 | 7,088,335 | 16.1 s |
+| [Jetson AGX Thor carrier](https://github.com/KiCad/kicad-source-mirror/tree/master/demos/jetson-agx-thor-baseboard) | 10 | 883 | 10,742,624 | 22.7 s |
+| [VME-WREN](https://github.com/KiCad/kicad-source-mirror/tree/master/demos/vme-wren), timing card | 12 | 1,307 | 13,828,072 | 30.0 s |
 <!-- /speed -->
 
 With `--memory`, a second run only recalculates the nets that changed. After one track changed on a 4-layer board, that took 0.05 s for half of the nets and 0.15 s for the slowest.
