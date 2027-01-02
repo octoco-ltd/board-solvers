@@ -25,7 +25,7 @@ All the reviewers mentioned here were independent AI agents that hadn't written 
 **Solver 1 of 5, direct current: finished.** See [accuracy and speed](docs/results.md) and [known limits](docs/limits.md).
 
 - [x] Reading boards, mesh, equations, current in every track and via, an error bound for every result, a cache for what didn't change
-- [x] From the supply through all copper and components to the load and back; what to change first; copper temperature; an HTML view; JSON
+- [x] From the supply through all copper and components to the load and back; what to change first; copper temperature; a 3D view for the browser; JSON
 - [x] Three reviews that tried to break it. Every fault they found is now a test
 - [x] A fourth and last review: generated shapes, real boards, currents and circuits once more. It passes by the rule in [When we stop looking for faults](#when-a-solver-is-done)
 - [x] A public agent skill that uses it: [the copper of a board](https://github.com/octoco-ltd/hardware-agent-skills/blob/master/skills/pcb-routing/COPPER.md), tested with and without
@@ -35,13 +35,20 @@ All the reviewers mentioned here were independent AI agents that hadn't written 
 - [x] Loops of tracks, vias, planes and components: resistance and inductance over frequency, voltage between two points, voltage induced in another loop, currents in copper that isn't driven
 - [x] Automatic mesh size, an error bound for every result, a question file
 - [x] Coils from their dimensions, ferrite behind a coil, wireless charging; comparison with measured coils
-- [x] Which capacitor helps most, capacitance between nets, the board as an equivalent RLC network, which turns and widths give a wanted coil, an HTML view
+- [x] Which capacitor helps most, capacitance between nets, the board as an equivalent RLC network, which turns and widths give a wanted coil, a 3D view for the browser
 - [x] PDN impedance against a target, for a load step; what "Made for agents first" asks for, in direct current too
 - [x] A first review that tried to break it: 31 faults, each of them now a test. Also one round on speed: the largest board within a minute
 - [x] The five later lines of "Made for agents first", in direct current too: no number that it can't vouch for, the question restated in the program's own words, refusals that name what is allowed, which source gave the answer, "can't tell" near a limit
 - [x] A second review, to count. For one in thirty of its generated shapes the resistance was outside its error bound, nearly all of them above 5 MHz. The causes are repaired ([what we tried](docs/what-we-tried.md#alternating-current)), each with a test
 - [x] The same count once more on the repaired version, with new shapes: none of 99 loops on real boards was outside its error bound, and 2 of 1,448 generated shapes were
 - [x] A public agent skill that uses it: [loops and supplies](https://github.com/octoco-ltd/hardware-agent-skills/blob/master/skills/pcb-routing/LOOPS.md), tested without it, with it and with the nearest free tools
+
+**What people see, for both solvers:** a 3D view for the browser, and `show`, which renders PNG images of it without one. Later solvers fill in the same view.
+
+- [x] Exploded layers, moving current, broken limits, best changes and worst places marked on the board, on a desktop and on a phone
+- [x] Images from the command line, tested against formulas by their colours
+- [x] The page tested in Chrome: values under the pointer, colours and controls
+- [ ] The public agent skills use `show` in their answers
 
 ## After the five: in people's hands
 
@@ -51,7 +58,7 @@ This is the goal behind all five solvers. It starts when the fifth solver is don
 |---|---|---|
 | 1 | **One program for all five.** One question file, one kind of answer | Every use case can be asked through it, with the same answer as from the solver itself. Of [100 questions that engineers really asked](SOLVERS.md#what-people-need-and-which-solver-takes-it) it answers at least 80 right, and none wrong without a warning |
 | 2 | **Tools for agents (MCP)**, on your own computer: check this board, what should I change, what if I change this, what got worse since the last version, show me. Each gives exactly what the program gives and works only in the folder you name. A long run shows its progress and can be stopped | An agent that has never seen this repository finds deliberate faults on a board with these tools, and more of them than without tools or with any other free tool. The test is public and can be repeated. A wrong answer without a warning counts heaviest. Boards without faults and questions that can't be answered are among the tasks, and somebody who didn't write the solver makes them. About five broad tools, not one for each solver |
-| 3 | **One view of the board** where you switch between voltage, current, return paths, fields and heat, and click on the worst places. Signals over time beside it | It opens in any browser and on a phone, and every number in it is the solver's |
+| 3 | **One view of the board** where you switch between voltage, current, return paths, fields and heat, and click on the worst places. Signals over time beside it | It opens in any browser and on a phone, and every number in it is the solver's. Voltage and current work already. Fields, heat and signals over time come with their solvers |
 | 4 | **Will it pass the EMC test?** All five together: conducted noise, radiated emissions, discharges ([SOLVERS.md](SOLVERS.md#6-all-of-them-together-will-it-pass-the-emc-test)) | Its use cases have tests in `exam/`. On boards that somebody measured, the measured curve lies within the range it gives, and of two layouts it picks the better one |
 | 5 | **Any project, without preparation.** From a bare KiCad file it proposes the supplies and the current of each part, from the circuit and the datasheets ([SheetsData](https://sheetsdata.com)), says what is a guess, and lets you correct it | Tried on at least 10 open boards that we never used. We record for how many it gives a useful answer without help, and how many minutes it takes from nothing to that answer |
 | 6 | **Easy to start.** One line to install, one example that works | Somebody who doesn't know it has an answer for their own board within 10 minutes |
@@ -75,7 +82,7 @@ The next field is then [designing a radio](SOLVERS.md#7-later-designing-a-radio)
 - It can run thousands of variants. When only a few things change, the hard part of the calculation can be kept, and a search over widths, vias, capacitors and tolerances takes seconds. Speed counts there. In a conversation with an agent, nobody notices the difference between 0.2 s and 3 s.
 - It judges against the limits of the real part, which [SheetsData](https://sheetsdata.com) knows for each chip. "The rail drops to 3.21 V" becomes "too low for U3, which needs 3.3 V minus 2%, page 7".
 
-**Made for agents first.** People look at the HTML view, but agents ask the questions, hundreds of times a day. So every program has to:
+**Made for agents first.** People look at the 3D view, but agents ask the questions, hundreds of times a day. So every program has to:
 
 - look before it solves. `--check` takes under a second. It shows what the program read, what it assumes, what is missing, and about how long the real run will take. An unexpectedly long run costs an agent more than a typo in the input.
 - start short. The answer to one question fits on a screen. The rest is in the JSON, or comes when asked for. The help comes in sections too.
@@ -100,7 +107,7 @@ When a solver is done, we go on to the next one straight away. Five solvers that
 2. Its answers can be trusted, by the rule in "When we stop looking for faults" below.
 3. It says what to change first, with the effect of each change.
 4. One of our [public skills](https://github.com/octoco-ltd/hardware-agent-skills) uses it. Agents do the same tasks without it, with it, and with the nearest free tool that runs without a window. One round of that.
-5. Its answer comes as text, as JSON and as an HTML view, and it does what "Made for agents first" says. (The parts for that are made with solver 2, and direct current gets them then. Direct current stays finished in the meantime.) What it has in common with another solver is a shared part, by the rules in [SOLVERS.md](SOLVERS.md#what-they-share), so that what we build on top has to be made only once.
+5. Its answer comes as text, as JSON and as a 3D view for the browser, and it does what "Made for agents first" says. (The parts for that are made with solver 2, and direct current gets them then. Direct current stays finished in the meantime.) What it has in common with another solver is a shared part, by the rules in [SOLVERS.md](SOLVERS.md#what-they-share), so that what we build on top has to be made only once.
 6. It is fast enough to use: the column "Fast enough to go on".
 
 | Solver | Reference results it has to match | Fast enough to go on | Wanted later, when all five work |

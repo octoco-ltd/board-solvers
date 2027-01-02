@@ -30,7 +30,7 @@ def main():
             words = shlex.split(command)
             if words[0] == "tools/ftlc" and os.environ.get("CXX"):
                 words[0:1] = [os.environ["CXX"], "-std=c++23", "-pthread", "-ffp-contract=off"]
-            if words[0] not in ("tools/ftlc", os.environ.get("CXX"), "build/dc", "build/ac", "build/circuit"):
+            if words[0] not in ("tools/ftlc", os.environ.get("CXX"), "build/dc", "build/ac", "build/circuit", "build/show"):
                 continue
             done = subprocess.run(words, cwd=ROOT, capture_output=True, text=True)
             if done.returncode:

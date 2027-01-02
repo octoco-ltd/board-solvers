@@ -41,7 +41,7 @@ U3.5    U3.8    amps    0.1     2.0     # a load: current enters at the first pi
 build/dc my-board.kicad_pcb question.txt --check                          # check the inputs: missing pins, assumptions, estimated run time
 build/dc my-board.kicad_pcb question.txt                                  # voltage at each pin, most heavily loaded tracks and vias
 build/dc my-board.kicad_pcb question.txt --why U3.5 --against U3.8        # where the voltage drops on the way to U3 and back, and what would help
-build/dc my-board.kicad_pcb question.txt --picture page.html              # interactive view for the browser
+build/dc my-board.kicad_pcb question.txt --picture page.html              # interactive 3D view for the browser
 ```
 
 `--memory build/my-board.memory` keeps a cache, so that the next run only recalculates the nets that changed.
@@ -51,6 +51,21 @@ To compare two versions of a board, save both results with `--answer` and run:
 ```sh
 tools/ftlc -O3 -o build/compare src/compare.cpp
 build/compare before.json after.json                                      # exit code 3 if something got worse
+```
+
+### View the result
+
+Open the page from `--picture` in a browser. Drag to turn the board, scroll to zoom, and click on copper to read the values there. The list on the left has the broken limits, the best changes and the worst places. Click one to go to it, or step through them with the arrow keys. `1`, `2` and `3` switch between exploded, stacked and top view, and `V` switches between current density and voltage drop. "Copy for your agent" copies the selected place as text, so that you can paste it into a chat.
+
+To get a PNG image instead, for example for a report:
+
+```sh
+tools/ftlc -O3 -o build/show src/show.cpp
+build/show page.html --check                                              # what the page contains, with numbered places
+build/show page.html board.png                                            # the whole board
+build/show page.html place.png --look 2                                   # number 2 of the list, close up
+build/show page.html pin.png --at U3.5                                    # a pin, a component or x,y,layer
+build/show page.html layer.png --top --layer F.Cu --volts                 # one layer from above, with a scale in mm
 ```
 
 ### Set limits
@@ -110,7 +125,7 @@ U5.1    U5.3    amps    0                                   # a meter: the volta
 - **Decoupling.** `--change` ranks the capacitors and vias by how much a second one would help, and shows which ones can be removed. Close to a resonance, fewer capacitors can be better.
 - **SPICE export.** `--network board.sub` writes the copper between all pins of the question as an RLC subcircuit for ngspice, LTspice and other SPICE programs. It is valid from DC to the highest frequency in the question, and contains only the copper. Add the components in your simulation.
 - **Capacitance between nets.** `build/ac board.kicad_pcb --farads /SCK GND` needs no question file.
-- **HTML view.** `--picture page.html` shows the current on every layer, for each state and frequency. It has the resolution of the mesh, so away from pins and narrow places it can average over a few millimetres.
+- **3D view and images.** `--picture page.html` shows the current on every layer, for each state and frequency. The light on the current lines oscillates with the phase of the current. `build/show page.html image.png --hertz 1e8` renders an image at 100 MHz. The view has the resolution of the mesh, so away from pins and narrow places it can average over a few millimetres.
 
 ## 5. Coils without a board
 

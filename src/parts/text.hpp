@@ -1,13 +1,33 @@
 // text.hpp: names as every program can read them.
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <utility>
 #include <vector>
 
 inline std::string printed(const char* format, double v) { char t[64]; snprintf(t, sizeof t, format, v); return t; }
+
+namespace told {  // numbers on a picture: three digits are enough there, the facts have them all
+inline std::string plain(double v) {
+    const double a = std::abs(v);
+    if (!(a > 0)) return "0";
+    std::string t = a >= 100 ? printed("%.0f", v) : a >= 1 ? printed("%#.3g", v) : printed("%.3g", v);
+    if (t.back() == '.') t.pop_back();
+    return t;
+}
+inline std::string with(double v, const char* unit) {
+    if (!std::isfinite(v)) return "unknown";
+    if (v == 0) return std::string("0 ") + unit;
+    constexpr std::array<const char*, 9> kBy{"f", "p", "n", "µ", "m", "", "k", "M", "G"};
+    int e = std::clamp(int(std::floor(std::log10(std::abs(v)) / 3 + 1e-9)), -5, 3);
+    if (std::abs(v) / std::pow(1000., e) >= 999.5 && e < 3) e++;
+    return plain(v / std::pow(1000., e)) + " " + kBy[size_t(e + 5)] + unit;
+}
+}  // namespace told
 
 // By the numbers in them: U2 before U10
 inline bool counts_before(const std::string& a, const std::string& b) {

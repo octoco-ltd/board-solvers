@@ -82,7 +82,7 @@ The argument against the surface method is the number of iterations close to a r
 ## For every program
 
 1. Accepting something silently is a fault, even if the answer is right. A word that the program doesn't know is refused, with the words it does know. In circuitRF an agent left out one connection, was told "ok" three times, and reported a working component as broken.
-2. The output of one program is valid input for the next. A change that `--why` proposes can be given back word for word to try it, and a place can go straight into the HTML view.
+2. The output of one program is valid input for the next. A change that `--why` proposes can be given back word for word to try it, and a place can go straight into the 3D view.
 3. An exit code of zero means that there is an answer to use, not only that the program finished.
 4. A few broad tools for agents instead of many narrow ones. Each description takes up room in every conversation, used or not. Long texts are something an agent can fetch.
 5. Reference results come from something that shares nothing with the solver, and two such sources have to agree before we believe them.

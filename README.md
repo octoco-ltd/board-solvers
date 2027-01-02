@@ -10,12 +10,14 @@ Electrical simulation for KiCad boards, from the command line. Point it at a `.k
 
 The solvers are C++23 programs without dependencies, made to be run by engineers and AI agents after every layout change. `dc` solves most boards in a few seconds. `ac` takes from a second to about a minute per frequency, and minutes for a PDN sweep on a large board.
 
+![Exploded 3D view of a fan controller with its two copper layers. The copper is coloured by current density, lines show the direction of the current, and a list beside it ranks three layout changes and the worst places](docs/pictures/fan-controller.png)
+
 <table><tr>
-<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/volts-dark.png"><img alt="Top layer of a fan controller, coloured by voltage drop, up to 45 mV at the end of the supply track" src="docs/pictures/volts-light.png"></picture></td>
-<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/current-dark.png"><img alt="The same layer at 100 kHz, coloured by current density. The current concentrates between the regulator, its diode and its input capacitor" src="docs/pictures/current-light.png"></picture></td>
+<td><img alt="Close-up of the supply track in the same view, coloured by voltage drop. A marker shows that doubling its width reduces the drop by 9.26%" src="docs/pictures/track.png"></td>
+<td><img alt="The same board at 21.5 MHz, coloured by current density. The current concentrates between the regulator, its diode and its input capacitor" src="docs/pictures/loop.png"></td>
 </tr><tr>
-<td><code>dc</code>: voltage drop on a 24 V fan controller</td>
-<td><code>ac</code>: current in its switching loop at 100 kHz</td>
+<td><code>dc</code>: the track to widen first</td>
+<td><code>ac</code>: current in the switching loop at 21.5 MHz</td>
 </tr></table>
 
 | Solver | What it calculates | Status |
@@ -86,20 +88,34 @@ build/ac examples/fan-controller/fan-controller.kicad_pcb examples/fan-controlle
 seen  U1.1 to U1.2  state switching  hertz 2.154e+07  ohms 0.08685  off by at most 0.0017  henries 7.417e-09  off by at most 9.6e-11  size 1.008  degrees 85.1
 ```
 
-Add `--picture page.html` for an interactive view of every layer, or `--answer a.json` for the full result as JSON. [Simulating your own board](docs/your-own-board.md) explains the question file and the output.
+Add `--answer a.json` for the full result as JSON. [Simulating your own board](docs/your-own-board.md) explains the question file and the output.
+
+### View the result
+
+`--picture page.html` writes an interactive 3D view to a single file that works offline in any current browser, including on a phone. It shows the layers apart from each other, the direction of the current, the worst places and the best changes. Click one to go to it.
+
+`show` renders PNG images from that page without a browser, for a chat, a report or a pull request. It also prints what the image shows, so an agent can use it without looking at it. The images above were made like this:
+
+```sh
+build/dc examples/fan-controller/fan-controller.kicad_pcb examples/fan-controller/question.txt --why J3.1 --against J3.2 --picture build/page.html
+tools/ftlc -O3 -o build/show src/show.cpp
+build/show build/page.html build/board.png                # the whole board
+build/show build/page.html build/track.png --look 2       # a close-up of number 2 in the list
+```
 
 ## Test results
 
 The test suite compares the solvers with formulas, published benchmarks, measured coils and finer meshes. It runs on every pull request with FTLC, GCC, Clang and Apple Clang. The last three skip the 40 tests that need downloads. A separate run injects faults into the solvers to check that the tests catch them.
 
 <!-- tested: exam/report.py writes this -->
-**328 of 328 tests passed, 222 of 222 injected faults caught** ([CI run](https://github.com/octoco-ltd/board-solvers/actions/runs/53267121707) of 2027-01-02, commit [`802f2c7`](https://github.com/octoco-ltd/board-solvers/commit/802f2c7a2a6bded777aa611243002af4dd9ee728)).
+**338 of 338 tests passed, 242 of 242 injected faults caught** ([CI run](https://github.com/octoco-ltd/board-solvers/actions/runs/53278210391) of 2027-01-02, commit [`a2f96d1`](https://github.com/octoco-ltd/board-solvers/commit/a2f96d14560ab9793f827cb9064a751cd97df807)).
 
 | | Compared with | Passed | Median error | 90% of errors below |
 |---|---|---|---|---|
-| **`dc`, direct current** | Formulas, an independent finite-element solver, KiCad's polygons, boards with up to 12 layers | 188 of 188 | 0.021% | 0.24% |
-| **`ac`, alternating current** | Formulas, filament models of the cross-section, measured coils | 65 of 65 | 0.83% | 5.1% |
+| **`dc`, direct current** | Formulas, an independent finite-element solver, KiCad's polygons, boards with up to 12 layers | 192 of 192 | 0.024% | 0.25% |
+| **`ac`, alternating current** | Formulas, filament models of the cross-section, measured coils | 67 of 67 | 0.91% | 5.1% |
 | **`net`, resistor networks** | IBM power grids with up to 953,000 nodes, networks calculated by hand | 56 of 56 | 5 microvolts | 7 microvolts |
+| **`show`, images** | Formulas, by the colours in the image | 4 of 4 | | |
 | **Command-line behaviour** | Expected output: limits, error messages, restated questions | 19 of 19 | | |
 
 Each test counts once, with its largest error. For `net`, only the IBM power grids are included in the errors.
@@ -126,16 +142,16 @@ Time for `dc` to solve every net of a board with 1 A through it, without reading
 <!-- speed: exam/report.py writes this -->
 | Board | Layers | Nets | Mesh cells | Time |
 |---|---|---|---|---|
-| [Fan controller](examples/fan-controller), ten operating states | 2 |  |  | 282 ms |
-| [Bitaxe](https://github.com/skot/bitaxe), Bitcoin miner | 4 | 61 | 555,084 | 908 ms |
-| [OpenESC](https://github.com/OpenDrone-hw/OpenESC-30x30), four motor drivers | 6 | 152 | 1,785,190 | 3.6 s |
-| [ULX3S](https://github.com/emard/ulx3s), FPGA board | 4 | 287 | 2,754,552 | 3.7 s |
-| [Jetson Nano carrier](https://github.com/antmicro/jetson-nano-baseboard) | 8 | 340 | 2,983,460 | 4.3 s |
-| [Zynq SoM](https://github.com/pinguz97/Zynq-SoM), computer module | 8 | 393 | 3,476,872 | 5.0 s |
-| [ButterStick](https://github.com/butterstick-fpga/butterstick-hardware), FPGA board | 8 | 317 | 3,465,651 | 6.3 s |
-| [ThunderScope](https://github.com/EEVengers/ThunderScope), oscilloscope | 6 | 475 | 7,088,335 | 16.1 s |
-| [Jetson AGX Thor carrier](https://github.com/KiCad/kicad-source-mirror/tree/master/demos/jetson-agx-thor-baseboard) | 10 | 883 | 10,742,624 | 22.7 s |
-| [VME-WREN](https://github.com/KiCad/kicad-source-mirror/tree/master/demos/vme-wren), timing card | 12 | 1,307 | 13,828,072 | 30.0 s |
+| [Fan controller](examples/fan-controller), ten operating states | 2 |  |  | 284 ms |
+| [Bitaxe](https://github.com/skot/bitaxe), Bitcoin miner | 4 | 61 | 555,084 | 763 ms |
+| [ULX3S](https://github.com/emard/ulx3s), FPGA board | 4 | 287 | 2,754,552 | 2.8 s |
+| [OpenESC](https://github.com/OpenDrone-hw/OpenESC-30x30), four motor drivers | 6 | 152 | 1,785,190 | 2.9 s |
+| [Jetson Nano carrier](https://github.com/antmicro/jetson-nano-baseboard) | 8 | 340 | 2,983,460 | 3.2 s |
+| [Zynq SoM](https://github.com/pinguz97/Zynq-SoM), computer module | 8 | 393 | 3,476,872 | 3.7 s |
+| [ButterStick](https://github.com/butterstick-fpga/butterstick-hardware), FPGA board | 8 | 317 | 3,465,651 | 5.3 s |
+| [ThunderScope](https://github.com/EEVengers/ThunderScope), oscilloscope | 6 | 475 | 7,088,335 | 13.3 s |
+| [Jetson AGX Thor carrier](https://github.com/KiCad/kicad-source-mirror/tree/master/demos/jetson-agx-thor-baseboard) | 10 | 883 | 10,742,624 | 18.6 s |
+| [VME-WREN](https://github.com/KiCad/kicad-source-mirror/tree/master/demos/vme-wren), timing card | 12 | 1,307 | 13,828,072 | 25.7 s |
 <!-- /speed -->
 
 With `--memory`, a second run only recalculates the nets that changed. After one track changed on a 4-layer board, that took 0.05 s for half of the nets and 0.15 s for the slowest.
@@ -156,6 +172,7 @@ The resulting programs run at about the same speed.
 - `--check` reads the inputs in a fraction of a second. It lists missing pins and assumptions, and estimates the run time.
 - The output restates the question ("takes 3 A out of /BUS and gives it back into /FAN-"), so an agent can spot a wrong connection.
 - If a result can't be trusted, the program says "can't tell" and gives the reason.
+- `show` renders images without a browser and describes them in text.
 - Limits in the question file, such as `limit U3.5 U3.8 volts 3.2`, set the exit code. `compare` shows what improved or got worse between two versions of a board.
 - The solvers never write to the board file.
 
@@ -181,5 +198,7 @@ The most useful contribution is a board or formula that a solver gets wrong. Ple
 [Apache 2.0](LICENSE). Copyright 2026 Octoco.
 
 The boards in `boards/` and `examples/` have their own `LICENSE.txt`. Their designs are free to use. The KiCad symbols, footprints and 3D models in them are CC BY-SA 4.0 with KiCad's exception for designs. The test suite downloads third-party boards from their publishers, and they aren't included here.
+
+The letters in the 3D view and the images are derived from Saira by The Saira Project Authors, under the [SIL Open Font License 1.1](src/parts/font-licence.txt).
 
 Developed by [Octoco](https://octoco.ltd), a software, hardware and IoT company.

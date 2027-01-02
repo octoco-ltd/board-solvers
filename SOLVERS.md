@@ -43,7 +43,7 @@ To add a use case, open an issue with the *Feature request* form. It becomes a n
 | Nets joined on purpose (net ties) | Formula for a track over a tie | yes |
 | What to change first | The change is made in the board file and solved again, and has to give the predicted result. In small nets every other change is tried too, also where the voltage passes zero. A second via keeps clear of other holes. In one net and through a whole circuit | yes |
 | The same after one change, with the cache | Word for word the same as a run from scratch | yes |
-| An HTML view of voltage and current | Values read back from the page: formulas, and the pins of four boards | yes |
+| A 3D view of voltage and current, and images of it | Values and directions read back from the page: formulas, and the pins of four boards. Colours read back from an image, against the scale in it: formulas | yes |
 
 ## 2. Alternating current in copper
 
@@ -197,14 +197,18 @@ The numbers in the column "For" are the solvers above.
 | Coupling between all cells | Each mesh cell acts on every other by one over the distance, without adding up all pairs. The same sum gives magnetic coupling **and** capacitance | 2, 4 | `src/parts/coupling.hpp`, contains no physics: squares of any size on flat sheets, within 0.06%; 370,000 of them in about 0.2 s |
 | Time steps | | 3, 4, 5 | To be made |
 | Output | Every line that a solver prints, as text and as JSON, written once | all | `src/parts/facts.hpp`, contains no physics |
-| HTML view | Values at points on every layer, and the page round them | all | `src/parts/drawing.hpp` and `src/parts/page.hpp`, contain no physics; `src/dc/picture.hpp` and `src/ac/picture.hpp` fill it in |
-| Test suite | Reference results, run time, and whether injected faults are noticed | all | `exam/run` |
+| Data for the 3D view | Values and directions at points on every layer, current through vias and components | all | `src/parts/drawing.hpp`, contains no physics; `src/dc/picture.hpp` and `src/ac/picture.hpp` fill it in. `covered.hpp` and `around.hpp` add the exact copper edges, the board outline and the components. `packed.hpp` compresses it |
+| Headline and list in the 3D view | Broken limits, best changes and worst places, from the facts of the answer | all | `src/parts/looks.hpp`. A new solver adds its facts here, and the page and the images both show them |
+| 3D view in the browser | The page with its controls, and the scene | all | `src/parts/page.hpp` and `src/parts/stage.hpp` (WebGL 2), with `colours.hpp` and `font.hpp` |
+| PNG images | The same scene, rendered without a browser | all | `src/show.cpp` and `src/show/`, from the page of any solver. When you change the look of one renderer, change the other too. Each is tested against formulas, not against the other |
+| Test suite | Reference results, run time, and whether injected faults are noticed | all | `exam/run`, and `exam/browser.py` for the tests in Chrome |
 
 **How the code is laid out**
 
 ```
 src/dc.cpp  src/ac.cpp  ...    the programs, about a page each: read the question, call the solver, print the answer
 src/dc/  src/ac/  ...          what only that solver needs: its physics
+src/show/                      what only the images need: the renderer
 src/parts/                     what they share: knows no physics
 ```
 

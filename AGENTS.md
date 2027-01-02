@@ -4,7 +4,7 @@ C++ solvers that simulate circuit boards: voltage drop and AC behaviour now, cir
 
 ## Using a solver
 
-Build it with the command in [README.md](README.md). Write a question file (`build/dc --help question`), check it with `--check`, and use `--help answer` to interpret the output. Always pass on the error bound, and check [docs/limits.md](docs/limits.md). More in [docs/for-agents.md](docs/for-agents.md).
+Build it with the command in [README.md](README.md). Write a question file (`build/dc --help question`), check it with `--check`, and use `--help answer` to interpret the output. Always pass on the error bound, and check [docs/limits.md](docs/limits.md). To show somebody a result, use `--picture page.html`, and `build/show page.html image.png` for an image. More in [docs/for-agents.md](docs/for-agents.md).
 
 ## Changing a solver
 

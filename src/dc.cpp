@@ -4,6 +4,8 @@
 #include "parts/facts.hpp"
 #include "parts/answered.hpp"
 #include "parts/look.hpp"
+#include "parts/around.hpp"
+#include "parts/looks.hpp"
 #include "parts/page.hpp"
 #include "parts/tool.hpp"
 #include "parts/shapes.hpp"
@@ -33,7 +35,7 @@ changes that help most, each one made and solved. worst: of the pin that has the
 supply to a load and through ground, and each change is judged by the whole circuit.
 --state: the state of the board that --why is about. Without it the one where the copper takes the most.
 --answer: a file for everything below as JSON: {"states": [...], "facts": [{"fact": "pin", "pin": "J1.1", "net": "/BUS", "amps": 2, ...}, ...]}, with places.
---picture: a page that shows the volts and the current in the copper of every layer, with the same facts. One file, for any browser.
+--picture: an interactive 3D view for the browser, in one file: voltage drop and current density on every layer, the direction of the current, the worst places and the best changes. To get a PNG image of it without a browser: build/show page.html still.png (src/show.cpp).
 --memory: a file to keep the answers in. The next run only works out the nets that changed: their copper, holes, pins, currents, or
 the layers of the board. The answer is the same as without it.
 --certain: how far off the heat of a net, and any voltage in it against the largest, may be, in percent. Cells get
@@ -144,8 +146,8 @@ int main(int argc, char** argv) try {
     for (const std::string& to : {answer_to, picture_to, keep, fresh}) if (!to.empty()) may_write(to, files);  // before the long work, not after it
     answer_file() = answer_to;
     const auto t0 = Clock::now();
-    const std::string text = read(files[0]);
-    Board b = read_board(text);
+    const std::string board_text = read(files[0]);
+    Board b = read_board(board_text);
     Loads l = read_loads(files[1]);
     if (l.plating > 0) b.plating = l.plating;
     if (l.legs > 0) b.legs = l.legs;
@@ -153,7 +155,7 @@ int main(int argc, char** argv) try {
     std::vector<size_t> metered_by;
     if (check) {
         Facts facts;
-        answered_by(facts, "dc", text, read(files[1]));
+        answered_by(facts, "dc", board_text, read(files[1]));
         bool good = look(b, l, false, facts);
         for (const std::string& why : refusals(b, l, files[1], only, ask, other, good, anyway, metered_by)) { good = false; facts.add("missing").s("  ", "why", why).say(); }
         if (good) { const double s = 0.2 + 1e-4 * edges(b, Circuit(b, l).nets); takes_about(facts, s / 3, s * (ask.empty() ? 7 : 20)); }  // measured on five boards: 0.2 to 11 s
@@ -171,7 +173,7 @@ int main(int argc, char** argv) try {
     const bool kept = memory.save();
     Facts facts;
     if (!every) facts.screen(kScreen, {"limit", "why", "lost", "takes", "change", "note", "part", "track", "via", "leg", "area", "pin", "net", "share", "given", "pad"});
-    answered_by(facts, "dc", text, read(files[1]));
+    answered_by(facts, "dc", board_text, read(files[1]));
     const auto note = [&](const std::string& t) { facts.add("note").s("  ", "text", t).say(); };
     const auto at = [](Vec p) { return "[" + printed("%.6g", p.x) + "," + printed("%.6g", p.y) + "]"; };
     std::string warm;
@@ -379,7 +381,16 @@ int main(int argc, char** argv) try {
             for (const Net& n : nets) { drawn.push_back({n.net, n.pins, n.amps}); names.push_back(b.nets[n.net]); }
             std::vector<double> warm;
             for (double t : l.celsius) warm.push_back(warmth(t));
-            write(picture_to, page_with(text + ",\"maps\":" + Picture(b, drawn, warm, cell, certain, threads).json(names) + "}"), files);
+            Picture picture(b, drawn, warm, cell, certain, threads);
+            const Pins pins(b);
+            for (size_t k = 0; k < rows; k++) if (const auto from = place_of(pins, b, l.parts[k].from), to = place_of(pins, b, l.parts[k].to); from && to) {
+                picture.hops.push_back({l.parts[k].from, l.parts[k].to, from->at, to->at, from->layer, to->layer, {}, {}});
+                for (size_t s = 0; s < l.states.size(); s++) picture.hops.back().amps.push_back(circuit.through[k][s].amps);
+            }
+            std::vector<int> mine;
+            for (const Net& n : nets) mine.push_back(n.net);
+            const Team team(threads);
+            write(picture_to, page_with(text + ",\"maps\":" + picture.json(names, team, Looks(b, facts.all, l.states, {}).json() + ",\"around\":" + json(around(b, board_text), b, mine, team)) + "}"), files);
         }
     }
     facts.out();

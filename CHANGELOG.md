@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **`--picture` of `dc` and `ac` is a 3D view.** It replaces the flat HTML view. One HTML file with the layers apart from each other, the current moving through copper, vias and components, and a list of broken limits, best changes and worst places that leads to each of them.
+- **`show`, PNG images of that view** without a browser, for chats, reports and pull requests. It describes each image in text.
+
 ## 0.1.0 - 2 January 2027
 
 The first version. Question files, output and options may still change before 1.0.

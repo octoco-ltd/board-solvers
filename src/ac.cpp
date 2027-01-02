@@ -8,6 +8,8 @@
 #include "parts/look.hpp"
 #include "ac/wanted.hpp"
 #include "parts/facts.hpp"
+#include "parts/around.hpp"
+#include "parts/looks.hpp"
 #include "parts/page.hpp"
 #include "parts/shapes.hpp"
 #include "parts/tool.hpp"
@@ -28,7 +30,7 @@ For boards much smaller than the wavelength: every current goes round in the cop
 --certain: how far off the volts of what is driven may be, in percent. Cells get smaller where that needs it. From 0.3 to 20.
 --cell: mm, the size to start with where nothing asks for smaller ones. Without it 0.5, and up to 2 on a large board.
 --answer: a file for everything below as JSON: {"board": ..., "question": ..., "states": [...], "layers": [...], "facts": [{"fact": "seen", "from": "U1.3", "to": "U1.4", "hertz": 1e6, "ohms": 0.0123, ...}, ...]}
---picture: a page that shows where the current flows, in each state at each frequency, with the answer under it. It opens in any browser. Not with --farads or --want.
+--picture: an interactive 3D view for the browser, in one file: amplitude, direction and phase of the current on every layer, for each state and frequency. Not with --farads or --want. To get a PNG image of it without a browser: build/show page.html still.png (src/show.cpp).
 
 --all: every line of the answer. Without it no more than fit on a screen: those that matter most.
 --check: what it reads, what it takes for granted, what is missing and between how many seconds the answer will take. Solves nothing.
@@ -289,14 +291,14 @@ int main(int argc, char** argv) try {
         fprintf(stderr, "all %.1f ms\n", ms(t0, Clock::now()));
         return 0;
     }
-    const std::string text = read(files[0]);
-    Board b = read_board(text);
+    const std::string board_text = read(files[0]);
+    Board b = read_board(board_text);
     if (l.plating > 0) b.plating = l.plating;
     if (l.legs > 0) b.legs = l.legs;
     Team team(threads);
     if (check) {
         Facts facts;
-        answered_by(facts, "ac", text, read(files[1]));
+        answered_by(facts, "ac", board_text, read(files[1]));
         bool good = look(b, l, true, facts);
         const Looked looked = look_at(b, l, !network_to.empty(), good, anyway, team);
         for (const std::string& why : looked.why) { good = false; facts.add("missing").s("  ", "why", why).say(); }
@@ -311,7 +313,7 @@ int main(int argc, char** argv) try {
     const std::vector<Posed>& questions = looked.questions;
     Facts facts;
     on_a_screen(facts);
-    answered_by(facts, "ac", text, read(files[1]));
+    answered_by(facts, "ac", board_text, read(files[1]));
     for (const std::string& r : b.remarks) facts.add("note").s("  ", "text", r).say();
     say_meant(facts, b, l, true);
     if (const double top = l.hertz.back(), waves = across_pins(b, questions) * top / kWave; waves > kTenth) {
@@ -351,6 +353,22 @@ int main(int argc, char** argv) try {
             std::vector<size_t> first;
             for (size_t s : q.states) first.push_back(s * l.hertz.size());
             draw(*picture, b, *got.solver, q.asked.nets, shown, got.at, first);
+            // The same through the parts, and through what drives it all
+            const Pins pins(b);
+            const auto hop = [&](size_t part, const auto& amps) {
+                const Part& p = l.parts[part];
+                const auto from = place_of(pins, b, p.from), to = place_of(pins, b, p.to);
+                if (!from || !to) return;
+                auto it = std::find_if(picture->hops.begin(), picture->hops.end(), [&](const Hop& h) { return h.from == p.from && h.to == p.to; });
+                const size_t all = l.states.size() * l.hertz.size();
+                if (it == picture->hops.end()) it = picture->hops.insert(it, {p.from, p.to, from->at, to->at, from->layer, to->layer, std::vector<double>(all, 0), std::vector<double>(all, 0)});
+                for (size_t s = 0; s < states; s++) for (size_t f = 0; f < l.hertz.size(); f++) {
+                    const Drawing::Swing w = Drawing::swing(amps(s, f), 0);
+                    it->amps[first[s] + f] = w.x; it->ahead[first[s] + f] = w.ahead;
+                }
+            };
+            for (size_t k = 0; k < q.parts.size(); k++) if (q.parts[k].part != Posed::npos) hop(q.parts[k].part, [&](size_t s, size_t f) { return got.at[f].through[s][k]; });
+            for (const Posed::Way& d : q.drives) hop(d.part, [&](size_t s, size_t) { return C(l.parts[d.part].value[q.states[s]]); });
         }
         for (size_t s = 0; s < states; s++) for (size_t f = 0; f < l.hertz.size(); f++) {
             const Alternating::Answer& a = got.at[f];
@@ -535,7 +553,7 @@ int main(int argc, char** argv) try {
             for (int n : drawn) names.push_back(b.nets[size_t(n)]);
             std::string hertz;
             for (double f : l.hertz) hertz += (hertz.empty() ? ",\"hertz\":[" : ",") + printed(hz(f).c_str(), f);  // as the facts say them
-            write(picture_to, page_with(text + ",\"maps\":" + picture->json(names, hertz + "]") + "}"), files);
+            write(picture_to, page_with(text + ",\"maps\":" + picture->json(names, team, hertz + "]" + Looks(b, facts.all, l.states, l.hertz).json() + ",\"around\":" + json(around(b, board_text), b, drawn, team)) + "}"), files);
         }
     }
     limits.leftovers();

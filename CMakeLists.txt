@@ -11,7 +11,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(Threads REQUIRED)
 
 # Each program is one source file plus headers, without other libraries.
-foreach(solver dc ac net compare)
+foreach(solver dc ac net compare show)
   add_executable(${solver} src/${solver}.cpp)
   target_link_libraries(${solver} PRIVATE Threads::Threads)
   if(NOT MSVC)
@@ -20,7 +20,7 @@ foreach(solver dc ac net compare)
   endif()
 endforeach()
 
-install(TARGETS dc ac net compare)
+install(TARGETS dc ac net compare show)
 
 # The test suite builds the solvers itself, once with each compiler.
 enable_testing()
