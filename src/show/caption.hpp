@@ -46,7 +46,7 @@ inline Plan planned(const Scene& s, const Words& words, const Letter& a, int wid
     p.column = p.tall ? w - 72 : 330; p.line = 35;
     p.title = p.tall ? 44 : 46;
     while (p.title > 26 && a.thin.lines(on_still::held(words.title), p.title, p.column).size() > 2) p.title -= 2;
-    const double head = 78 + p.title * 1.06 * double(a.thin.lines(on_still::held(words.title), p.title, p.column).size()) + (words.value.empty() ? 0 : p.title * 1.06) + 21 * double(a.strong.lines(words.note, 16, p.column).size()) + (words.sure.empty() ? 0 : 20);
+    const double head = 78 + p.title * 1.06 * double(a.thin.lines(on_still::held(words.title), p.title, p.column).size()) + (words.value.empty() ? 0 : p.title * 1.06) + 21 * double(a.strong.lines(on_still::held(words.note), 16, p.column).size()) + (words.sure.empty() ? 0 : 20);
     const bool curve = s.curve.size() > 1;
     if (p.tall) {
         // Under each other: title, board, scale, list
@@ -153,10 +153,10 @@ inline std::vector<Said> caption(Image& to, const Scene& s, const Space& space, 
     const std::string state = s.alternating() ? told::with(s.now_hertz(), "Hz") + (s.states.size() > 1 ? ", state " + s.state_name() : "") : s.states.size() > 1 ? "state " + s.state_name() : "direct current";
     text(a.strong, state, x + a.strong.wide(s.board + "  ", 14), y, 14, kInkToo);
     y += 14;
-    for (const std::string& l : a.thin.lines(held(words.title), p.title, p.column)) text(a.thin, l, x - 1, y += p.title * 1.06, p.title, kInk);
+    for (const std::string& l : a.thin.even_lines(held(words.title), p.title, p.column)) text(a.thin, l, x - 1, y += p.title * 1.06, p.title, kInk);
     if (!words.value.empty()) text(a.thin, words.value, x - 1, y += p.title * 1.06, p.title, tone(words.tone));
     y += 8;
-    for (const std::string& l : a.strong.lines(held(words.note), 16, p.column)) text(a.strong, l, x, y += 21, 16, kInkToo);
+    for (const std::string& l : a.strong.even_lines(held(words.note), 16, p.column)) text(a.strong, l, x, y += 21, 16, kInkToo);
     if (!words.sure.empty()) text(a.strong, words.sure, x, y += 20, 13.5, kInkToo, 0.8);
 
     // What matters, by number

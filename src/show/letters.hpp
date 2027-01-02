@@ -40,6 +40,14 @@ public:
         }
         return all;
     }
+    // As few lines as that, and about equally long: no word stands alone at the end
+    std::vector<std::string> even_lines(const std::string& text, double size, double most) const {
+        const size_t many = lines(text, size, most).size();
+        double less = 0;
+        for (int i = 0; i < 12; i++) { const double half = (less + most) / 2; (lines(text, size, half).size() > many || widest(lines(text, size, half), size) > half ? less : most) = half; }
+        return lines(text, size, most);
+    }
+    double widest(const std::vector<std::string>& all, double size) const { double w = 0; for (const std::string& l : all) w = std::max(w, wide(l, size)); return w; }
 
 private:
     struct Line { Vec a, b; };
