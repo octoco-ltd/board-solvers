@@ -9,12 +9,14 @@ Electrical simulation for KiCad boards, from the command line. Point it at a `.k
 
 The solvers are C++23 programs without dependencies, made to be run by engineers and AI agents after every layout change. `dc` solves most boards in a few seconds. `ac` takes from a second to about a minute per frequency, and minutes for a PDN sweep on a large board.
 
+![Exploded 3D view of a fan controller with its two copper layers. The copper is coloured by current density, lines show the direction of the current, and a list beside it ranks three layout changes and the worst places](docs/pictures/fan-controller.png)
+
 <table><tr>
-<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/volts-dark.png"><img alt="Top layer of a fan controller, coloured by voltage drop, up to 45 mV at the end of the supply track" src="docs/pictures/volts-light.png"></picture></td>
-<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/current-dark.png"><img alt="The same layer at 100 kHz, coloured by current density. The current concentrates between the regulator, its diode and its input capacitor" src="docs/pictures/current-light.png"></picture></td>
+<td><img alt="Close-up of the supply track in the same view, coloured by voltage drop. A marker shows that doubling its width reduces the drop by 9.26%" src="docs/pictures/track.png"></td>
+<td><img alt="The same board at 21.5 MHz, coloured by current density. The current concentrates between the regulator, its diode and its input capacitor" src="docs/pictures/loop.png"></td>
 </tr><tr>
-<td><code>dc</code>: voltage drop on a 24 V fan controller</td>
-<td><code>ac</code>: current in its switching loop at 100 kHz</td>
+<td><code>dc</code>: the track to widen first</td>
+<td><code>ac</code>: current in the switching loop at 21.5 MHz</td>
 </tr></table>
 
 | Solver | What it calculates | Status |
@@ -85,7 +87,20 @@ build/ac examples/fan-controller/fan-controller.kicad_pcb examples/fan-controlle
 seen  U1.1 to U1.2  state switching  hertz 2.154e+07  ohms 0.08685  off by at most 0.0017  henries 7.417e-09  off by at most 9.6e-11  size 1.008  degrees 85.1
 ```
 
-Add `--picture page.html` for an interactive view of every layer, or `--answer a.json` for the full result as JSON. [Simulating your own board](docs/your-own-board.md) explains the question file and the output.
+Add `--answer a.json` for the full result as JSON. [Simulating your own board](docs/your-own-board.md) explains the question file and the output.
+
+### View the result
+
+`--picture page.html` writes an interactive 3D view to a single file that works offline in any current browser, including on a phone. It shows the layers apart from each other, the direction of the current, the worst places and the best changes. Click one to go to it.
+
+`show` renders PNG images from that page without a browser, for a chat, a report or a pull request. It also prints what the image shows, so an agent can use it without looking at it. The images above were made like this:
+
+```sh
+build/dc examples/fan-controller/fan-controller.kicad_pcb examples/fan-controller/question.txt --why J3.1 --against J3.2 --picture build/page.html
+tools/ftlc -O3 -o build/show src/show.cpp
+build/show build/page.html build/board.png                # the whole board
+build/show build/page.html build/track.png --look 2       # a close-up of number 2 in the list
+```
 
 ## Test results
 
@@ -155,6 +170,7 @@ The resulting programs run at about the same speed.
 - `--check` reads the inputs in a fraction of a second. It lists missing pins and assumptions, and estimates the run time.
 - The output restates the question ("takes 3 A out of /BUS and gives it back into /FAN-"), so an agent can spot a wrong connection.
 - If a result can't be trusted, the program says "can't tell" and gives the reason.
+- `show` renders images without a browser and describes them in text.
 - Limits in the question file, such as `limit U3.5 U3.8 volts 3.2`, set the exit code. `compare` shows what improved or got worse between two versions of a board.
 - The solvers never write to the board file.
 
@@ -180,5 +196,7 @@ The most useful contribution is a board or formula that a solver gets wrong. Ple
 [Apache 2.0](LICENSE). Copyright 2026 Octoco.
 
 The boards in `boards/` and `examples/` have their own `LICENSE.txt`. Their designs are free to use. The KiCad symbols, footprints and 3D models in them are CC BY-SA 4.0 with KiCad's exception for designs. The test suite downloads third-party boards from their publishers, and they aren't included here.
+
+The letters in the 3D view and the images are derived from Saira by The Saira Project Authors, under the [SIL Open Font License 1.1](src/parts/font-licence.txt).
 
 Developed by [Octoco](https://octoco.ltd), a software, hardware and IoT company.

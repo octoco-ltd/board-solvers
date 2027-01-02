@@ -1,7 +1,7 @@
 // picture.hpp: where in the copper the volts are and where the current flows, as points on a grid (parts/drawing.hpp).
 //
 // Every net is solved once more on the cells that gave its answer. A point of the picture is what the middle of that spot has, in the copper that the
-// board has there: the numbers are those of the answer, only rounded to 1 in 65,535 of the most.
+// board has there: the numbers are those of the answer, only rounded to 1 in 65,535 of the most. Current flows from more volts to less.
 #pragma once
 #include "copper.hpp"
 #include "../parts/drawing.hpp"
@@ -58,6 +58,7 @@ private:
                     const Vec slope{((b - a) * (1 - y) + (f - d) * y) / side, ((d - a) * (1 - x) + (f - b) * x) / side};
                     to.of[2 * s][i] = float((a * (1 - x) * (1 - y) + b * x * (1 - y) + d * (1 - x) * y + f * x * y - zero[s]) * warm[s]);
                     to.of[2 * s + 1][i] = float(c.material.copper * length(slope));
+                    to.way[s][i] = turn(-slope.x, -slope.y);
                 }
             });
         }
@@ -79,8 +80,16 @@ private:
                     const double a = c.volts[s][c.rims[c.joints[j].a].hub], b = c.volts[s][c.rims[c.joints[j].b].hub];
                     to.of[2 * s][i] = float((a + (b - a) * x / whole - zero[s]) * warm[s]);
                     to.of[2 * s + 1][i] = float(c.material.copper * std::abs(b - a) / whole);
+                    to.way[s][i] = turn(d.x * (a - b), d.y * (a - b));
                 }
             });
+        }
+        for (size_t j = 0; j < straight; j++) if (const Conductor::Joint& q = c.joints[j]; q.via >= 0 || q.pad >= 0) {
+            const Shape hole = q.via >= 0 ? Shape{{board.vias[size_t(q.via)].at}, board.vias[size_t(q.via)].r} : board.pads[size_t(q.pad)].hole;
+            const int a = c.rims[q.a].layer, b = c.rims[q.b].layer;
+            Shaft to{(hole.at[0] + hole.at.back()) * 0.5, hole.r, std::min(a, b), std::max(a, b), which, q.pad >= 0, {}, {}};
+            for (size_t s = 0; s < states; s++) to.amps.push_back(q.siemens * (c.volts[s][c.rims[q.a].hub] - c.volts[s][c.rims[q.b].hub]) * (a < b ? 1 : -1));
+            shafts.push_back(std::move(to));
         }
         drill_holes(cut.copper);
     }

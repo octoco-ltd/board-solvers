@@ -81,6 +81,14 @@ The copper area of each layer was compared with KiCad's own polygons, on 11 boar
 - Net ties and closed solder bridges join their nets into one, with a note. KiCad's design rule checker keeps them apart.
 - Through-hole pads that a file from before KiCad 10 lists on the outer layers only: KiCad 10 gives them copper on every layer, and these solvers don't.
 
+## 3D view and images
+
+- The values are on a grid of 0.05 to 1 mm, coarser on larger boards. In `ac` a point has the mean value of its mesh cell, which can be a few millimetres wide away from pins and narrow places. Use the text output for a value that matters.
+- The colour scale of the current density can end below the highest values, which occur in small spots next to pads. Everything above the end of the scale has the same colour. The list shows the highest values as numbers.
+- At high frequency the current at a point can rotate instead of swinging back and forth. The view shows its main direction.
+- The distance between exploded layers and the height of the component boxes are for display only. They don't come from the board file.
+- The test suite reads the data in the page and the colours of the images. It doesn't run the page in a browser. That was checked by hand, in Chromium.
+
 ## Inputs you have to check
 
 Copper thickness, laminate, the real current of each component, and the surroundings of the board. The error bound assumes that they are right.

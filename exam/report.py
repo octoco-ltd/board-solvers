@@ -26,14 +26,14 @@ KINDS = {
         ("Copper area of each layer", "KiCad's polygons", ["AREAS"]),
         ("Supply to load and back, through several nets and parts", "Circuit laws; five times the precision", ["CIRCUITS", "FOLLOWED"]),
         ("Predicted effect of a layout change", "The same change made in the board file", ["WHY", "PROMISES", "CHANGES"]),
-        ("HTML views", "Formulas; the voltages in the text output", ["PICTURE", "SLIT", "PICTURES"]),
+        ("HTML views", "Formulas; the voltages in the text output", ["PICTURE", "SLIT", "PICTURES", "ROUND"]),
     ],
     "`ac`, alternating current": [
         ("Tracks, planes, vias, coils and rings", "Formulas; filament models of the cross-section; measured coils", ["ALTERNATING"]),
         ("Complete questions: loops, decoupling, PDN, wireless charging", "Formulas; finer meshes; the board with a part removed", ["ASKED"]),
         ("Edge effects and coupling between mesh cells", "Filament models; numerical integration", ["EDGE", "SLANTED", "COUPLING", "KNOWN"]),
         ("Return current under a clock track", "An older solver of ours that uses a different method", ["GANDER"]),
-        ("HTML views", "Formulas", ["ALTERNATING_PICTURE"]),
+        ("HTML views", "Formulas", ["ALTERNATING_PICTURE", "ALTERNATING_WAY"]),
     ],
     "`circuit`, circuits": [
         ("Circuits", "Formulas; two methods with decreasing time steps", ["circuits.CASES"]),
@@ -43,6 +43,9 @@ KINDS = {
         ("IBM power grids with up to 953,000 nodes", "Published voltages", ["IBM_GRIDS"]),
         ("Sets of linear equations", "Residuals; singular sets must be rejected", ["EQUATIONS"]),
         ("Small networks", "Calculated by hand, or a clear error message", ["SMALL"]),
+    ],
+    "`show`, images": [
+        ("PNG images of the HTML views", "Formulas, by the colour of a place on the scale beside it; the output of the solver", ["STILLS"]),
     ],
     "Command-line behaviour": [
         ("Limits, error messages, restated questions, comparing two results", "Expected output", ["AGENTS", "AGENTS_AC", "COMPARE", "USE", "LAYOUT"]),

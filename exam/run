@@ -14,7 +14,7 @@
 It exits 1 if a case fails, or is missing. "refused" counts as right only where there is no answer.
 A limit is set before the solver has seen the case, and never widened to make it pass.
 """
-import argparse, array, base64, bz2, concurrent.futures, csv, datetime, hashlib, itertools, json, math, os, pathlib, random, re, shutil, subprocess, sys, threading, time, zipfile
+import argparse, array, base64, bz2, concurrent.futures, csv, datetime, hashlib, itertools, json, math, os, pathlib, random, re, shutil, struct, subprocess, sys, threading, time, zipfile, zlib
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -404,27 +404,50 @@ AGENTS_AC = ["the same for alternating current", "its own words, alternating cur
 COMPARE = ["two answers side by side"]
 PICTURES = ["picture of fan-controller, circuit", "picture of co2-light, txt", "picture of bitaxe, circuit", "picture of jetson-nano, circuit"]
 ALTERNATING_PICTURE = ["picture of alternating current, by formula"]  # src/ac.cpp
+ALTERNATING_WAY = ["where alternating current flows to"]
+ROUND = ["what lies round the copper", "what a picture shows first"]
+STILLS = ["a still by formula", "where a still points", "stills of every kind", "what a still refuses"]  # src/show.cpp, from pages of dc and ac
+WITH = {"src/show.cpp": ("src/dc.cpp", "src/ac.cpp")}  # programs that a case needs beside the one that it is about
+
+
+def unpacked_bytes(text):
+    return zlib.decompress(base64.b64decode(text, validate=True))
+
+
+def unpacked_words(text):
+    """16-bit numbers as src/parts/packed.hpp writes them: each as its difference to the one before, first all low bytes and then all high ones."""
+    data = unpacked_bytes(text)
+    half, steps = len(data) // 2, array.array("H")
+    steps.extend(low | high << 8 for low, high in zip(data[:half], data[half:]))
+    return array.array("H", itertools.accumulate(steps, lambda v, z: v + (z >> 1 ^ -(z & 1)) & 65535, initial=0))[1:]
+
+
+def runs_of(layer):
+    """Which points of a layer have a value: (row, first column, how many, which net), in the order in which their values come."""
+    words = unpacked_words(layer["runs"])
+    many = len(words) // 4
+    return list(zip(*(words[i * many:(i + 1) * many] for i in range(4))))
 
 
 def picture_of(path):
-    """What a page holds, read back from the page itself: the answer, and how to ask it for the net, the volts and the A/mm2 at a place. A page of ac has no volts (None), and A/mm."""
+    """What a page holds, read back from the page itself: the answer, and how to ask it for the net, the volts, the A/mm2, where that flows to (radians, y down) and how far it is
+    ahead (degrees) at a place. A page of ac has no volts (None), and A/mm; one of dc isn't ahead of anything (None)."""
     answer = json.loads(re.search(r'<script type="application/json" id="answer">(.*?)</script>', path.read_text(), re.S)[1])
     maps, points = answer["maps"], {}
-    words = lambda s: array.array("H", base64.b64decode(s))
-    states = {layer["name"]: [(q, words(q.get("volts", "")), words(q["amps"])) for q in layer["states"]] for layer in maps["layers"]}
+    states = {layer["name"]: [(q, unpacked_words(q["volts"]) if "volts" in q else None, unpacked_words(q["amps"]), unpacked_bytes(q["way"]), unpacked_bytes(q["ahead"]) if "ahead" in q else None) for q in layer["states"]] for layer in maps["layers"]}
     for layer in maps["layers"]:
-        runs, k = words(layer["runs"]), 0
-        for i in range(0, len(runs), 4):
-            row, column, many, net = runs[i:i + 4]
+        k = 0
+        for row, column, many, net in runs_of(layer):
             for j in range(many):
                 points[layer["name"], row, column + j] = maps["nets"][net], k + j
             k += many
+        if any(v is not None and len(v) != k for _, *all in states[layer["name"]] for v in all): raise ValueError(f"{layer['name']} has {k} points, and not as many values")
     def cell(x, y): return int((y - maps["top"]) // maps["step"]), int((x - maps["left"]) // maps["step"])
     def at(layer, row, column, state):
         if (layer, row, column) not in points: return None
         net, k = points[layer, row, column]
-        q, volts, amps = states[layer][state]
-        return net, q["least"] + (q["most"] - q["least"]) * volts[k] / 65535 if "volts" in q else None, q["dense"] * (amps[k] / 65535) ** 2
+        q, volts, amps, way, ahead = states[layer][state]
+        return net, q["least"] + (q["most"] - q["least"]) * volts[k] / 65535 if volts else None, q["dense"] * (amps[k] / 65535) ** 2, way[k] / 128 * math.pi, (ahead[k] - 128) / 256 * 180 if ahead else None
     return answer, cell, at
 
 
@@ -448,6 +471,7 @@ def picture_by_formula(program, name):
     pad = lambda x, on: f'(pad "1" smd rect (at {x} 0 30) (size 1 0.5) (layers "{on}") (net 1 "N"))'
     c, d = math.cos(math.radians(30)), math.sin(math.radians(30))
     track = lambda a, b, on: f'(segment (start {100 + a * c} {100 - a * d}) (end {100 + b * c} {100 - b * d}) (width 0.5) (layer "{on}") (net 1))'
+    turned = lambda a, b: abs((a - b + math.pi) % (2 * math.pi) - math.pi)  # radians between two directions
     board, loads, page, file = (program.parent / f"picture.{x}" for x in ("kicad_pcb", "loads", "html", "json"))
     board.write_text('(kicad_pcb (version 20241229) (generator "exam") (general (thickness 1.6)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 0 "") (net 1 "N") '
                      + part("A", 0, 0, pad(0, "F.Cu") + pad(-3, "F.Cu")) + part("B", 20, 0, pad(0, "B.Cu")) + track(-3, 10, "F.Cu") + track(10, 20, "B.Cu")
@@ -471,12 +495,16 @@ def picture_by_formula(program, name):
                 middle = (answer["maps"]["left"] + (column + 0.5) * answer["maps"]["step"] - 100) * c - (answer["maps"]["top"] + (row + 0.5) * answer["maps"]["step"] - 100) * d
                 for off, what in ((abs(got[1] - volts(middle)) / abs(far[state]), "volts"), (abs(got[2] / dense - 1), "A/mm2")):
                     if not off <= worst: worst, where = off, f"{what} at {x} mm on {layer}, {state}"
+                if not turned(got[3], math.atan2(-d, c)) < 0.03: return False, None, None, 0, f"at {x} mm on {layer} it flows to {math.degrees(got[3]):.0f} degrees, and not along the track"
                 if at("B.Cu" if layer == "F.Cu" else "F.Cu", row, column, s): return False, None, None, 0, f"copper at {x} mm on the wrong side"
         x, y, step = 100 + 10 * c, 100 - 10 * d, answer["maps"]["step"]
         (top, left), (low, right) = cell(x - 0.15, y - 0.15), cell(x + 0.15, y + 0.15)
         inside = [(row, column) for row in range(top, low + 1) for column in range(left, right + 1)
                   if math.hypot(answer["maps"]["left"] + (column + 0.5) * step - x, answer["maps"]["top"] + (row + 0.5) * step - y) < 0.149]
         if not inside or any(at(layer, *q, s) for q in inside for layer in ("F.Cu", "B.Cu")): return False, None, None, 0, "copper in the hole of the via"
+        shafts = answer["maps"]["shafts"]  # all of it goes down through the one via
+        if len(shafts) != 1 or (shafts[0]["from"], shafts[0]["to"]) != (0, 1) or not abs(shafts[0]["amps"][s] / amps - 1) < 1e-3 or math.dist(shafts[0]["at"], (x, y)) > 1e-3:
+            return False, None, None, 0, f"the via has {shafts}, and not {amps} A down"
     whole = float(re.search(r"^why .* the copper takes (\S+)", why, re.M)[1])
     parts = sum(float(v) for v in re.findall(r"^takes \S+%  volts (\S+)", why, re.M))
     state = re.search(r"^why .* state (\S+)", why, re.M)[1]
@@ -586,6 +614,224 @@ def picture_of_alternating(program, name):
     return (within(worst, 0.02) and len(even) > 20 and within(off, 0.1), off, 0.1, ms(), f"1 kHz in the track {100 * worst:.2f}% off (2% allowed); 30 MHz in the plane {100 * off:.1f}% {where}; {step:g} mm a point")
 
 
+def way_of_alternating(program, name):
+    """A takes 1 A at 1 kHz from A.1 and gives it back at A.2. From there it goes along a track to where it splits: half of it through 1 ohm, half through a capacitor of 1 ohm. So by formula
+    0.707 A flow in each, 45 degrees behind and ahead of what is driven. On the other layer they meet, and go up a via and back to A.1. In the picture each has to flow where it goes, as strong and
+    as early as that; so has what goes up the via and through the parts."""
+    board, loads, page = (program.parent / f"ways.{x}" for x in ("shapes", "txt", "html"))
+    track = lambda net, layer, *at: f"track {net} layer {layer} wide 1 {' '.join(map(str, at))}\n"
+    board.write_text("stack 0.035 0.2 0.035\n" + track("S", 1, 0, 0, 10, 0) + "via S 10 0 drill 0.5 layers 1 2\n" + track("S", 2, 10, 0, 20, 0) + track("S", 2, 20, 0, 20, 10) + track("S", 2, 20, 0, 20, -10)
+                     + track("G", 1, 20, 10, 20, 0) + track("G", 1, 20, -10, 20, 0) + track("G", 1, 20, 0, 13, 0) + track("G", 1, 13, 0, 13, 4) + track("G", 1, 13, 4, 0, 4)
+                     + "".join(f"pad {pin} {net} layer {layer} {x} {y} size 1 1\n" for pin, net, layer, x, y in (("A.1", "S", 1, 0, 0), ("A.2", "G", 1, 0, 4), ("C.1", "S", 2, 20, 10), ("C.2", "G", 1, 20, 10), ("R.1", "S", 2, 20, -10), ("R.2", "G", 1, 20, -10))))
+    loads.write_text(f"pin on\nhertz 1e3\nA.1 A.2 amps 1\nC.1 C.2 farads {1 / (2 * math.pi * 1e3):.9g}\nR.1 R.2 ohms 1\n")
+    start = time.monotonic()
+    run(program, board, loads, "--picture", page, minutes=5)
+    answer, cell, at = picture_of(page)
+    half, wrong, worst = math.sqrt(0.5), [], 0
+    for layer, x, y, amps, way, ahead in (("1", 7, 4, 1, 0, 0), ("1", 20, 5, half, 90, 45), ("1", 20, -5, half, -90, -45), ("2", 20, 5, half, -90, 45), ("2", 20, -5, half, 90, -45), ("2", 15, 0, 1, 180, 0), ("1", 5, 0, 1, 180, 0)):
+        net, _, k, to, early = at(layer, *cell(x, y), 0)
+        aside = abs((math.degrees(to) - way + 180) % 360 - 180)
+        worst = max(worst, abs(k / amps - 1))
+        if not abs(k / amps - 1) < 0.02 or not aside < 2 or not abs(early - ahead) < 1.5: wrong.append(f"{k:.3g} A/mm to {math.degrees(to):.0f} degrees and {early:.0f} ahead at {x}, {y} on {layer}")
+    shafts, hops = answer["maps"]["shafts"], {h["from"]: (h["to"], h["amps"][0], h["ahead"][0]) for h in answer["maps"]["hops"]}
+    if len(shafts) != 1 or not abs(shafts[0]["amps"][0] + 1) < 1e-3 or not abs(shafts[0]["ahead"][0]) < 0.5: wrong.append(f"the via has {shafts}")
+    for pin, amps, ahead in (("C.1", -half, 45), ("R.1", -half, -45)):  # from the second pin to the first
+        to, k, early = hops.get(pin, ("nowhere", 0, 0))
+        if to != pin[0] + ".2" or not abs(k / amps - 1) < 0.01 or not abs(early - ahead) < 1: wrong.append(f"from {pin} to {to} go {k:.3g} A, {early:.1f} degrees ahead")
+    return not wrong, worst, 2e-2, 1e3 * (time.monotonic() - start), "; ".join(wrong)[:200] or "7 places, a via and two parts: how much, where to, and how early"
+
+
+def round_a_picture(program, name):
+    """What a picture shows besides the numbers: how much of the board is copper, its edge, its parts. And what it says first: every figure by formula, and the state where a limit is broken before the others."""
+    board, loads, page = (program.parent / f"round.{x}" for x in ("kicad_pcb", "loads", "html"))
+    pad = lambda x: f'(pad "1" smd rect (at {x} 0 30) (size 1 0.5) (layers "F.Cu") (net 1 "N"))'
+    c, d = math.cos(math.radians(30)), math.sin(math.radians(30))
+    edge = lambda *at: "(gr_line (start {} {}) (end {} {}) (layer \"Edge.Cuts\"))".format(*at)
+    board.write_text('(kicad_pcb (version 20241229) (generator "exam") (general (thickness 1.6)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 0 "") (net 1 "N") (net 2 "M") '
+                     + part("A", 0, 0, pad(0) + '(fp_line (start -2 -1) (end 2 1) (layer "F.Fab"))') + part("B", 20, 0, pad(0))
+                     + f'(segment (start 100 100) (end {100 + 20 * c} {100 - 20 * d}) (width 0.5) (layer "F.Cu") (net 1)) (segment (start 100 104) (end 130 104) (width 1) (layer "F.Cu") (net 2)) (segment (start 100 104) (end 130 104) (width 2) (layer "B.Cu") (net 2))'
+                     + f'(via (at 110 104) (size 1) (drill 0.6) (layers "F.Cu" "B.Cu") (net 2))'
+                     + edge(95, 85, 140, 85) + edge(95, 110, 140, 110) + edge(95, 110, 95, 85)  # not in order, and not all the same way round
+                     + '(gr_arc (start 140 110) (mid 152.5 97.5) (end 140 85) (layer "Edge.Cuts")) (gr_circle (center 120 107) (end 121 107) (layer "Edge.Cuts")))')
+    loads.write_text("pin light heavy\npads even\ncopper celsius 20 85\nA.1 1 2\nB.1 -1 -2\nlimit copper A/mm2 100\n")
+    run(program, board, loads, "--picture", page, ok=(3,))  # a limit is broken
+    answer, _, _ = picture_of(page)
+    maps = answer["maps"]
+    if name == "what lies round the copper":
+        there, drill, worst, where = maps["around"], math.pi * 0.3 ** 2, 0, ""
+        for layer, kind, want in ((0, "ours", 21 * 0.5), (0, "others", 30 + math.pi / 4 - drill), (1, "ours", 0), (1, "others", 60 + math.pi - drill)):
+            share = unpacked_bytes(there["layers"][layer][kind])
+            if len(share) != there["wide"] * there["tall"]: return False, None, None, 0, f"{len(share)} points for {there['wide']} x {there['tall']}"
+            off = abs(sum(share) / 255 * there["step"] ** 2 - want) / (want or 1)
+            if not off <= worst: worst, where = off, f"{kind} on layer {layer + 1}"
+        rings = sorted((list(zip(q[::2], q[1::2])) for q in there["outline"]), key=len)
+        area = lambda q: abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(q, q[1:]))) / 2
+        sizes = sorted(area(q) for q in rings if q[0] == q[-1])
+        if len(rings) != 2 or len(sizes) != 2 or not abs(sizes[0] / math.pi - 1) < 0.02 or not abs(sizes[1] / (45 * 25 + math.pi * 12.5 ** 2 / 2) - 1) < 0.01: return False, None, None, 0, f"{len(rings)} edges, closed ones of {sizes} mm2"
+        parts = {q["name"]: q["box"] for q in there["parts"]}
+        body = {(round(100 + x * c - y * d, 3), round(100 - x * d - y * c, 3)) for x in (-2, 2) for y in (-1, 1)}
+        if set(parts) != {"A", "B"} or {(round(x, 3), round(y, 3)) for x, y in zip(parts["A"][::2], parts["A"][1::2])} != body: return False, None, None, 0, f"parts {parts}"
+        return within(worst, 2e-3), worst, 2e-3, 0, f"copper, the worst is {where}; two closed edges, two parts"
+    heads, looks, worst, wrong = maps["heads"], maps["looks"], 0, []
+    number = lambda text: float(re.match(r"[\d.]+", text)[0]) * {"m": 1e-3, "µ": 1e-6}.get(text.split(" ")[1][0], 1)
+    if maps["first"] != 1: wrong.append(f"it begins with state {maps['first']}, and the limit is broken in 1")
+    for s, (amps, warm) in enumerate(((1, 1), (2, WARM))):
+        dense, here = amps / 0.5 / 0.035, [q for q in looks if q["state"] == s]
+        volts = dense / 5.8e4 * warm * (20 - 1 + 2 / 3)  # from the middle of one pad to that of the other, and under each pad, where the current enters evenly, a third of its 1 mm instead of half
+        fact = next(f for f in answer["facts"] if f["fact"] == "net" and f["state"] == answer["states"][s])
+        told = [(heads[s]["title"], volts)] + [(q["value"], dense) for q in here if "A/mm" in q["value"]] + [(q["value"], volts) for q in here if q["title"].startswith("Largest drop")]
+        for text, want in told: worst = max(worst, abs(number(text) / want - 1))
+        if len(told) < 3: wrong.append(f"state {s} says only {told}")
+        if heads[s]["sure"] != f"off by at most {fact['off %']:.3g}%": wrong.append(f"{heads[s]['sure']!r} where the net says {fact['off %']}")
+        if [q["tone"] for q in here][:1] != (["bad"] if s else ["plain"]): wrong.append(f"state {s} begins with {here[:1]}")
+    return not wrong and within(worst, 1e-2), worst, 1e-2, 0, "; ".join(wrong)[:200] or "two states: the title, the most loaded copper, what is lost, and how sure it is"
+
+
+def still_of(path):
+    """A PNG file read back: how wide, how high, its rows of red, green and blue, and its words. Its checksums have to be right, and nothing may be missing or too much."""
+    data, at, packed, words, size = path.read_bytes(), 8, b"", {}, None
+    if data[:8] != b"\x89PNG\r\n\x1a\n": raise ValueError("no PNG file")
+    while at < len(data):
+        long, kind = struct.unpack(">I4s", data[at:at + 8])
+        body, check = data[at + 8:at + 8 + long], data[at + 8 + long:at + 12 + long]
+        if check != struct.pack(">I", zlib.crc32(kind + body)): raise ValueError(f"{kind} has a wrong checksum")
+        if kind == b"IHDR": size = struct.unpack(">IIBBBBB", body)
+        if kind == b"IDAT": packed += body
+        if kind == b"tEXt": words.update([body.decode("latin-1").split("\0")])
+        at += 12 + long
+    wide, tall, *how = size
+    if how != [8, 2, 0, 0, 0] or kind != b"IEND": raise ValueError(f"{how}, and ends with {kind}")
+    lines, step, rows, above = zlib.decompress(packed), 3 * wide + 1, [], bytearray(3 * wide)
+    if len(lines) != step * tall: raise ValueError(f"{len(lines)} bytes for {wide} x {tall}")
+    for y in range(tall):
+        filtered, row = lines[y * step], bytearray(lines[y * step + 1:(y + 1) * step])
+        if filtered == 2: row = bytearray(a + b & 255 for a, b in zip(row, above))
+        elif filtered == 1:
+            for i in range(3, 3 * wide): row[i] = row[i] + row[i - 3] & 255
+        elif filtered == 3:
+            for i in range(3 * wide): row[i] = row[i] + ((row[i - 3] if i > 2 else 0) + above[i] >> 1) & 255
+        elif filtered == 4:
+            for i in range(3 * wide):
+                a, b, c = row[i - 3] if i > 2 else 0, above[i], above[i - 3] if i > 2 else 0
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                row[i] = row[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c) & 255
+        elif filtered: raise ValueError(f"a row with filter {filtered}")
+        rows.append(row); above = row
+    return wide, tall, rows, words
+
+
+SCALE = range(412, 1160), 623  # where a still of 1200 x 675 has its scale: from and to which column, and a row
+
+
+def stills(program, name):
+    """Stills of pages that dc and ac made just now. What can be read off them by eye, measured: the colour of a place held against the scale that is drawn beside it."""
+    mine = f"still-{STILLS.index(name)}"  # files of its own, so that two of these can run at the same time
+    board, loads, page, to = (program.parent / f"{mine}.{x}" for x in ("kicad_pcb", "loads", "html", "png"))
+    other = lambda which: program.with_name(program.name.replace("show", which))
+    start = time.monotonic()
+    ms = lambda: 1e3 * (time.monotonic() - start)
+    # 10 mm of track 0.5 mm wide, then 10 mm that is 1 mm wide, turned by 30 degrees; and a second pair of pins on the other side
+    c, d = math.cos(math.radians(30)), math.sin(math.radians(30))
+    place = lambda x, y=0: (100 + x * c - y * d, 100 - x * d - y * c)
+    track = lambda a, b, wide, on, net, y=0: '(segment (start {} {}) (end {} {}) (width {}) (layer "{}") (net {}))'.format(*place(a, y), *place(b, y), wide, on, net)
+    pad = lambda wide, on, net: f'(pad "1" smd rect (at 0 0 30) (size 1 {wide}) (layers "{on}") (net {net}))'
+    board.write_text('(kicad_pcb (version 20241229) (generator "exam") (general (thickness 1.6)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 0 "") (net 1 "N") (net 2 "M") '
+                     + part("A", 0, 0, pad(0.5, "F.Cu", '1 "N"')) + part("B", 20, 0, pad(1, "F.Cu", '1 "N"')) + track(0, 10, 0.5, "F.Cu", 1) + track(10, 20, 1, "F.Cu", 1)
+                     + part("C", 0, 5, pad(1, "B.Cu", '2 "M"')) + part("D", 20, 5, pad(1, "B.Cu", '2 "M"')) + track(0, 20, 1, "B.Cu", 2, 5) + ")")
+    loads.write_text("pin one two\npads even\nA.1 1 2\nB.1 -1 -2\nC.1 1 1\nD.1 -1 -1\n")
+    run(other("dc"), board, loads, "--picture", page)
+    answer = picture_of(page)[0]
+    def drawn(*options, size=(1200, 675)):
+        p = run(program, page, to, "--size", "{}x{}".format(*size), *options)
+        still = still_of(to)
+        if still[:2] != size or still[3] != {"Software": "board-solvers still"}: raise ValueError(f"{still[:2]} {still[3]} for {size}")
+        corner = re.search(r"^place  left (\S+)  top (\S+)  mm a point (\S+)", p.stdout, re.M)
+        left, top, each = map(float, corner.groups()) if corner else (0, 0, 1)
+        return p.stdout, still[2], lambda x, y: ((x - left) / each, (y - top) / each), each
+    colour = lambda rows, x, y: tuple(rows[int(y)][3 * int(x):3 * int(x) + 3])
+
+    if name == "a still by formula":
+        worst, where = 0, ""
+        slope = [amps / 0.035 / 5.8e4 for amps in (1, 2)]
+        lost = lambda x, s: slope[s] * ((x - 1 / 6) / 0.5 if x <= 10 else (10 - 1 / 6) / 0.5 + (x - 10))
+        for s, state in enumerate(("one", "two")):
+            for show in ("--volts", "--amps"):
+                said, rows, at, each = drawn("--top", "--layer", "F.Cu", "--state", state, show)
+                top = float(re.search(r"scale to (\S+)", said)[1])
+                scale = [colour(rows, x, SCALE[1]) for x in SCALE[0]]
+                if max(scale[0]) > 90 or min(scale[-1]) < 150 or len(set(scale)) < 100: return False, None, None, ms(), f"there is no scale where it was: {scale[0]} to {scale[-1]}"
+                for x in (2, 3, 4, 5, 6, 7, 8, 13, 14, 15, 16, 17):  # not near the step in the middle, nor the pads
+                    half = 0.15 if x < 10 else 0.3
+                    near = sorted(min(range(len(scale)), key=lambda i: math.dist(scale[i], seen)) / (len(scale) - 1) for seen in {at_: colour(rows, *at_) for at_ in ((int(u), int(v)) for u, v in (at(*place(x + i * 0.03, j * half / 6)) for i in range(-8, 9) for j in range(-6, 7)))}.values())
+                    want = lost(x, s) / top if show == "--volts" else math.sqrt(min(1, (s + 1) / 0.035 / (0.5 if x < 10 else 1) / top))
+                    # Lines of current lie on the copper, and are lighter or darker than it. One point in five between them has the copper's own colour
+                    off = sorted(abs(q - want) for q in near)[len(near) // 5]
+                    if not off <= worst: worst, where = off, f"{show[2:]} at {x} mm, state {state}: that far from {want:.3f} of the scale"
+        return within(worst, 0.03), worst, 0.03, ms(), where
+    if name == "where a still points":
+        wrong, many = [], 0
+        said = run(program, page, "--check", "--state", "two").stdout
+        marks, looks = re.findall(r"^mark   (\d+)  (.*)", said, re.M), [q for q in answer["maps"]["looks"] if q["state"] == 1]
+        head = answer["maps"]["heads"][1]
+        if f"says  {head['title']}: {head['note']}; {head['sure']}" not in said: wrong.append("it says something else than the page")
+        if [int(n) for n, _ in marks] != list(range(1, len(looks) + 1)) or any(f"{q['title']}  {q['value']}: {q['note']}" not in text for (_, text), q in zip(marks, looks)): wrong.append(f"{len(marks)} marks for {len(looks)} things in the page")
+        aims = [(("--look", str(i + 1)), q["at"]) for i, q in enumerate(looks) if "at" in q] + [(("--at", "B.1"), place(20)), (("--at", "D.1"), place(20, 5)), (("--at", "{:.3f},{:.3f}".format(*place(5))), place(5)), (("--at", "{:.3f},{:.3f},B.Cu".format(*place(5, 5))), place(5, 5))]
+        for options, aim in aims:
+            said, rows, at, _ = drawn("--top", "--state", "two", *options)
+            x, y = at(*aim)
+            # A ring of 9 points round the place, as light as the words, and no such light right inside it
+            ring = [min(max(min(colour(rows, x + r * math.cos(t / 8 * math.pi), y + r * math.sin(t / 8 * math.pi))) for r in (8, 8.5, 9, 9.5, 10)) for t in range(16) if t != 12) if 20 < x < 1180 and 20 < y < 655 else 0]
+            many += 1
+            if ring[0] < 150: wrong.append(f"{' '.join(options)}: no ring at {x:.0f}, {y:.0f}: {ring[0]}")
+        flat = drawn("--top", "--layer", "F.Cu", "--bare")
+        here, beside = (colour(flat[1], *flat[2](*place(15, y))) for y in (0, 2))
+        if max(here) < 120 or max(beside) > 70: wrong.append(f"the track has {here}, beside it {beside}")
+        if max(colour(flat[1], *flat[2](*place(10, 5)))) > 70: wrong.append("--layer F.Cu shows B.Cu")
+        net = drawn("--top", "--layer", "F.Cu", "--net", "M", "--bare")
+        if max(colour(net[1], *net[2](*place(15)))) > max(here) * 0.7: wrong.append("--net M lights up N")
+        return not wrong, None, None, ms(), "; ".join(wrong)[:250] or f"{many} places, each with its ring; the list is that of the page"
+    if name == "stills of every kind":
+        wrong, many = [], 0
+        alternating = program.parent / f"{mine}-ac.html"
+        loads.write_text("pin on\nhertz 1e5 1e7\nA.1 C.1 amps 1\nB.1 D.1 ohms 0\n")
+        run(other("ac"), board, loads, "--picture", alternating, minutes=5)
+        direct = page
+        for of, options in ((direct, ()), (direct, ("--volts",)), (direct, ("--top",)), (direct, ("--bare",)), (direct, ("--look", "1")), (direct, ("--at", "A.1", "--volts")), (alternating, ()), (alternating, ("--hertz", "1e5")), (alternating, ("--at", "A"))):
+            page = of
+            for size in ((300, 300), (360, 640), (900, 300)):
+                once = (drawn(*options, "--threads", "1", size=size)[0], to.read_bytes())
+                twice = (drawn(*options, "--threads", "3", size=size)[0], to.read_bytes())
+                many += 1
+                if once != twice: wrong.append(f"{' '.join(options)} {size}: another still with 3 threads")
+                if len(set(once[1])) < 200: wrong.append(f"{' '.join(options)} {size}: nothing in it")
+        said = [run(program, alternating, "--check", "--hertz", h).stdout for h in ("1e5", "1e7")]
+        if said[0] == said[1] or "hertz  100000, 1e+07" not in said[0]: wrong.append("both frequencies say the same")
+        return not wrong, None, None, ms(), "; ".join(wrong)[:250] or f"{many} stills, each a file that can be read, the same with 1 and 3 threads"
+    # what a still refuses
+    wrong, text, theirs, later = [], page.read_bytes(), program.parent / "theirs.png", program.parent / "never.png"
+    later.unlink(missing_ok=True)
+    theirs.write_bytes(b"\x89PNG\r\n\x1a\nsomebody's own picture")
+    tried = [(1, "--look", "99"), (1, "--at", "J9.1"), (1, "--at", "10,10"), (1, "--state", "three"), (1, "--hertz", "1e6"), (1, "--layer", "In1.Cu"), (1, "--net", "GND"), (1, "--at", "C.1", "--layer", "F.Cu"),
+             (2, "--size", "20x30"), (2, "--size", "9000x400"), (2, "--size", "big"), (2, "--look", "1", "--at", "A.1"), (2, "--volts", "--amps"), (2, "--voltz"), (2, "--look", "0"), (2, "--at"), (2, "more")]
+    for code, *options in tried:
+        p = run(program, page, later, *options, ok=None)
+        if p.returncode != code or not p.stderr.strip() or p.stdout or later.exists(): wrong.append(f"{' '.join(options)}: {p.returncode} {p.stderr.strip()[:60]}")
+    for of, over in ((page, theirs), (page, page), (page, board), (board, later), (theirs, later), (program.parent / "none.html", later)):
+        p = run(program, of, over, ok=None)
+        if p.returncode != 1 or p.stdout or not p.stderr.startswith("can't: "): wrong.append(f"{of.name} to {over.name}: {p.returncode}")
+    if theirs.read_bytes() != b"\x89PNG\r\n\x1a\nsomebody's own picture" or page.read_bytes() != text or later.exists(): wrong.append("it wrote over something")
+    # A page that was cut off or changed: refused, or drawn if the change does no harm, but it never falls over
+    chance, hurt, no = random.Random(7), program.parent / "hurt.html", 0
+    first = text.index(b'id="answer">'); last = text.index(b"</script>", first)
+    for i in range(60):
+        k = chance.randrange(first, last)
+        hurt.write_bytes(text[:k] if i % 6 == 0 else text[:k] + bytes(chance.choice(b'0123456789,-[]{}"AZaz') for _ in range(chance.choice((1, 1, 3)))) + text[k + chance.choice((0, 1, 3)):])
+        p = run(program, hurt, to, "--size", "300x300", ok=None)
+        no += p.returncode == 1
+        if p.returncode not in (0, 1) or (p.returncode == 1) != p.stderr.startswith("can't: "): wrong.append(f"change {i} at {k}: {p.returncode} {p.stderr.strip()[-80:]}")
+    return not wrong and no > 20, None, None, ms(), "; ".join(wrong)[:250] or f"{len(tried)} ways to call it wrong, 6 files it may not touch or read, 60 spoiled pages of which it refused {no}"
+
+
 def used(program, name):
     """What it does with what people really give it, and whether a page and an answer hold all of it."""
     board, loads, page, file = (program.parent / f"use.{x}" for x in ("kicad_pcb", "loads", "html", "json"))
@@ -599,8 +845,7 @@ def used(program, name):
                              + pad("A", 10, 20, '1 "N"', wide) + pad("B", 30, 20, '1 "N"', wide) + track(10, 20, 30, 20, 1, wide) + track(0, 0, 40, 0, 2, 1) + ")")
             run(program, board, loads, "--picture", page)
             maps = picture_of(page)[0]["maps"]
-            runs = array.array("H", base64.b64decode(maps["layers"][0]["runs"]))
-            worst = max(worst, abs(sum(runs[2::4]) * maps["step"] ** 2 / (20 * wide + wide ** 2) - 1))
+            worst = max(worst, abs(sum(many for _, _, many, _ in runs_of(maps["layers"][0])) * maps["step"] ** 2 / (20 * wide + wide ** 2) - 1))
         return within(worst, 1e-6), worst, 1e-6, 0, "painted against the copper there is, four tracks"
     if name == "options that make no sense":
         odd = [("--cell", "abc"), ("--cell", "0,4"), ("--cell", "-1"), ("--cell", ""), ("--certain", "x"), ("--certain", "0"), ("--threads", "0"), ("--threads", "2.5"), ("--threads", "100000"),
@@ -2042,8 +2287,9 @@ def broken(only, part, parts):
             for file in {beside, *re.findall(r'^#include "([^/"]+)"', (HERE / beside).read_text(), re.M)}:
                 shutil.copy(HERE / file, copy / "exam")
         program = copy / pathlib.Path(source).stem
-        subprocess.run([str(ROOT / "tools/ftlc"), "-O3", "-o", str(program), str(copy / source)], check=True, cwd=ROOT)
-        judge = {"exam/every_net.cpp": lambda n: complex_board(program, n) if n in COMPLEX else bars(program, n), "src/dc.cpp": lambda n: noticed(fooled, program, n) if n in FOOLED else noticed(changes, program, n) if n in CHANGES else noticed(promises, program, n) if n in PROMISES else noticed(followed, program, n) if n in FOLLOWED else noticed(used, program, n) if n in USE else noticed(for_agents, program, n) if n in AGENTS else noticed(picture_by_formula, program, n) if n in PICTURE else noticed(picture_beside_slit, program, n) if n in SLIT else noticed(picture_of_board, program, n) if n in PICTURES else board_text(program, *BOARDS[n]), "src/ac.cpp": lambda n: noticed(picture_of_alternating if n in ALTERNATING_PICTURE else for_agents if n in AGENTS_AC else asked, program, n), "src/compare.cpp": lambda n: noticed(side_by_side, program, n)}.get(source)
+        for one in WITH.get(source, ()): shutil.copy(ROOT / one, copy / one)
+        for one in (source, *WITH.get(source, ())): subprocess.run([str(ROOT / "tools/ftlc"), "-O3", "-o", str(copy / pathlib.Path(one).stem), str(copy / one)], check=True, cwd=ROOT)
+        judge = {"exam/every_net.cpp": lambda n: complex_board(program, n) if n in COMPLEX else bars(program, n), "src/dc.cpp": lambda n: noticed(fooled, program, n) if n in FOOLED else noticed(changes, program, n) if n in CHANGES else noticed(promises, program, n) if n in PROMISES else noticed(followed, program, n) if n in FOLLOWED else noticed(used, program, n) if n in USE else noticed(for_agents, program, n) if n in AGENTS else noticed(picture_by_formula, program, n) if n in PICTURE else noticed(picture_beside_slit, program, n) if n in SLIT else noticed(round_a_picture, program, n) if n in ROUND else noticed(picture_of_board, program, n) if n in PICTURES else board_text(program, *BOARDS[n]), "src/ac.cpp": lambda n: noticed(picture_of_alternating if n in ALTERNATING_PICTURE else way_of_alternating if n in ALTERNATING_WAY else for_agents if n in AGENTS_AC else asked, program, n), "src/compare.cpp": lambda n: noticed(side_by_side, program, n), "src/show.cpp": lambda n: noticed(stills, program, n)}.get(source)
         try:
             results = [(n, judge(n)) for n in notice] if judge else [(n, r) for _, n, r in ({"exam/copper.cpp": copper, **dict.fromkeys(["exam/coupling.cpp", "exam/edge.cpp", "exam/slant.cpp", "exam/alternating.cpp"], limited), "exam/equations.cpp": equations, "exam/currents.cpp": currents, "exam/why.cpp": why, "exam/circuit.cpp": lambda p: currents(p, CIRCUITS)}[source](program, *(notice if source in ("exam/copper.cpp", "exam/alternating.cpp") else ()))) if n in notice]
         except RuntimeError as e:  # it stopped
@@ -2231,6 +2477,17 @@ def broken(only, part, parts):
             ("shows cold copper", (("- zero[s]) * warm[s]);\n                    to.of[2 * s + 1][i] = float(c.material.copper * std::abs(b - a) / whole);", "- zero[s]));\n                    to.of[2 * s + 1][i] = float(c.material.copper * std::abs(b - a) / whole);"),), "src/dc.cpp", PICTURE),
             ("shows copper in a drilled hole", (("board.vias[i].to; l++) drill(l,", "-1; l++) drill(l,"),), "src/dc.cpp", PICTURE),
             ("shows the first frequency for every frequency", (("const Alternating::Answer& a = at[f];", "const Alternating::Answer& a = at[0];"),), "src/ac.cpp", ALTERNATING_PICTURE),
+            ("shows current flowing backwards", (("to.way[s][i] = turn(-slope.x, -slope.y);", "to.way[s][i] = turn(slope.x, slope.y);"),), "src/dc.cpp", PICTURE),
+            ("shows current going up a via that it goes down", (("* (a < b ? 1 : -1));", "* (a < b ? -1 : 1));"),), "src/dc.cpp", PICTURE),
+            ("shows alternating current going down where it goes up", (("r.from < r.to ? -w.x : w.x;", "r.from < r.to ? w.x : -w.x;"),), "src/ac.cpp", ALTERNATING_WAY),
+            ("shows all alternating current in step", (("Drawing::ahead(w.ahead);", "Drawing::ahead(0);"),), "src/ac.cpp", ALTERNATING_WAY),
+            ("covers a hole with copper in the picture", (("at = uint16_t(at & ~bits);", "at = uint16_t(at | bits);"),), "src/dc.cpp", ROUND[:1]),
+            ("leaves the edge of a board in pieces", (("    all.outline = joined(std::move(all.outline));\n", ""),), "src/dc.cpp", ROUND[:1]),
+            ("begins a picture with a state where all is well", (('if (has(int(s), "bad")) first = int(s);', 'if (!has(int(s), "bad")) first = int(s);'),), "src/dc.cpp", ROUND[1:]),
+            ("is surer in a picture than in its answer", (('off(told::plain(f->num("off %")) + "%")', 'off(told::plain(0.1 * f->num("off %")) + "%")'),), "src/dc.cpp", ROUND[1:]),
+            ("paints a still lighter than its scale", (("float(1 - smoothstep(0.55, 1, p.a))", "float(1 - 0.9 * smoothstep(0.55, 1, p.a))"),), "src/show.cpp", STILLS[:1]),
+            ("paints a still by another scale than it draws", (("std::sqrt(l.J(k) / top)", "l.J(k) / top"),), "src/show.cpp", STILLS[:1]),
+            ("puts the marks of a still beside their places", (("return v.spot(*l.at, space.height[size_t(l.layer)]).at;", "return v.spot(*l.at, space.height[size_t(l.layer)]).at + Vec{12, 0};"),), "src/show.cpp", STILLS[1:2]),
             ("forgets the metal on the pads", (("    if (!l.even) b.solder = 0.05;\n", ""),), "src/dc.cpp", ["board, parts on both pads", "board, a part over the track"]),
             ("lets metal conduct along a pad for nothing", (("double tie(double sheet) const { return pad >= 0 ? siemens", "double tie(double sheet) const { return pad >= 0 ? 4 * siemens"), ("material.solder / board.solder * area", "4 * material.solder / board.solder * area")), "exam/copper.cpp", ["parts on their pads"]),
             ("forgets that current enters at the edge of a pad", (("along[s][stretch] -= part * enters.amps[size_t(e->amps) + s];", ";"),), "exam/currents.cpp", ["short tracks between parts"]),
@@ -2345,7 +2602,7 @@ def main():
         return (name not in ASIDE or want.release) and (not want.only or any(o in name for o in want.only))
 
     grids = {f"ibm{line.split()[0]}": line.split() for line in (HERE / "ibm.sha256").read_text().splitlines()}
-    expected = [x for x in [*LAYOUT, *EQUATIONS, *SMALL, *COPPER, *CURRENTS, *BOARDS, *AREAS, *OURS, *CHANGES, *WHY, *CIRCUITS, *FOLLOWED, *PROMISES, *PICTURE, *SLIT, *PICTURES, *ALTERNATING_PICTURE, *USE, *AGENTS, *AGENTS_AC, *COMPARE, *FOOLED, *KNOWN, *COUPLING, *EDGE, *SLANTED, *ALTERNATING, *GANDER, *ASKED, *grids, *COMPLEX, *BARS] if wanted(x)]
+    expected = [x for x in [*LAYOUT, *EQUATIONS, *SMALL, *COPPER, *CURRENTS, *BOARDS, *AREAS, *OURS, *CHANGES, *WHY, *CIRCUITS, *FOLLOWED, *PROMISES, *PICTURE, *SLIT, *PICTURES, *ROUND, *STILLS, *ALTERNATING_PICTURE, *ALTERNATING_WAY, *USE, *AGENTS, *AGENTS_AC, *COMPARE, *FOOLED, *KNOWN, *COUPLING, *EDGE, *SLANTED, *ALTERNATING, *GANDER, *ASKED, *grids, *COMPLEX, *BARS] if wanted(x)]
     if not expected:
         sys.exit("no case has that name" + (", or it is kept aside: --release" if any(o in x for o in want.only for x in ASIDE) else ""))
     rows, absent = [], []
@@ -2357,6 +2614,7 @@ def main():
         (GANDER, 4, "exam/alternating.cpp", return_current),
         (ASKED, 1, "src/ac.cpp", asked),
         (ALTERNATING_PICTURE, 1, "src/ac.cpp", picture_of_alternating),
+        (ALTERNATING_WAY, 1, "src/ac.cpp", way_of_alternating),
         (SMALL, 1, "src/net.cpp", lambda program, name: network(program, *SMALL[name])),
         (BOARDS, 1, "src/dc.cpp", lambda program, name: board_text(program, *BOARDS[name])),
         (grids, 3, "src/net.cpp", lambda program, name: grid(program, int(grids[name][0]), grids[name][1:])),
@@ -2371,6 +2629,8 @@ def main():
         (FOLLOWED, 4, "src/dc.cpp", followed),
         (PICTURE, 1, "src/dc.cpp", picture_by_formula),
         (SLIT, 1, "src/dc.cpp", picture_beside_slit),
+        (ROUND, 1, "src/dc.cpp", round_a_picture),
+        (STILLS, 1, "src/show.cpp", stills),
         (PICTURES, 4, "src/dc.cpp", picture_of_board),
         (COMPLEX, 4, "exam/every_net.cpp", complex_board),
         (BARS, 4, "exam/every_net.cpp", bars),
@@ -2389,6 +2649,7 @@ def main():
 
     # Each program once, and all of them before the first case that is timed.
     needed = sorted({source for names, source, _ in groups if any(x in expected for x in names)} | {source for names, _, source, _ in kinds if source and any(x in expected for x in names)})
+    needed = sorted({*needed, *(beside for source in needed for beside in WITH.get(source, ()))})
     with concurrent.futures.ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
         programs = dict(pool.map(build, needed))
 
