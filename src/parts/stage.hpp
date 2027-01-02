@@ -225,19 +225,21 @@ const Stage=async(canvas,M,colours,ac)=>{
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);for(let i=T.length-1;i>1;i--)pass(more,T[i-1],T[i],{e:[1/T[i].w,1/T[i].h],much:.68});gl.disable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);use(end,{ground:rgb(colours.ground),screen:[w,h]});bind(end,"glow",1,T[1].t);bind(end,"t",0,T[0].t);gl.drawArrays(gl.TRIANGLES,0,3)}
 
-  function frame(t){requestAnimationFrame(frame);const gone=Math.min(.1,(t-last)/1e3||0);last=t;if(document.hidden)return;
+  let gone_for_good=false,lost=()=>{};
+  function frame(t){if(gone_for_good)return;requestAnimationFrame(frame);const gone=Math.min(.1,(t-last)/1e3||0);last=t;if(document.hidden)return;
     if(later.length){const until=performance.now()+7;while(later.length&&performance.now()<until){const r=later[0].run.next();if(r.done){if(r.value.length)lamps.push(flows(r.value,later[0].n));later.shift()}}wake()}
     let moving=turn.step(gone);for(const s of [...Object.values(eye),...there])moving=s.step(gone)||moving;moving=lit.step(gone)||moving;if(lit.v>size*2.4&&lit.to<9e3)lit.jump(1e4);for(const q of lamps)moving=q.age.step(gone)||moving;
     for(const q of lights){q.age.to=0;moving=q.age.step(gone)||moving;if(q.age.v<.02){q.gone=true;drop(q)}}lights=lights.filter(q=>!q.gone);
     if(running)clock+=gone;if(moving)wake();if(!running&&awake<=0)return;awake--;draw();each_frame();
     // A chip that can't keep up gets fewer points to draw
     slow=slow*.95+gone*.05;if(slow>.034&&quality>.55){quality*=.85;slow=.016}}
-  gl.canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();location.reload()});
+  gl.canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();gone_for_good=true;lost()});
 
   return{box,size,eye,M,show,go,wake,height,many,room,
     start(){last=performance.now();requestAnimationFrame(frame)},
     resize(w,h,r){W=w;H=h;ratio=Math.min(2,r);wake()},
     onframe(f){each_frame=f},
+    onlost(f){lost=f},  // the browser took the graphics away: nothing here can be drawn any more
     // Which layer is in front of the others, or all down to another one: -1 none. alone: the others go away altogether
     focus(l,alone,to=l){focus=alone?l:-1;front=l;below=Math.max(l,to);there.forEach((s,i)=>s.to=l<0||i>=l&&i<=below?1:alone?0:i<l?.06:.3);wake()},
     get running(){return running},run(on){running=on;wake()},

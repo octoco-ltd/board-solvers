@@ -14,7 +14,9 @@
 It exits 1 if a case fails, or is missing. "refused" counts as right only where there is no answer.
 A limit is set before the solver has seen the case, and never widened to make it pass.
 """
-import argparse, array, base64, bz2, concurrent.futures, csv, datetime, hashlib, itertools, json, math, os, pathlib, random, re, shutil, struct, subprocess, sys, threading, time, zipfile, zlib
+import argparse, array, base64, bz2, concurrent.futures, csv, datetime, hashlib, itertools, json, math, os, pathlib, random, re, shutil, statistics, struct, subprocess, sys, threading, time, zipfile, zlib
+
+import browser
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -257,7 +259,7 @@ for ohms in ("1e12", "1e14", "1e16", "1e21"):
 
 
 class NotHere(Exception):
-    """It would have to be downloaded, and --offline says not to."""
+    """It would have to be downloaded, and --offline says not to. Or it takes a browser, and there is none."""
 
 
 offline = False
@@ -406,6 +408,8 @@ PICTURES = ["picture of fan-controller, circuit", "picture of co2-light, txt", "
 ALTERNATING_PICTURE = ["picture of alternating current, by formula"]  # src/ac.cpp
 ALTERNATING_WAY = ["where alternating current flows to"]
 ROUND = ["what lies round the copper", "what a picture shows first"]
+BROWSER = ["the 3D view by formula", "the controls of the 3D view"]  # in Chrome, without a window: browser.py
+BROWSER_AC = ["the 3D view of alternating current"]
 STILLS = ["a still by formula", "where a still points", "stills of every kind", "what a still refuses"]  # src/show.cpp, from pages of dc and ac
 WITH = {"src/show.cpp": ("src/dc.cpp", "src/ac.cpp")}  # programs that a case needs beside the one that it is about
 
@@ -720,6 +724,26 @@ def still_of(path):
     return wide, tall, rows, words
 
 
+def stepped(board, loads):
+    """Writes a board with two pairs of pins: 10 mm of track 0.5 mm wide, then 10 mm that is 1 mm wide, turned by 30 degrees; and one 5 mm beside it on the other side.
+    Gives where x mm along and y mm beside it lies, the volts lost in a mm of the wide part, and those up to x in the state s; and the other way round: which x and y a place has."""
+    c, d = math.cos(math.radians(30)), math.sin(math.radians(30))
+    place = lambda x, y=0: (100 + x * c - y * d, 100 - x * d - y * c)
+    track = lambda a, b, wide, on, net, y=0: '(segment (start {} {}) (end {} {}) (width {}) (layer "{}") (net {}))'.format(*place(a, y), *place(b, y), wide, on, net)
+    pad = lambda wide, on, net: f'(pad "1" smd rect (at 0 0 30) (size 1 {wide}) (layers "{on}") (net {net}))'
+    board.write_text('(kicad_pcb (version 20241229) (generator "exam") (general (thickness 1.6)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 0 "") (net 1 "N") (net 2 "M") '
+                     + part("A", 0, 0, pad(0.5, "F.Cu", '1 "N"')) + part("B", 20, 0, pad(1, "F.Cu", '1 "N"')) + track(0, 10, 0.5, "F.Cu", 1) + track(10, 20, 1, "F.Cu", 1)
+                     + part("C", 0, 5, pad(1, "B.Cu", '2 "M"')) + part("D", 20, 5, pad(1, "B.Cu", '2 "M"')) + track(0, 20, 1, "B.Cu", 2, 5) + ")")
+    loads.write_text("pin one two\npads even\nA.1 1 2\nB.1 -1 -2\nC.1 1 1\nD.1 -1 -1\n")
+    slope = [amps / 0.035 / 5.8e4 for amps in (1, 2)]
+    return place, slope, lambda x, s: slope[s] * ((x - 1 / 6) / 0.5 if x <= 10 else (10 - 1 / 6) / 0.5 + (x - 10)), lambda u, v: ((u - 100) * c - (v - 100) * d, -(u - 100) * d - (v - 100) * c)
+
+
+def on_the_scale(seen, scale):
+    """How far along the scale each of these colours lies, from 0 to 1."""
+    return [min(range(len(scale)), key=lambda i: math.dist(scale[i], colour)) / (len(scale) - 1) for colour in seen]
+
+
 SCALE = range(412, 1160), 623  # where a still of 1200 x 675 has its scale: from and to which column, and a row
 
 
@@ -730,15 +754,7 @@ def stills(program, name):
     other = lambda which: program.with_name(program.name.replace("show", which))
     start = time.monotonic()
     ms = lambda: 1e3 * (time.monotonic() - start)
-    # 10 mm of track 0.5 mm wide, then 10 mm that is 1 mm wide, turned by 30 degrees; and a second pair of pins on the other side
-    c, d = math.cos(math.radians(30)), math.sin(math.radians(30))
-    place = lambda x, y=0: (100 + x * c - y * d, 100 - x * d - y * c)
-    track = lambda a, b, wide, on, net, y=0: '(segment (start {} {}) (end {} {}) (width {}) (layer "{}") (net {}))'.format(*place(a, y), *place(b, y), wide, on, net)
-    pad = lambda wide, on, net: f'(pad "1" smd rect (at 0 0 30) (size 1 {wide}) (layers "{on}") (net {net}))'
-    board.write_text('(kicad_pcb (version 20241229) (generator "exam") (general (thickness 1.6)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 0 "") (net 1 "N") (net 2 "M") '
-                     + part("A", 0, 0, pad(0.5, "F.Cu", '1 "N"')) + part("B", 20, 0, pad(1, "F.Cu", '1 "N"')) + track(0, 10, 0.5, "F.Cu", 1) + track(10, 20, 1, "F.Cu", 1)
-                     + part("C", 0, 5, pad(1, "B.Cu", '2 "M"')) + part("D", 20, 5, pad(1, "B.Cu", '2 "M"')) + track(0, 20, 1, "B.Cu", 2, 5) + ")")
-    loads.write_text("pin one two\npads even\nA.1 1 2\nB.1 -1 -2\nC.1 1 1\nD.1 -1 -1\n")
+    place, slope, lost, _ = stepped(board, loads)
     run(other("dc"), board, loads, "--picture", page)
     answer = picture_of(page)[0]
     def drawn(*options, size=(1200, 675)):
@@ -752,8 +768,6 @@ def stills(program, name):
 
     if name == "a still by formula":
         worst, where = 0, ""
-        slope = [amps / 0.035 / 5.8e4 for amps in (1, 2)]
-        lost = lambda x, s: slope[s] * ((x - 1 / 6) / 0.5 if x <= 10 else (10 - 1 / 6) / 0.5 + (x - 10))
         for s, state in enumerate(("one", "two")):
             for show in ("--volts", "--amps"):
                 said, rows, at, each = drawn("--top", "--layer", "F.Cu", "--state", state, show)
@@ -762,7 +776,7 @@ def stills(program, name):
                 if max(scale[0]) > 90 or min(scale[-1]) < 150 or len(set(scale)) < 100: return False, None, None, ms(), f"there is no scale where it was: {scale[0]} to {scale[-1]}"
                 for x in (2, 3, 4, 5, 6, 7, 8, 13, 14, 15, 16, 17):  # not near the step in the middle, nor the pads
                     half = 0.15 if x < 10 else 0.3
-                    near = sorted(min(range(len(scale)), key=lambda i: math.dist(scale[i], seen)) / (len(scale) - 1) for seen in {at_: colour(rows, *at_) for at_ in ((int(u), int(v)) for u, v in (at(*place(x + i * 0.03, j * half / 6)) for i in range(-8, 9) for j in range(-6, 7)))}.values())
+                    near = on_the_scale({at_: colour(rows, *at_) for at_ in ((int(u), int(v)) for u, v in (at(*place(x + i * 0.03, j * half / 6)) for i in range(-8, 9) for j in range(-6, 7)))}.values(), scale)
                     want = lost(x, s) / top if show == "--volts" else math.sqrt(min(1, (s + 1) / 0.035 / (0.5 if x < 10 else 1) / top))
                     # Lines of current lie on the copper, and are lighter or darker than it. One point in five between them has the copper's own colour
                     off = sorted(abs(q - want) for q in near)[len(near) // 5]
@@ -830,6 +844,227 @@ def stills(program, name):
         no += p.returncode == 1
         if p.returncode not in (0, 1) or (p.returncode == 1) != p.stderr.startswith("can't: "): wrong.append(f"change {i} at {k}: {p.returncode} {p.stderr.strip()[-80:]}")
     return not wrong and no > 20, None, None, ms(), "; ".join(wrong)[:250] or f"{len(tried)} ways to call it wrong, 6 files it may not touch or read, 60 spoiled pages of which it refused {no}"
+
+
+# What the pointer reads at each of these points of the screen. Empty where there is no copper
+HOVER = """(all => { const space = document.getElementById("space"), tip = document.getElementById("tip"); return all.map(([x, y]) => {
+    space.dispatchEvent(new PointerEvent("pointermove", {pointerId: 1, clientX: x, clientY: y})); return tip.style.opacity === "1" ? [...tip.children].map(e => e.textContent) : [] }) })"""
+# The colours on the screen there, right after the scene was drawn: a window of another size has it drawn, also if that is the same size
+COLOURS = """(async all => { const space = document.getElementById("space"), copy = document.createElement("canvas"), g = copy.getContext("2d", {willReadFrequently: true}), next = () => new Promise(requestAnimationFrame);
+    dispatchEvent(new Event("resize")); await next(); copy.width = space.width; copy.height = space.height; g.drawImage(space, 0, 0);
+    const d = g.getImageData(0, 0, copy.width, copy.height).data, f = copy.width / innerWidth; return all.map(([x, y]) => { const i = 4 * (Math.floor(y * f) * copy.width + Math.floor(x * f)); return [d[i], d[i + 1], d[i + 2]] }) })"""
+READY = "document.readyState === 'complete' && document.getElementById('load').className === 'gone'"
+
+
+def chrome(*how, **more):
+    found = browser.find()
+    if not found and not os.environ.get("CI"): raise NotHere("a browser")  # on GitHub this may not go unnoticed
+    if not found: raise ValueError("there is no Chrome on this machine")
+    return browser.Browser(found, *how, **more)
+
+
+def settled(b):
+    """Waits until the board stands still: the marks on it say where it is."""
+    was = [None]
+    def same():
+        now = b.js("new Promise(done => setTimeout(() => done([...document.querySelectorAll('#pins button')].map(e => e.style.transform).join()), 150))")
+        was[0], before = now, was[0]
+        return now == before
+    b.until(same, "rest")
+
+
+def measured(text, unit):
+    """12.3 of "12.3 mV drop", in volts or whatever the unit is."""
+    m = re.match(r"(-?[\d.]+) (f|p|n|µ|m|k|)" + re.escape(unit) + r"(?![\w/])", text)
+    return float(m[1]) * {"f": 1e-15, "p": 1e-12, "n": 1e-9, "µ": 1e-6, "m": 1e-3, "": 1, "k": 1e3}[m[2]] if m else math.nan
+
+
+def seen_from_above(b, back, near=None):
+    """The upper layer alone, from above; near: from close to this place of the board. Gives each point of the screen where there is copper, as x and y along and beside the track, with what the
+    pointer says there; and where on the screen a place lies."""
+    b.key("3")
+    b.js("document.querySelectorAll('#layers button')[1].click()")
+    settled(b)
+    if near:
+        x, y = seen_from_above(b, back)[1](*near)
+        b.move(x, y, "mouseWheel", deltaX=0, deltaY=-450)  # what lies under the pointer stays there
+        settled(b)
+    points = [(x, y) for y in range(40, 680, 3) for x in range(400, 1000, 3)]
+    said = [(p, tip, [float(v) for v in re.match(r"(\S+), (\S+) mm$", tip[-1]).groups()]) for p, tip in zip(points, b.js(f"{HOVER}({json.dumps(points)})")) if tip]
+    if len(said) < 300: raise ValueError(f"the pointer finds copper at {len(said)} points only")
+    # The pointer's mm have one decimal. All of them together say exactly how large a mm is and where the first one lies
+    mean = [statistics.fmean(p[k] for p, _, _ in said) for k in (0, 1)], [statistics.fmean(at[k] for _, _, at in said) for k in (0, 1)]
+    each = sum((p[k] - mean[0][k]) * (at[k] - mean[1][k]) for p, _, at in said for k in (0, 1)) / sum((p[k] - mean[0][k]) ** 2 for p, _, _ in said for k in (0, 1))
+    on_board = lambda p: [mean[1][k] + (p[k] - mean[0][k]) * each for k in (0, 1)]
+    worst = max(math.dist(on_board(p), at) for p, _, at in said)
+    if worst > 0.12: raise ValueError(f"the pointer's places don't lie on one scale: {worst:.2f} mm off")
+    return [(p, back(*on_board(p)), tip) for p, tip, _ in said], lambda u, v: [mean[0][k] + (q - mean[1][k]) / each for k, q in enumerate((u, v))]
+
+
+def in_a_browser(program, name):
+    """The page that a person sees, opened in Chrome: what the pointer reads and the colours on the screen, against the formula; or every control, used with real keys and clicks."""
+    board, loads, page = (program.parent / f"browser-{BROWSER.index(name)}.{x}" for x in ("kicad_pcb", "loads", "html"))
+    place, _, lost, back = stepped(board, loads)
+    run(program, board, loads, "--picture", page)
+    start = time.monotonic()
+    ms = lambda: 1e3 * (time.monotonic() - start)
+    if name == "the 3D view by formula":
+        worst, where, many = 0, "", 0
+        with chrome(1200, 800) as b:
+            b.open(page)
+            b.until(lambda: b.js(READY), "page")
+            for middle, part_of_it in ((5, (2, 3, 4, 5, 6, 7, 8)), (15, (13, 14, 15, 16, 17))):  # not near the step in the middle, nor the pads
+                said, at = seen_from_above(b, back, near=place(middle))
+                for s in (0, 1):
+                    b.js(f"document.querySelectorAll('#states button')[{s}].click()")
+                    for volts in (False, True):
+                        b.js(f"document.querySelectorAll('#what button')[{int(volts)}].click()")
+                        b.js("new Promise(done => setTimeout(done, 400))")
+                        ramp = [tuple(map(int, c)) for c in re.findall(r"rgb\((\d+), (\d+), (\d+)\)", b.js("document.getElementById('ramp').style.background"))]
+                        scale = [tuple(a + (z - a) * i / 100 for a, z in zip(*pair)) for pair in zip(ramp, ramp[1:]) for i in range(100)]
+                        top = measured(b.js("document.getElementById('t2').textContent"), "V" if volts else "A/mm²")
+                        tips = b.js(f"{HOVER}({json.dumps([p for p, _, _ in said])})")
+                        for x in part_of_it:
+                            half = 0.2 if x < 10 else 0.4
+                            here = [i for i, (_, (u, v), _) in enumerate(said) if abs(u - x) < 0.3 and abs(v) < half]
+                            if len(here) < 5: raise ValueError(f"only {len(here)} points at {x} mm")
+                            for i in here:
+                                u, dense = said[i][1][0], (s + 1) / 0.035 / (0.5 if x < 10 else 1)
+                                read = [measured(tips[i][int(not volts)], "V"), measured(tips[i][int(volts)], "A/mm²")] if len(tips[i]) > 2 else [math.nan] * 2
+                                for got, want, of in ((read[0], lost(u, s), lost(19.8, s)), (read[1], dense, dense)):
+                                    off = abs(got - want) / of
+                                    if not off <= worst: worst, where = off, f"the pointer at {u:.1f} mm in state {s + 1}: {got:.4g} for {want:.4g}"
+                                many += 1
+                            # Lines of current lie on the copper, as in "a still by formula": one point in five between them has the copper's own colour
+                            near = [at(*place(x + i * 0.03, j * half / 6)) for i in range(-8, 9) for j in range(-6, 7)]
+                            want = lost(x, s) / top if volts else math.sqrt(min(1, (s + 1) / 0.035 / (0.5 if x < 10 else 1) / top))
+                            off = sorted(abs(q - want) for q in on_the_scale(b.js(f"{COLOURS}({json.dumps(near)})"), scale))[len(near) // 5]
+                            if not off <= worst: worst, where = off, f"the colour at {x} mm in state {s + 1}, {'volts' if volts else 'amps'}"
+            said, at = seen_from_above(b, back)
+            beside = b.js(f"{COLOURS}({json.dumps([at(*place(x, y)) for x in (4, 8, 15) for y in (-2, 2)])})")
+            if max(map(max, beside)) > 70: raise ValueError(f"beside the track it is as light as {beside}")
+            if b.errors: raise ValueError(b.errors[0][:200])
+        return within(worst, 0.03), worst, 0.03, ms(), f"{many} points; worst: {where}"
+
+    wrong, many, answer = [], 0, picture_of(page)[0]
+    def must(what, right):
+        nonlocal many
+        many += 1
+        if not right: wrong.append(what)
+    words = lambda b, of: b.js(f"document.querySelector({json.dumps(of)}).innerText").replace("\u00a0", " ")
+    chosen = lambda b: b.js("[...document.querySelectorAll('#tour button')].findIndex(e => e.classList.contains('on'))")
+    marks = lambda b: b.js("[...document.querySelectorAll('#pins button')].map(e => e.style.transform.match(/[-\\d.]+/g).map(Number))")
+    pressed = lambda b: b.js("[...document.querySelectorAll('[aria-pressed=true]')].map(e => e.textContent)")
+    middle = lambda b, of, i=0: b.js(f"(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelectorAll({json.dumps(of)})[{i}].getBoundingClientRect())")
+    holes = lambda b: re.findall(r"undefined|NaN|null|\[object", words(b, "#tables"))
+    lose = lambda b: b.js("document.getElementById('space').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()")
+    again = lambda b: b.until(lambda: b.js("history.state?.back === null && " + READY), "second start")
+    without = lambda b: b.until(lambda: b.js("document.body.classList.contains('bare')"), "way without graphics", 15)
+    heads, first = answer["maps"]["heads"], answer["maps"]["first"]
+    with chrome(1200, 800, before="navigator.clipboard.writeText = async t => { window.copied = t }") as b:
+        b.open(page)
+        b.until(lambda: b.js(READY), "page")
+        settled(b)
+        must("the headline", words(b, "#title") == heads[first]["title"] and heads[first]["sure"] in words(b, "#note"))
+        looks = [q for q in answer["maps"]["looks"] if q["state"] == first]
+        must("the list", b.js("[...document.querySelectorAll('#tour .t')].map(e => e.textContent)") == [q["title"] for q in looks][:9])
+        was = marks(b)
+        b.move(700, 400); b.move(700, 400, "mousePressed", button="left", clickCount=1)
+        for i in range(1, 6): b.move(700 + 20 * i, 400, button="left", buttons=1)
+        b.move(800, 400, "mouseReleased", button="left", clickCount=1)
+        settled(b)
+        now = marks(b)
+        must("dragging turns the board", max(math.dist(p, q) for p, q in zip(was, now)) > 20)
+        b.move(700, 400, "mouseWheel", deltaX=0, deltaY=-500)
+        settled(b)
+        must("scrolling comes closer", max(math.dist(p, q) for p in marks(b) for q in marks(b)) > 1.3 * max(math.dist(p, q) for p in now for q in now))
+        b.key("ArrowRight"); b.key("ArrowRight")
+        must("arrow keys go through the list", chosen(b) == 1)
+        b.key("Escape")
+        must("Escape leaves it", chosen(b) == -1)
+        b.click(*middle(b, "#tour button", 1))
+        must("a click on the list goes there", chosen(b) == 1)
+        b.key("c")
+        must("what is copied", b.until(lambda: b.js("window.copied"), "copy") and looks[1]["title"] in b.js("window.copied") and "Board browser-1.kicad_pcb" in b.js("window.copied"))
+        b.key("v")
+        must("V changes what is shown", ("Voltage drop" in pressed(b)) != (looks[1]["show"] == "volts"))
+        b.key("2")
+        must("2 puts the layers together", "Stacked" in pressed(b))
+        b.key("Escape")
+        b.move(700, 400, "mouseWheel", deltaX=0, deltaY=-300)
+        settled(b)
+        was = marks(b)
+        b.click(*middle(b, "#states button", 1 - first))
+        settled(b)
+        must("another state has its own headline", words(b, "#title") == heads[1 - first]["title"])
+        must("another state is seen from the same place", max(math.dist(p, q) for p, q in zip(was, marks(b))) < 2)  # both states have their marks at the same points
+        b.key("n")
+        must("N opens the numbers", b.js("document.getElementById('drawer').classList.contains('open')"))
+        must(f"no holes in the numbers: {holes(b)}", not holes(b) and b.js("document.querySelectorAll('#tables tr').length") > 8)
+        b.key("Escape")
+        b.click(*middle(b, "#layers button", 2))
+        b.click(*middle(b, "#tour button", 2))
+        b.key("v")  # not what this one shows by itself
+        here = lambda: [pressed(b), chosen(b), words(b, "#title")]
+        before = here()
+        # A page in the background can lose its graphics. It loads again, goes back to the same place, and doesn't do that for ever
+        lose(b)
+        again(b)
+        settled(b)
+        must(f"back where it was: {before} {here()}", here() == before)
+        lose(b)
+        without(b)
+        b.click(*middle(b, "#states button", first))
+        must("without graphics there are numbers", "stopped working" in words(b, "#drawer") and words(b, "#tables").startswith("State " + answer["states"][first]))
+        must(f"asks nobody for anything: {[u[:60] for u in b.asked_for]}", all(u.startswith(("file:", "data:", "blob:")) for u in b.asked_for))
+        must(f"no errors: {b.errors[:1]}", not b.errors)
+    with chrome(1000, 700, before="const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...how) { return /webgl/.test(kind) ? null : get.call(this, kind, ...how) }") as b:
+        b.open(page)
+        b.until(lambda: b.js(READY), "page")
+        must("a browser without WebGL 2 shows the numbers", "no WebGL 2" in words(b, "#drawer") and b.js("document.querySelectorAll('#tables tr').length") > 8)
+    with chrome(390, 844, phone=True, still=False) as b:  # the others don't animate the page, this one does
+        b.open(page)
+        b.until(lambda: b.js(READY), "page")
+        must("nothing wider than a phone", b.js("document.documentElement.scrollWidth <= innerWidth"))
+        b.js("document.getElementById('open').click()")
+        small = b.js("[...document.querySelectorAll('#more button, #right button, #dock button, #tour button')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 36).map(e => e.textContent)")
+        must(f"large enough for a finger: {small}", not small)
+        b.key("n")
+        must("the keys reach the numbers", b.js("document.activeElement.id") == "close")
+        lose(b)
+        again(b)
+        lose(b)
+        without(b)
+        b.js("new Promise(done => setTimeout(done, 300))")  # nothing may go on in the background
+        must(f"no errors on a phone: {b.errors[:1]}", not b.errors)
+    return not wrong, None, None, ms(), "; ".join(wrong)[:250] or f"{many} things a person does or sees, with a mouse, keys and on a phone"
+
+
+def alternating_in_a_browser(program, name):
+    """1 A down one track and back through another. At 100 kHz it fills the track, so the pointer has to read 2 and 1 A for each mm of width."""
+    board, loads, page = (program.parent / f"browser-ac.{x}" for x in ("kicad_pcb", "loads", "html"))
+    _, _, _, back = stepped(board, loads)
+    loads.write_text("pin on\nhertz 1e5 1e7\nA.1 C.1 amps 1\nB.1 D.1 ohms 0\n")
+    run(program, board, loads, "--picture", page, minutes=5)
+    start, worst, where = time.monotonic(), 0, ""
+    with chrome(1200, 800) as b:
+        b.open(page)
+        b.until(lambda: b.js(READY), "page")
+        note = lambda: b.js("document.getElementById('note').textContent")
+        b.js("document.getElementById('curve').focus()")
+        for key, to in (("ArrowLeft", "100 kHz"), ("ArrowRight", "10.0 MHz"), ("ArrowLeft", "100 kHz")):  # wherever it begins
+            b.key(key)
+            if f"at {to}" not in note(): raise ValueError(f"{key} doesn't go to {to}: {note()}")
+        for _, (x, y), tip in seen_from_above(b, back)[0]:
+            if 2 < x < 8 and abs(y) < 0.2 or 13 < x < 17 and abs(y) < 0.4:
+                want = 2 if x < 10 else 1
+                off = abs(measured(tip[0], "A/mm") / want - 1)
+                if not off <= worst: worst, where = off, f"{tip[0]} at {x:.1f}, {y:.2f} mm"
+        b.key("n")
+        text = b.js("document.getElementById('tables').innerText")
+        if "Impedance" not in text or re.search(r"undefined|NaN|null|\[object", text): raise ValueError(f"the numbers: {text[:150]}")
+        if b.errors: raise ValueError(b.errors[0][:200])
+    return within(worst, 0.1), worst, 0.1, 1e3 * (time.monotonic() - start), f"worst: {where}"
 
 
 def used(program, name):
@@ -1336,7 +1571,7 @@ def our_board(program, name):
 def noticed(judge, *given):
     try:
         return judge(*given)
-    except RuntimeError as e:
+    except (RuntimeError, ValueError) as e:
         return False, None, None, 0, str(e)
 
 
@@ -2289,7 +2524,11 @@ def broken(only, part, parts):
         program = copy / pathlib.Path(source).stem
         for one in WITH.get(source, ()): shutil.copy(ROOT / one, copy / one)
         for one in (source, *WITH.get(source, ())): subprocess.run([str(ROOT / "tools/ftlc"), "-O3", "-o", str(copy / pathlib.Path(one).stem), str(copy / one)], check=True, cwd=ROOT)
-        judge = {"exam/every_net.cpp": lambda n: complex_board(program, n) if n in COMPLEX else bars(program, n), "src/dc.cpp": lambda n: noticed(fooled, program, n) if n in FOOLED else noticed(changes, program, n) if n in CHANGES else noticed(promises, program, n) if n in PROMISES else noticed(followed, program, n) if n in FOLLOWED else noticed(used, program, n) if n in USE else noticed(for_agents, program, n) if n in AGENTS else noticed(picture_by_formula, program, n) if n in PICTURE else noticed(picture_beside_slit, program, n) if n in SLIT else noticed(round_a_picture, program, n) if n in ROUND else noticed(picture_of_board, program, n) if n in PICTURES else board_text(program, *BOARDS[n]), "src/ac.cpp": lambda n: noticed(picture_of_alternating if n in ALTERNATING_PICTURE else way_of_alternating if n in ALTERNATING_WAY else for_agents if n in AGENTS_AC else asked, program, n), "src/compare.cpp": lambda n: noticed(side_by_side, program, n), "src/show.cpp": lambda n: noticed(stills, program, n)}.get(source)
+        ours = {"src/dc.cpp": ((FOOLED, fooled), (CHANGES, changes), (PROMISES, promises), (FOLLOWED, followed), (USE, used), (AGENTS, for_agents), (PICTURE, picture_by_formula), (SLIT, picture_beside_slit), (ROUND, round_a_picture),
+                                (PICTURES, picture_of_board), (BROWSER, in_a_browser), (BOARDS, lambda program, n: board_text(program, *BOARDS[n]))),
+                "src/ac.cpp": ((ALTERNATING_PICTURE, picture_of_alternating), (ALTERNATING_WAY, way_of_alternating), (BROWSER_AC, alternating_in_a_browser), (AGENTS_AC, for_agents), (ASKED, asked)),
+                "src/compare.cpp": ((COMPARE, side_by_side),), "src/show.cpp": ((STILLS, stills),), "exam/every_net.cpp": ((COMPLEX, complex_board), (BARS, bars))}.get(source)
+        judge = ours and (lambda n: noticed(next(how for names, how in ours if n in names), program, n))
         try:
             results = [(n, judge(n)) for n in notice] if judge else [(n, r) for _, n, r in ({"exam/copper.cpp": copper, **dict.fromkeys(["exam/coupling.cpp", "exam/edge.cpp", "exam/slant.cpp", "exam/alternating.cpp"], limited), "exam/equations.cpp": equations, "exam/currents.cpp": currents, "exam/why.cpp": why, "exam/circuit.cpp": lambda p: currents(p, CIRCUITS)}[source](program, *(notice if source in ("exam/copper.cpp", "exam/alternating.cpp") else ()))) if n in notice]
         except RuntimeError as e:  # it stopped
@@ -2485,6 +2724,15 @@ def broken(only, part, parts):
             ("leaves the edge of a board in pieces", (("    all.outline = joined(std::move(all.outline));\n", ""),), "src/dc.cpp", ROUND[:1]),
             ("begins a picture with a state where all is well", (('if (has(int(s), "bad")) first = int(s);', 'if (!has(int(s), "bad")) first = int(s);'),), "src/dc.cpp", ROUND[1:]),
             ("is surer in a picture than in its answer", (('off(told::plain(f->num("off %")) + "%")', 'off(told::plain(0.1 * f->num("off %")) + "%")'),), "src/dc.cpp", ROUND[1:]),
+            ("paints the 3D view by another scale than it draws", (("volts?Math.abs(V(q,k))/high:Math.sqrt(J(q,k)/high)", "volts?Math.abs(V(q,k))/high*.9:Math.sqrt(J(q,k)/high)"),), "src/dc.cpp", BROWSER[:1]),
+            ("reads a place beside the pointer", (("this.read(l,k.e[0]+d[0]*f", "this.read(l,k.e[0]+1+d[0]*f"),), "src/dc.cpp", BROWSER[:1]),
+            ("reads the first state under the pointer, whichever is shown", (("q=c.states[state?state.s:0]", "q=c.states[0]"),), "src/dc.cpp", BROWSER[:1]),
+            ("moves somebody away who compares two states", (("i<0?choose(i):visit(i)", "visit(i)"),), "src/dc.cpp", BROWSER[1:]),
+            ("opens the numbers where the keys don't reach them", (("#drawer.open{transform:none;visibility:visible;transition:transform .45s cubic-bezier(.2,.8,.2,1)}", "#drawer.open{transform:none;visibility:visible}"),), "src/dc.cpp", BROWSER[1:]),
+            ("leaves holes in the numbers", (('["layer",f=>f.layer+', '["layer",f=>f.layers+'),), "src/dc.cpp", BROWSER[1:]),
+            ("loads a page for ever that has no graphics", (("if(tries>1){bare(why);return}", ""),), "src/dc.cpp", BROWSER[1:]),
+            ("keeps drawing without graphics", (("if(gone_for_good)return;", ""),), "src/dc.cpp", BROWSER[1:]),
+            ("doesn't go to the next frequency", (("ArrowRight:1,ArrowUp:1}", "ArrowRight:0,ArrowUp:1}"),), "src/ac.cpp", BROWSER_AC),
             ("paints a still lighter than its scale", (("float(1 - smoothstep(0.55, 1, p.a))", "float(1 - 0.9 * smoothstep(0.55, 1, p.a))"),), "src/show.cpp", STILLS[:1]),
             ("paints a still by another scale than it draws", (("std::sqrt(l.J(k) / top)", "l.J(k) / top"),), "src/show.cpp", STILLS[:1]),
             ("puts the marks of a still beside their places", (("return v.spot(*l.at, space.height[size_t(l.layer)]).at;", "return v.spot(*l.at, space.height[size_t(l.layer)]).at + Vec{12, 0};"),), "src/show.cpp", STILLS[1:2]),
@@ -2554,7 +2802,7 @@ SLOW = {"what it says between two edges": 120, "a net that begins on a sliver of
         "a track over the rim of its plane": 16, next(iter(CURRENTS)): 15, "the same for alternating current": 15, "what it says where it begins with large cells": 14, "what to change on the co2-light": 14,
         next(iter(COUPLING)): 13, "two coils that charge without a wire": 13, "current that spreads between planes": 13, "which capacitor or via helps most": 11, "the return current on gander": 11,
         "alternating current, states and supplies": 9, "one change at a time": 9, "what it says of a track over a large plane": 9, next(iter(WHY)): 9, "what it says of current that spreads": 8,
-        next(iter(CIRCUITS)): 7, "what happens at a slanted edge": 6, EQUATIONS[0]: 6, "two vias between planes": 6}
+        next(iter(CIRCUITS)): 7, BROWSER[0]: 20, BROWSER[1]: 12, "what happens at a slanted edge": 6, EQUATIONS[0]: 6, "two vias between planes": 6}
 
 
 def passed():
@@ -2602,7 +2850,7 @@ def main():
         return (name not in ASIDE or want.release) and (not want.only or any(o in name for o in want.only))
 
     grids = {f"ibm{line.split()[0]}": line.split() for line in (HERE / "ibm.sha256").read_text().splitlines()}
-    expected = [x for x in [*LAYOUT, *EQUATIONS, *SMALL, *COPPER, *CURRENTS, *BOARDS, *AREAS, *OURS, *CHANGES, *WHY, *CIRCUITS, *FOLLOWED, *PROMISES, *PICTURE, *SLIT, *PICTURES, *ROUND, *STILLS, *ALTERNATING_PICTURE, *ALTERNATING_WAY, *USE, *AGENTS, *AGENTS_AC, *COMPARE, *FOOLED, *KNOWN, *COUPLING, *EDGE, *SLANTED, *ALTERNATING, *GANDER, *ASKED, *grids, *COMPLEX, *BARS] if wanted(x)]
+    expected = [x for x in [*LAYOUT, *EQUATIONS, *SMALL, *COPPER, *CURRENTS, *BOARDS, *AREAS, *OURS, *CHANGES, *WHY, *CIRCUITS, *FOLLOWED, *PROMISES, *PICTURE, *SLIT, *PICTURES, *ROUND, *BROWSER, *STILLS, *ALTERNATING_PICTURE, *ALTERNATING_WAY, *BROWSER_AC, *USE, *AGENTS, *AGENTS_AC, *COMPARE, *FOOLED, *KNOWN, *COUPLING, *EDGE, *SLANTED, *ALTERNATING, *GANDER, *ASKED, *grids, *COMPLEX, *BARS] if wanted(x)]
     if not expected:
         sys.exit("no case has that name" + (", or it is kept aside: --release" if any(o in x for o in want.only for x in ASIDE) else ""))
     rows, absent = [], []
@@ -2615,6 +2863,7 @@ def main():
         (ASKED, 1, "src/ac.cpp", asked),
         (ALTERNATING_PICTURE, 1, "src/ac.cpp", picture_of_alternating),
         (ALTERNATING_WAY, 1, "src/ac.cpp", way_of_alternating),
+        (BROWSER_AC, 1, "src/ac.cpp", alternating_in_a_browser),
         (SMALL, 1, "src/net.cpp", lambda program, name: network(program, *SMALL[name])),
         (BOARDS, 1, "src/dc.cpp", lambda program, name: board_text(program, *BOARDS[name])),
         (grids, 3, "src/net.cpp", lambda program, name: grid(program, int(grids[name][0]), grids[name][1:])),
@@ -2630,6 +2879,7 @@ def main():
         (PICTURE, 1, "src/dc.cpp", picture_by_formula),
         (SLIT, 1, "src/dc.cpp", picture_beside_slit),
         (ROUND, 1, "src/dc.cpp", round_a_picture),
+        (BROWSER, 1, "src/dc.cpp", in_a_browser),
         (STILLS, 1, "src/show.cpp", stills),
         (PICTURES, 4, "src/dc.cpp", picture_of_board),
         (COMPLEX, 4, "exam/every_net.cpp", complex_board),
@@ -2691,7 +2941,7 @@ def main():
             add(1, name, (False, None, None, 0, "it gave no result"))
     right = sum(r[2] for r in rows)
     if absent:
-        print(f"\nleft out, they need a download: {', '.join(absent)}")
+        print(f"\nleft out, they need a download or Chrome: {', '.join(absent)}")
     print(f"\n{right} of {len(rows)} right" + ("" if want.release else f"; kept aside: {', '.join(sorted(ASIDE))}"))
     if want.note:
         path, new = HERE / "history.csv", not (HERE / "history.csv").exists()

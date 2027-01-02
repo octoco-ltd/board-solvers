@@ -87,7 +87,8 @@ The copper area of each layer was compared with KiCad's own polygons, on 11 boar
 - The colour scale of the current density can end below the highest values, which occur in small spots next to pads. Everything above the end of the scale has the same colour. The list shows the highest values as numbers.
 - At high frequency the current at a point can rotate instead of swinging back and forth. The view shows its main direction.
 - The distance between exploded layers and the height of the component boxes are for display only. They don't come from the board file.
-- The test suite reads the data in the page and the colours of the images. It doesn't run the page in a browser. That was checked by hand, in Chromium.
+- The test suite opens the page in Chrome on Linux and macOS, and compares the values under the pointer and the colours on the screen with formulas. It also uses the controls. Firefox, Safari and a real phone aren't tested.
+- Without WebGL 2 the page shows the results as tables only.
 
 ## Inputs you have to check
 

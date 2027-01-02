@@ -15,7 +15,7 @@ exam/run --second               # with a second compiler, your own. Run it befor
 exam/run --share 1/3            # a third of the tests, to divide them over several machines
 ```
 
-The test suite needs Python 3.11 and nothing else. Without FTLC it uses your own compiler (`CXX`, or `c++`). The results are the same, but building takes longer. On Linux, the download of the IBM power grids can fail because their server leaves out an intermediate certificate. [ci.yml](.github/workflows/ci.yml) shows how to add it with `CURL_CA_BUNDLE`. Or use `--offline`, which skips everything that needs a download.
+The test suite needs Python 3.11. Three tests open the 3D view in Chrome or Chromium, and are left out if you have neither (`CHROME=/path/to/it` if it isn't found). Nothing else is needed. Without FTLC it uses your own compiler (`CXX`, or `c++`). The results are the same, but building takes longer. On Linux, the download of the IBM power grids can fail because their server leaves out an intermediate certificate. [ci.yml](.github/workflows/ci.yml) shows how to add it with `CURL_CA_BUNDLE`. Or use `--offline`, which skips everything that needs a download.
 
 ### Generated files
 

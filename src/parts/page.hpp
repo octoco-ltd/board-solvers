@@ -48,7 +48,7 @@ h1{font-weight:300;font-size:46px;line-height:1.02;letter-spacing:-.012em;margin
 #pins button:hover{color:var(--ink);background:#1b2330}#pins .bad{box-shadow:0 0 0 1px var(--bad);color:var(--bad)}#pins .unsure{box-shadow:0 0 0 1px var(--unsure);color:var(--unsure)}#pins .better{box-shadow:0 0 0 1px var(--better);color:var(--better)}
 #pins .on{z-index:3;height:34px;line-height:34px;border-radius:17px;padding:0 14px;font-size:20px;font-weight:300;background:var(--ink);color:#0a0d12!important;box-shadow:0 0 0 5px #06080c99}#pins .on.bad{background:var(--bad);color:#fff!important}#pins .on.better{background:var(--better)}#pins .on.unsure{background:var(--unsure)}
 #tools{right:36px;bottom:26px;width:168px}#tools button[hidden]{display:none}
-#drawer{position:fixed;z-index:5;inset:0 0 0 auto;width:min(860px,100%);background:#0a0d13;transform:translateX(102%);visibility:hidden;transition:transform .45s cubic-bezier(.2,.8,.2,1),visibility .45s;overflow:auto;padding:30px 36px 60px;user-select:text;-webkit-user-select:text}#drawer.open{transform:none;visibility:visible}
+#drawer{position:fixed;z-index:5;inset:0 0 0 auto;width:min(860px,100%);background:#0a0d13;transform:translateX(102%);visibility:hidden;transition:transform .45s cubic-bezier(.2,.8,.2,1),visibility .45s;overflow:auto;padding:30px 36px 60px;user-select:text;-webkit-user-select:text}#drawer.open{transform:none;visibility:visible;transition:transform .45s cubic-bezier(.2,.8,.2,1)}
 #drawer>header{display:flex;justify-content:space-between;align-items:center;gap:16px}#drawer h2{font-weight:300;font-size:32px;margin:0}#drawer h3{font-weight:500;font-size:16px;margin:30px 0 4px}#drawer>header button{min-height:36px;color:var(--ink2)}#drawer>header button:hover{color:var(--ink)}
 .table{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:7px 16px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--ink3);font-weight:500;font-size:13px}td.n,th.n{text-align:right;white-space:nowrap}
 tr[tabindex]{cursor:pointer}tr[tabindex]:hover td{color:var(--hot)}
@@ -59,11 +59,12 @@ tr[tabindex]{cursor:pointer}tr[tabindex]:hover td{color:var(--hot)}
 #said{left:0;right:0;top:0;bottom:auto;width:auto;padding:calc(16px + env(safe-area-inset-top)) 20px 0}#about{font-size:13px;padding-right:124px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}h1{font-size:33px;margin:10px 0 6px}#note{font-size:15px;max-width:none}
 #tour{position:fixed;left:0;right:0;bottom:calc(var(--dock,120px) + 22px + env(safe-area-inset-bottom));margin:0;padding:0 20px;display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-padding:20px;mask-image:none}
 #tour li,#tour li:last-child{flex:0 0 min(300px,82%);scroll-snap-align:start;padding:0}#tour button{border:0;background:#10151dd9;border-radius:8px;padding:12px 14px;height:100%;grid-template-columns:auto 1fr auto;align-content:start;transition:background .2s}#tour .on button,#tour button.on{background:#1b2330}#tour .w{grid-template-rows:1fr;grid-column:1/4}#tour .w span{padding-top:5px}
-#right{left:0;right:0;width:auto;top:auto;bottom:0;pointer-events:auto;padding:18px 20px calc(20px + env(safe-area-inset-bottom));background:#0a0d13;border-radius:16px 16px 0 0;z-index:5;transform:translateY(102%);visibility:hidden;transition:transform .35s cubic-bezier(.2,.8,.2,1),visibility .35s;max-height:70%;overflow:auto;gap:18px}#right.open{transform:none;visibility:visible}.set button{min-height:44px}
+#right{left:0;right:0;width:auto;top:auto;bottom:0;pointer-events:auto;padding:18px 20px calc(20px + env(safe-area-inset-bottom));background:#0a0d13;border-radius:16px 16px 0 0;z-index:5;transform:translateY(102%);visibility:hidden;transition:transform .35s cubic-bezier(.2,.8,.2,1),visibility .35s;max-height:70%;overflow:auto;gap:18px}#right.open{transform:none;visibility:visible;transition:transform .35s cubic-bezier(.2,.8,.2,1)}.set button{min-height:44px}
 #dock{left:20px;right:20px;bottom:calc(12px + env(safe-area-inset-bottom));gap:8px}#row{gap:6px 20px;max-width:none}.tabs button{min-height:40px}#curve{height:74px}
 #tools,#help{display:none}#shade{background:linear-gradient(180deg,#06080ce6 0,#06080cb3 120px,#06080c00 220px),linear-gradient(0deg,#06080cf2 0,#06080cd9 calc(var(--dock,120px) + 60px),#06080c00 calc(var(--dock,120px) + 190px))}#more{display:flex;right:20px;top:calc(8px + env(safe-area-inset-top));gap:16px;color:var(--ink2)}#more button{min-height:36px}#drawer{padding:22px 20px 60px}.set button kbd{display:none}#tip{font-size:14px}}
 @media(max-height:640px) and (min-width:861px){h1{font-size:34px;margin:10px 0 6px}#tour{margin-top:14px}#right{gap:14px}.set button{min-height:28px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.bare #said,.bare #right,.bare #tools,.bare #more,.bare #help,.bare #pins,.bare #row{display:none}.bare #drawer{width:100%;transform:none;visibility:visible;transition:none}.bare #drawer .tabs{margin:14px 0}
 </style></head><body>
 <canvas id="space" tabindex="0" aria-label="The board. Arrow keys: from one finding to the next."></canvas><div id="shade"></div><canvas id="marks" aria-hidden="true"></canvas><div id="pins"></div>
 <div id="said" class="up"><p id="about"></p><h1 id="title"></h1><p id="note"></p><ol id="tour"></ol></div>
@@ -91,13 +92,15 @@ const hz=h=>{const [d,u]=h>=1e9?[1e9,"GHz"]:h>=1e6?[1e6,"MHz"]:h>=1e3?[1e3,"kHz"
 const si=(x,u)=>{if(x==null)return "";const e=x?Math.max(-15,Math.min(9,3*Math.floor(Math.log10(Math.abs(x))/3))):0;return short(x/10**e)+" "+["f","p","n","µ","m","","k","M","G"][e/3+5]+u};
 const phone=()=>innerWidth<=860;
 
-let stage=null,state=M.first,net=-1,layer=-1,view="apart",now=null,looks=[],probe=null,over=null,mode=M.looks.find(l=>l.state===state)?.show==="volts"?"volts":"amps";
+// Where somebody was when the browser took the graphics away, as it can from a page in the background: see lost()
+const size=$("answer").textContent.length,back=(()=>{try{const b=history.state?.back;if(b)history.replaceState({...history.state,back:null},"");return b?.size===size?b:null}catch{return null}})();
+let stage=null,state=back?.state??M.first,net=back?.net??-1,layer=back?.layer??-1,view=back?.view??"apart",now=null,looks=[],probe=null,over=null,mode=back?.mode??(M.looks.find(l=>l.state===state)?.show==="volts"?"volts":"amps");
 if(ac)mode="amps";
 const split=s=>[Math.floor(s/H),s%H];
 
 // Words
 document.title=A.board;
-const line=$("about");make("b",A.board,line);line.append(ac?"  alternating current":"  direct current");
+const line=$("about");make("b",A.board,line);line.append(ac?"  AC":"  DC");
 const buttons=(id,names,pick)=>{const e=$(id);e.querySelectorAll("button").forEach(b=>b.remove());return names.map((n,i)=>{const b=make("button",undefined,e);make("span",n,b);b.onclick=()=>pick(i);return b})};
 const press=(all,i)=>all.forEach((b,k)=>b.setAttribute("aria-pressed",k===i));
 function say(){
@@ -110,10 +113,9 @@ const zs=()=>view==="apart"?1:0;
 function home(pace){quiet();const tilt=view==="flat"?.72:.98,ways=view==="top"?[{yaw:0,tilt:0}]:[-.5,-.8,-1.1].map(yaw=>({yaw,tilt}));let best=null;  // turned further where the board then fills more of the screen, as on a phone
   for(const q of ways){const f=stage.fit(q,null,zs());if(!best||f.size<best.size-.07)best=f}stage.go({...best,apart:zs()},pace)}
 const quiet=()=>{over=null;tip.style.opacity=0;$("needle").style.opacity=0};  // the board moves away from under the pointer
+function choose(i){quiet();now=i<0?null:i;looks.forEach((l,k)=>{l.row.classList.toggle("on",k===now);if(l.pin){l.pin.classList.toggle("on",k===now);l.pin.textContent=k===now?l.value:String(k+1)}});if(now===null)stage.focus(layer,layer>=0)}
 function visit(i){
-  quiet();
-  now=i<0?null:i;looks.forEach((l,k)=>{l.row.classList.toggle("on",k===now);if(l.pin){l.pin.classList.toggle("on",k===now);l.pin.textContent=k===now?l.value:String(k+1)}});
-  if(now===null){stage.focus(layer,layer>=0);home(4.2);return}
+  choose(i);if(now===null){home(4.2);return}
   const l=looks[now];if(l.show!==mode&&!ac){mode=l.show;paint()}
   l.row.scrollIntoView({block:"nearest",inline:"start",behavior:"smooth"});
   if(!l.at){stage.focus(layer,layer>=0);home(4.2);return}
@@ -128,13 +130,13 @@ async function paint(){const mine=++asked;const high=await stage.show(state,mode
   press(whats,mode==="amps"?0:1);const c=COLOURS[mode];$("ramp").style.background="linear-gradient(90deg,"+c.join()+")";
   const v=mode==="volts";$("t0").textContent=v?"0 V":"0";$("t1").textContent=v?volts(high/2):dense(high/4);$("t2").textContent=v?volts(high):dense(high)+" and above";bars()}
 const whats=buttons("what",ac?["Current density"]:["Current density","Voltage drop"],i=>{mode=i?"volts":"amps";paint()});
-const views=buttons("views",["Exploded","Stacked","Top"],i=>{view=["apart","flat","top"][i];press(views,i);if(now!==null&&looks[now].at)near(looks[now].at,looks[now].layer||0,4.2);else home(4.2);shut()});press(views,0);
-const layers=buttons("layers",["All",...M.layers.map(l=>l.name)],i=>{layer=i-1;press(layers,i);stage.focus(layer,layer>=0);shut()});press(layers,0);
-const nets=buttons("nets",["All",...M.nets],i=>{net=i-1;press(nets,i);paint();shut()});press(nets,0);if(M.nets.length<2)$("nets").remove();if(M.layers.length<2)$("layers").remove();
+const views=buttons("views",["Exploded","Stacked","Top"],i=>{view=["apart","flat","top"][i];press(views,i);if(now!==null&&looks[now].at)near(looks[now].at,looks[now].layer||0,4.2);else home(4.2);shut()});press(views,["apart","flat","top"].indexOf(view));
+const layers=buttons("layers",["All",...M.layers.map(l=>l.name)],i=>{layer=i-1;press(layers,i);stage.focus(layer,layer>=0);shut()});press(layers,layer+1);
+const nets=buttons("nets",["All",...M.nets],i=>{net=i-1;press(nets,i);paint();shut()});press(nets,net+1);if(M.nets.length<2)$("nets").remove();if(M.layers.length<2)$("layers").remove();
 // Beside each layer: how dense the current gets in it, against the others
 function bars(){const d=M.layers.map(l=>l.states[state].dense),m=Math.max(...d)||1;layers.slice(1).forEach((b,i)=>{let e=b.querySelector("i");if(!e)e=make("i",undefined,b);e.style.setProperty("--p",Math.sqrt(d[i]/m))})}
 if(A.states.length>1){const s=buttons("states",A.states,i=>{turn(i*H+state%H);press(s,i)});press(s,split(state)[0]);$("states").prepend(make("p","State"))}else $("states").remove();
-function turn(s){if(s===state)return;const was=now!==null&&looks[now]?looks[now].title:null;state=s;say();paint();curve();if($("drawer").classList.contains("open"))tables();const i=was?looks.findIndex(l=>l.title===was):-1;visit(i)}
+function turn(s){if(s===state)return;if(!stage){state=s;curve();tables();return}const was=now!==null&&looks[now]?looks[now].title:null;state=s;say();paint();curve();if($("drawer").classList.contains("open"))tables();const i=was?looks.findIndex(l=>l.title===was):-1;i<0?choose(i):visit(i)}  // somebody who compares states or frequencies stays where they are
 
 // Alternating current: what is seen over frequency, and with it the frequency itself
 function curve(){if(!ac||H<2)return;const e=$("curve");e.style.display="block";const w=e.clientWidth||600,h=e.clientHeight||96,[s,f]=split(state),x=i=>8+(w-16)*(Math.log(M.hertz[i]/M.hertz[0])/Math.log(M.hertz[H-1]/M.hertz[0]));
@@ -196,7 +198,7 @@ space.ondblclick=e=>{const p=stage.pick(e.clientX,e.clientY);if(p)near([p.x,p.y]
 // Words that an agent can act on: what is looked at, and where
 function reference(){const s=A.states[split(state)[0]],l=now!==null?looks[now]:null,rows=["Board "+A.board+", question "+A.question+", state "+s+(ac?", "+hz(M.hertz[split(state)[1]]):"")];
   if(l)rows.push(l.title+": "+l.value+(l.note?" ("+l.note+")":"")+(l.at?", at "+l.at.map(v=>+v.toFixed(3)).join(", ")+" mm on "+M.layers[l.layer||0].name:""));
-  if(probe)rows.push("Marked: "+probe.x.toFixed(2)+", "+probe.y.toFixed(2)+" mm, "+where(probe)+", "+dense(probe.amps)+(ac?"":", "+volts(probe.volts)+" drop"));
+  if(probe)rows.push("Marked: "+probe.x.toFixed(2)+", "+probe.y.toFixed(2)+" mm, "+where(probe)+", "+dense(probe.amps)+(ac?"":", "+volts(Math.abs(probe.volts))+" drop"));
   if(!l&&!probe)rows.push(M.heads[state].title+". "+M.heads[state].note);return rows.join("\n")}
 async function copy(){const b=$("copy").firstChild,t=reference();let done=false;try{await navigator.clipboard.writeText(t);done=true}catch{const a=make("textarea",undefined,document.body);a.value=t;a.select();try{done=document.execCommand("copy")}catch{}a.remove()}b.textContent=done?"Copied":"No access to copy";setTimeout(()=>b.textContent="Copy for your agent",1600)}
 $("copy").onclick=copy;
@@ -240,20 +242,30 @@ function tables(){
   table("Pins",on("pin"),[["pin",f=>f.pin],["net",f=>f.net],["current in, A",f=>short(f.amps),1],["voltage",f=>volts(f.volts)+(f.pin===f.against?"":" relative to "+f.against),1]]);
   table("Notes",F("note"),[["",f=>f.text]])}
 
+// Without graphics: the numbers alone, of any state and frequency
+function bare(why){stage=null;document.body.classList.add("bare");$("load").textContent="";$("load").className="gone";$("close").remove();const d=$("drawer"),s=$("states");d.querySelector("header").after(make("p",why),...(s?[s]:[]),$("curve"));curve();tables()}
+// The graphics are gone: load the page again and go back to the same place. In the background that waits until somebody looks. Where they go again and again, the numbers have to do
+function lost(){const tries=performance.now()<1e4?(back?.tries||0)+1:0,why="The graphics of this browser stopped working, so there is no 3D view. The results are below.";if(tries>1){bare(why);return}
+  const eye={};for(const n in stage.eye)eye[n]=stage.eye[n].to;try{history.replaceState({...history.state,back:{size,tries,state,net,layer,view,mode,now,eye,mark:probe&&[probe.l,probe.x,probe.y]}},"")}catch{bare(why);return}
+  const again=()=>location.reload();document.hidden?addEventListener("visibilitychange",again,{once:true}):again()}
+
 // The room that the words leave free
 function measure(){const r=stage.room,d=$("dock").getBoundingClientRect(),p=phone();document.documentElement.style.setProperty("--dock",innerHeight-d.top+"px");
   if(p){r.left=r.right=14;r.top=$("note").getBoundingClientRect().bottom+34;r.bottom=innerHeight-$("tour").getBoundingClientRect().top+16}else{r.left=$("said").getBoundingClientRect().right+20;r.right=innerWidth-$("right").getBoundingClientRect().left+24;r.top=44;r.bottom=innerHeight-d.top+18}
   stage.resize(innerWidth,innerHeight,devicePixelRatio||1)}
+let wide=innerWidth;addEventListener("resize",()=>{if(stage)measure();curve();if(stage&&innerWidth!==wide)now===null?home():visit(now);wide=innerWidth});
 (async()=>{
   say();try{stage=await Stage($("space"),M,COLOURS,ac)}catch(e){console.error(e)}
-  if(!stage){$("load").textContent="";$("load").className="gone";$("drawer").classList.add("open");$("close").remove();tables();const p=make("p","This browser has no WebGL 2, which the 3D view needs. The results are below.");$("drawer").prepend(p);return}
-  await document.fonts.ready;curve();measure();await paint();stage.onframe(overlay);
+  if(!stage){bare("This browser has no WebGL 2, which the 3D view needs. The results are below.");return}
+  stage.onlost(lost);
+  await document.fonts.ready;if(!stage)return;curve();measure();await paint();if(!stage)return;stage.onframe(overlay);  // the graphics can go at any time
   const hash=decodeURIComponent(location.hash.slice(1)),at=/^at=([-\d.]+),([-\d.]+)(?:,(.+))?$/.exec(hash),q=view==="apart"?{yaw:-.9,tilt:.55}:{};
+  if(back){visit(back.now??-1);if(mode!==back.mode){mode=back.mode;paint()}if(back.mark)probe=stage.read(...back.mark);for(const n in back.eye)stage.eye[n].jump(back.eye[n])}else{
   const from=stage.fit({yaw:-.95,tilt:.42},null,0);for(const n in from)stage.eye[n].jump(from[n]);stage.eye.size.jump(from.size+.18);
   if(/^\d+$/.test(hash)&&looks[hash-1])visit(hash-1);else if(at){const l=Math.max(0,M.layers.findIndex(l=>l.name===at[3]));stage.focus(l,false);near([+at[1],+at[2]],l,4);probe=stage.read(l,+at[1],+at[2])}
-  else{home(2.1);const f=M.hops.find(h=>Math.abs(h.amps[state])>0);stage.energize(f?[f.a[0],f.a[1]]:[stage.box[0],stage.box[1]])}
+  else{home(2.1);const f=M.hops.find(h=>Math.abs(h.amps[state])>0);stage.energize(f?[f.a[0],f.a[1]]:[stage.box[0],stage.box[1]])}}
   stage.start();$("load").className="gone";space.focus({preventScroll:true});
-  let w=innerWidth;addEventListener("resize",()=>{measure();curve();if(innerWidth!==w){w=innerWidth;now===null?home():visit(now)}})})();
+})();
 })();
 </script></body></html>
 )page";

@@ -26,14 +26,14 @@ KINDS = {
         ("Copper area of each layer", "KiCad's polygons", ["AREAS"]),
         ("Supply to load and back, through several nets and parts", "Circuit laws; five times the precision", ["CIRCUITS", "FOLLOWED"]),
         ("Predicted effect of a layout change", "The same change made in the board file", ["WHY", "PROMISES", "CHANGES"]),
-        ("HTML views", "Formulas; the voltages in the text output", ["PICTURE", "SLIT", "PICTURES", "ROUND"]),
+        ("HTML views", "Formulas; the voltages in the text output", ["PICTURE", "SLIT", "PICTURES", "ROUND", "BROWSER"]),
     ],
     "`ac`, alternating current": [
         ("Tracks, planes, vias, coils and rings", "Formulas; filament models of the cross-section; measured coils", ["ALTERNATING"]),
         ("Complete questions: loops, decoupling, PDN, wireless charging", "Formulas; finer meshes; the board with a part removed", ["ASKED"]),
         ("Edge effects and coupling between mesh cells", "Filament models; numerical integration", ["EDGE", "SLANTED", "COUPLING", "KNOWN"]),
         ("Return current under a clock track", "An older solver of ours that uses a different method", ["GANDER"]),
-        ("HTML views", "Formulas", ["ALTERNATING_PICTURE", "ALTERNATING_WAY"]),
+        ("HTML views", "Formulas", ["ALTERNATING_PICTURE", "ALTERNATING_WAY", "BROWSER_AC"]),
     ],
     "`circuit`, circuits": [
         ("Circuits", "Formulas; two methods with decreasing time steps", ["circuits.CASES"]),

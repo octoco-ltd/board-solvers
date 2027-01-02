@@ -47,6 +47,7 @@ All the reviewers mentioned here were independent AI agents that hadn't written 
 
 - [x] Exploded layers, moving current, broken limits, best changes and worst places marked on the board, on a desktop and on a phone
 - [x] Images from the command line, tested against formulas by their colours
+- [x] The page tested in Chrome: values under the pointer, colours and controls
 - [ ] The public agent skills use `show` in their answers
 
 ## After the five: in people's hands

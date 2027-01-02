@@ -200,8 +200,8 @@ The numbers in the column "For" are the solvers above.
 | Data for the 3D view | Values and directions at points on every layer, current through vias and components | all | `src/parts/drawing.hpp`, contains no physics; `src/dc/picture.hpp` and `src/ac/picture.hpp` fill it in. `covered.hpp` and `around.hpp` add the exact copper edges, the board outline and the components. `packed.hpp` compresses it |
 | Headline and list in the 3D view | Broken limits, best changes and worst places, from the facts of the answer | all | `src/parts/looks.hpp`. A new solver adds its facts here, and the page and the images both show them |
 | 3D view in the browser | The page with its controls, and the scene | all | `src/parts/page.hpp` and `src/parts/stage.hpp` (WebGL 2), with `colours.hpp` and `font.hpp` |
-| PNG images | The same scene, rendered without a browser | all | `src/show.cpp` and `src/show/`, from the page of any solver. When you change the look of one renderer, change the other too: no test compares them |
-| Test suite | Reference results, run time, and whether injected faults are noticed | all | `exam/run` |
+| PNG images | The same scene, rendered without a browser | all | `src/show.cpp` and `src/show/`, from the page of any solver. When you change the look of one renderer, change the other too. Each is tested against formulas, not against the other |
+| Test suite | Reference results, run time, and whether injected faults are noticed | all | `exam/run`, and `exam/browser.py` for the tests in Chrome |
 
 **How the code is laid out**
 
