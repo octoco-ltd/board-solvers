@@ -37,6 +37,7 @@ KINDS = {
     ],
     "`circuit`, circuits": [
         ("Circuits", "Formulas; two methods with decreasing time steps", ["circuits.CASES"]),
+        ("Manufacturers' models of 53 components", "ngspice with small time steps; the datasheets of five op-amps", ["circuits.MODEL_CASES"]),
         ("IBM power grid, transient", "Published voltages", ["OVER_TIME"]),
     ],
     "`net`, resistor networks": [
@@ -105,7 +106,7 @@ def furthest(cases):
 KNOWN = {  # the reference results of each part, in one line
     "`dc`, direct current": "Formulas, an independent finite-element solver, KiCad's polygons, boards with up to 12 layers",
     "`ac`, alternating current": "Formulas, filament models of the cross-section, measured coils",
-    "`circuit`, circuits": "Formulas, two methods with decreasing time steps, an IBM power grid",
+    "`circuit`, circuits": "Formulas, two methods with decreasing time steps, manufacturers' models in ngspice, an IBM power grid",
     "`net`, resistor networks": "IBM power grids with up to 953,000 nodes, networks calculated by hand",
     "Command-line behaviour": "Expected output: limits, error messages, restated questions",
 }

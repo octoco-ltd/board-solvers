@@ -1,0 +1,23 @@
+* BAS40, by Vishay: Schottky diode. A bench of ours round the maker's model, which isn't ours: see ../models.tsv
+.include "bas40.txt"
+* forward volts at two currents
+I1 0 a1 DC 1m
+Xf1 a1 0 BAS40
+I2 0 a2 DC 15m
+Xf2 a2 0 BAS40
+* reverse leakage
+Vr r 0 DC 30
+Xr 0 r BAS40
+* turn-off from forward conduction
+Vp in 0 PULSE(5 -5 50n 1n 1n 150n 600n)
+R1 in s 500
+Vs s a DC 0
+Xs a 0 BAS40
+.tran 0.2n 300n 0 0.2n
+.meas tran vf1 find v(a1) at=20n
+.meas tran vf2 find v(a2) at=20n
+.meas tran ileak find i(Vr) at=20n
+.meas tran qrr integ i(Vs) from=51n to=190n
+.meas tran irpk min i(Vs) from=50n to=120n
+.meas tran vend find v(a) at=190n
+.end

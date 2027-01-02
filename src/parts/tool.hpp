@@ -111,8 +111,9 @@ inline bool ours(const std::string& path) {
     f.read(start.data(), std::streamsize(start.size()));
     start.resize(size_t(f.gcount()));
     const auto has = [&](const char* words) { return start.find(words) != std::string::npos; };
-    return start.empty() || (start.starts_with("{\"board\":\"") && has("\"states\":[")) || start.starts_with("{\"facts\":[\n{\"fact\":\"") || (start.starts_with("{\"before\":\"") && has("\"facts\":[")) ||
+    return start.empty() || (start.starts_with("{\"board\":\"") && has("\"states\":[")) || start.starts_with("{\"facts\":[\n{\"fact\":\"") || (start.starts_with("{\"before\":\"") && has("\"facts\":[")) || (start.starts_with("{\"circuit\":\"") && has("\"facts\":[")) ||
            start.starts_with("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>Copper</title>") ||  // page.hpp
+           start.starts_with("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>Circuit</title>") ||  // circuit/curves.hpp
            start.starts_with("* The copper between ") || start.starts_with(kMemoryStart);  // the first: network.hpp
 }
 

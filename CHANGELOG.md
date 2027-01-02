@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **`circuit`, circuit simulation** of SPICE netlists from ngspice, LTspice and PSpice. Operating point, transient, AC and noise analysis, and `.meas`. Stability from the circuit equations, and loop gain with phase and gain margin. Periodic steady state of switching converters without simulating the settling, with its stability, loop gain and losses. Crystal start-up margin. Component ratings, including junction temperature. Yield over tolerances, the tolerance that decides it, and the worst corner. Standard values for a target. The component changes that help most (`--why`). Models from datasheet values (`--make`). S-parameter files, and the board as a subcircuit from `ac --network`. HTML view of the waveforms and JSON output. Every result has an error bound, and unknown keywords are rejected by name.
+
 ## 0.1.0 - 2 January 2027
 
 The first version. Question files, output and options may still change before 1.0.

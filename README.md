@@ -22,7 +22,7 @@ The solvers are C++23 programs without dependencies, made to be run by engineers
 |---|---|---|
 | `dc` | Voltage drop (IR drop), current in every track, via and zone, copper losses, the changes that reduce the drop most | Ready |
 | `ac` | Loop resistance and inductance over frequency, PDN impedance, current in each decoupling capacitor, return paths, capacitance between nets, printed and wireless charging coils, SPICE export | Ready |
-| Circuits | Start-up, ripple, stability, tolerances | In progress |
+| `circuit` | SPICE netlists: operating point, start-up, ripple, noise, stability, steady state and losses of switching converters, component ratings, yield over tolerances | New, one independent review so far |
 | Fields | Track impedance, differential pairs, crosstalk, antennas | Planned |
 | Heat | Temperature of components and copper | Planned |
 
@@ -86,7 +86,21 @@ build/ac examples/fan-controller/fan-controller.kicad_pcb examples/fan-controlle
 seen  U1.1 to U1.2  state switching  hertz 2.154e+07  ohms 0.08685  off by at most 0.0017  henries 7.417e-09  off by at most 9.6e-11  size 1.008  degrees 85.1
 ```
 
-Add `--picture page.html` for an interactive view of every layer, or `--answer a.json` for the full result as JSON. [Simulating your own board](docs/your-own-board.md) explains the question file and the output.
+`circuit` reads a SPICE netlist. This one is a 5 V to 12 V step-up converter that gets plugged in:
+
+```sh
+tools/ftlc -O3 -o build/circuit src/circuit.cpp
+build/circuit examples/step-up-converter/step-up.cir examples/step-up-converter/start-up.txt
+```
+
+```
+time    V(out)  highest 15.4671  off by at most 0.0017  at 0.0002585  lowest 0  off by at most 0.0016  at 0  ends at 11.8187  off by at most 0.0017
+again   V(out)  every 4e-06  average 11.8103  off by at most 0.0017  ripple 0.03638  off by at most 0.0016  rms 11.8103  off by at most 0.0017
+```
+
+The output overshoots to 15.5 V before it settles at 11.8 V with 36 mV of ripple.
+
+Add `--picture page.html` for an interactive view of every layer, or of the waveforms, and `--answer a.json` for the full result as JSON. [Simulating your own board](docs/your-own-board.md) explains the question file and the output.
 
 ## Test results
 

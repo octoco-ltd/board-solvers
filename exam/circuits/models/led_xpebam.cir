@@ -1,0 +1,20 @@
+* XPEBAM, by Cree LED: LED diode. A bench of ours round the maker's model, which isn't ours: see ../models.tsv
+.include "XLamp-SPICE-XPEBAM.txt"
+I1 0 a1 DC 0.35
+D1 a1 0 XPEBAM
+I2 0 a2 DC 1
+D2 a2 0 XPEBAM
+* from a supply through a resistor, dimmed by a switch signal
+Vp in 0 PULSE(0 5 20u 100n 100n 40u 100u)
+R1 in s 4.7
+Vs s a DC 0
+D3 a 0 XPEBAM
+Vr r 0 DC 5
+D4 0 r XPEBAM
+.tran 100n 200u 0 200n
+.meas tran vf350 find v(a1) at=10u
+.meas tran vf1a find v(a2) at=10u
+.meas tran ion find i(Vs) at=50u
+.meas tran iavg avg i(Vs) from=20u to=120u
+.meas tran ileak find i(Vr) at=10u
+.end

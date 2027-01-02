@@ -1,0 +1,17 @@
+* 12 V relay coil with flyback diode, on for 20 ms
+Vcc vcc 0 12
+Vsl vcc a 0
+Rcoil a b 240
+Lcoil b sw 480m
+D1 sw vcc d4148
+Vg g 0 PULSE(0 5 0 1u 1u 19.999m 100m)
+S1 sw 0 g 0 swm
+.model d4148 D(IS=2.5n N=1.75 RS=0.6)
+.model swm SW(RON=1 ROFF=10meg VT=2.5 VH=0)
+.tran 20u 30m 0 20u
+.meas tran i_2ms find i(vsl) at=2m
+.meas tran i_on find i(vsl) at=19.9m
+.meas tran vsw_pk max v(sw)
+.meas tran t_release trig at=20m targ i(vsl) val=10m fall=1 td=20m
+.meas tran i_22ms find i(vsl) at=22m
+.end

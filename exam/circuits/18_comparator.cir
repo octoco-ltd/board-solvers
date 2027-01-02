@@ -1,0 +1,12 @@
+* comparator with hysteresis: 10k/100k from a 1.65 V reference, triangle in
+Vin in 0 PWL(0 0 1m 3.3 2m 0)
+Vref ref 0 1.65
+Rr ref p 10k
+Rf out p 100k
+B1 x 0 V=1.65+1.65*tanh(1e4*(v(p)-v(in)))
+Ro x out 100
+Co out 0 10p
+.tran 1u 2m 0 1u
+.meas tran utp find v(in) when v(out)=1.65 fall=1 td=10u
+.meas tran ltp find v(in) when v(out)=1.65 rise=1 td=1m
+.end

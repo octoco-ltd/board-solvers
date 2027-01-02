@@ -1,0 +1,31 @@
+* op-amp (GBW 1 MHz, A0 1e5, Rout 75): gain of 11 and Sallen-Key low-pass 10 kHz
+V1 in 0 DC 0 AC 1
+* amplifier
+E1a p1 0 in n1 1e5
+Rp1 p1 q1 1k
+Cp1 q1 0 15.9155u
+E1b b1 0 q1 0 1
+Ro1 b1 o1 75
+Rf o1 n1 10k
+Rg n1 0 1k
+RL1 o1 0 10k
+* filter, unity-gain
+R1 in a 10k
+R2 a b 10k
+C1 a o2 3.183n
+C2 b 0 795.8p
+E2a p2 0 b o2 1e5
+Rp2 p2 q2 1k
+Cp2 q2 0 15.9155u
+E2b b2 0 q2 0 1
+Ro2 b2 o2 75
+RL2 o2 0 10k
+.ac dec 500 1 10meg
+.meas ac g_dc find vm(o1) at=10
+.meas ac f3db when vm(o1)=7.778174593052022 fall=1
+.meas ac h_10k find vm(o2) at=10k
+.meas ac h_peak max vm(o2) from=100 to=50k
+.meas ac h_1meg find vm(o2) at=1meg
+* ngspice needs this to keep the vectors that .meas ac reads
+.save all
+.end

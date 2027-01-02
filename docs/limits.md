@@ -72,6 +72,34 @@ Resistance is the least certain result. The current flows in a layer of copper a
 - A ferrite sheet is infinitely wide and lossless, with a relative permeability of at most 10,000. Higher values hardly change the result. A real sheet has to extend well beyond the coil, and adds losses of its own.
 - The self-capacitance of a coil isn't modelled. Near its resonance the measured inductance rises, by 5% at a fifth of that frequency.
 
+## `circuit`: SPICE netlists
+
+The error bound covers the numerical solution of the netlist. It doesn't cover a model that leaves something out, such as the inductance of a track or the reverse recovery of a diode.
+
+### Error bounds
+
+- An independent reviewer solved 1,880 generated circuits with its own program. 1.6% of 24,000 values were outside their bound, and the causes are repaired. A second count is still to come.
+- The program solves everything twice, the second time with a tenth of the tolerance. The bound is the difference between the two, plus the interpolation error between time steps. It is at least ten times the error allowed in one step, which is 0.01% of the largest value with the default `--certain`. At the operating point it also includes rounding: 1 microampere for a microohm at 400 V.
+- At the moment an ideal switch closes onto a capacitor or a diode with stored charge, the calculated peak power is real for the netlist, and lasts for picoseconds. A MOSFET switches more slowly and has a lower peak.
+- A diode without junction capacitance behind an inductor jumps from one voltage to another. The values are correct before and after the jump, and not defined within it.
+- A source given as a function of `time`, such as `V=5*exp(-((time-4m)/2u)**2)`, is sampled at the maximum step of `.tran`, or 1,000 times per run. Shorter events can be missed. The points of a `table` or `pwl` of time, and the thresholds in `if(time>...)`, are always found, as are all edges of PULSE and PWL sources.
+
+### Operating point and steady state
+
+- A circuit can have more than one operating point, as a latch has. The program returns one of them. It says so if that point is unstable, but doesn't know whether there are others.
+- A circuit without an operating point, such as a regulator with its own clock, starts with its supplies switched on at 0 s and every capacitor empty. The output says so.
+- A run stores every waveform that it measures, up to 2 GB. That is enough for about 20 million time steps of one waveform. Longer runs stop with an error.
+- `repeats` needs one clock for the whole circuit. It rejects converters with hysteretic control, transmission lines, and circuits with more than 400 capacitors and inductors. Loop gain is available up to half of the switching frequency.
+- Self-heating doesn't change the electrical behaviour. Set the temperature of the whole circuit instead.
+
+### Models
+
+- Of 57 models from five manufacturers, 54 work. Of 21 more that the reviewer picked, mostly newer parts, 15 work. Four of its seven power MOSFETs use BSIM3, which is rejected. Use `--make` with the datasheet values for those. The model of the TPS54331 doesn't converge.
+- Rejected by name: BSIM and MOSFET levels other than 1, 3 and VDMOS; LAPLACE sources; capacitors and inductors given by an expression; `m=` on a subcircuit; `.dc`, `.step` and `.four`; encrypted models.
+- `^` is a power, as in ngspice. In LTspice and PSpice it is an exclusive or. The output points it out.
+- A MOSFET with an oxide thickness and a doping (TOX, NSUB) gets a gate-to-bulk capacitance that falls with voltage. SPICE programs that keep it at its maximum give a different gate charge. For three power MOSFETs the feedback capacitance is 46, 72 and 534 pF, where the datasheets give 60, 65 and 550 pF.
+- PTF, the excess phase of a bipolar transistor, is ignored.
+
 ## Reading KiCad boards
 
 The copper area of each layer was compared with KiCad's own polygons, on 11 boards and a test board with every unusual feature we know of (`boards/odd`). It matches within 0.2%, and mostly within 0.03% (`exam/areas.tsv`).

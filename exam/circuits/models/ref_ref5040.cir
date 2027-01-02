@@ -1,0 +1,17 @@
+* REF5040, by Texas Instruments: voltage reference. A bench of ours round the maker's model, which isn't ours: see ../models.tsv
+.include "REF5040.LIB"
+Vin in 0 PWL(0 0 100u 7)
+X1 in temp 0 trim out REF5040
+Rt trim 0 1G
+Rtemp temp 0 10meg
+Co out 0 1u
+Rl out 0 4.096k
+Il out 0 PULSE(0 5m 600u 1u 1u 200u 5m)
+.tran 500n 1m 0 1u
+.meas tran vlight find v(out) at=580u
+.meas tran vheavy find v(out) at=790u
+.meas tran vmin min v(out) from=600u to=800u
+.meas tran vmax max v(out) from=800u to=1000u
+.meas tran tup trig v(in) val=3.5 rise=1 targ v(out) val=3.7 rise=1
+.meas tran vtemp find v(temp) at=580u
+.end

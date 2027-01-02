@@ -1,0 +1,26 @@
+* 3V3 rail with four capacitors: impedance seen by the load
+Vreg src 0 3.3
+Rreg src r1 20m
+Lreg r1 rail 50n
+R1 rail a1 30m
+L1 a1 b1 3n
+C1 b1 0 100u
+R2 rail a2 5m
+L2 a2 b2 1n
+C2 b2 0 10u
+R3 rail a3 10m
+L3 a3 b3 0.7n
+C3 b3 0 1u
+R4 rail a4 20m
+L4 a4 b4 0.5n
+C4 b4 0 100n
+Iload 0 rail DC 0 AC 1
+.ac dec 1000 10 300meg
+.meas ac z_100 find vm(rail) at=100
+.meas ac z_10k find vm(rail) at=10k
+.meas ac z_1meg find vm(rail) at=1meg
+.meas ac z_30meg find vm(rail) at=30meg
+.meas ac z_peak max vm(rail) from=10k to=30meg
+* ngspice needs this to keep the vectors that .meas ac reads
+.save all
+.end

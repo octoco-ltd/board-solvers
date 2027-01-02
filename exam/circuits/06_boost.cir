@@ -1,0 +1,21 @@
+* boost 5 V to 12 V, 250 kHz, duty 0.6, Schottky diode
+Vin in 0 5
+Vsl in l0 0
+Rdcr l0 l1 50m
+L1 l1 sw 10u
+Vg g 0 PULSE(0 5 0 20n 20n 2.38u 4u)
+S1 sw 0 g 0 swm
+Csw sw 0 100p
+D1 sw out ss34
+C1 out c 100u
+Resr c 0 20m
+RL out 0 24
+.model swm SW(RON=30m ROFF=10meg VT=2.5 VH=0)
+.model ss34 D(IS=100n N=1.05 RS=20m)
+.tran 40n 2m 0 40n
+.meas tran inrush max i(vsl) from=0 to=100u
+.meas tran vpeak max v(out)
+.meas tran vavg avg v(out) from=1.96m to=2m
+.meas tran vripple pp v(out) from=1.996m to=2m
+.meas tran v_200us find v(out) at=200u
+.end

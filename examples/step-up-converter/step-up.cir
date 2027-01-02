@@ -1,0 +1,14 @@
+* step-up converter, 5 V to 12 V, 250 kHz
+Vin in 0 5
+Rcoil in l 50m
+L1 l sw 10u
+Vgate g 0 PULSE(0 5 0 20n 20n 2.38u 4u)
+S1 sw 0 g 0 fet
+Cfet sw 0 100p
+D1 sw out schottky
+C1 out c 100u
+Resr c 0 20m
+Rload out 0 24
+.model fet SW(RON=30m ROFF=10meg VT=2.5 VH=0)
+.model schottky D(IS=100n N=1.05 RS=20m)
+.end

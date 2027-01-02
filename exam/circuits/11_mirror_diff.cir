@@ -1,0 +1,29 @@
+* current mirror feeding a differential pair
+Vcc vcc 0 12
+Vee vee 0 -12
+Rref vcc bm 10k
+Vb bm bm1 0
+Q1 bm1 bm1 vee qn
+Q2 t1 bm1 vee qn
+Vt e t1 0
+Q3 c3 b3 e qn
+Q4 c4 b4 e qn
+Rc3 vcc c3 5.1k
+Rc4 vcc c4 5.1k
+V3 b3 0 DC 5m AC 0.5
+V4 b4 0 DC -5m AC -0.5
+.model qn NPN(IS=1f BF=150 VAF=80)
+.op
+.ac dec 10 100 10k
+.meas op iref param='v(vcc)/10000-v(bm)/10000'
+.meas op itail param='i(vt)'
+.meas op vod param='v(c4)-v(c3)'
+.meas op vc3 param='v(c3)'
+.meas ac re4 find vr(c4) at=1k
+.meas ac im4 find vi(c4) at=1k
+.meas ac re3 find vr(c3) at=1k
+.meas ac im3 find vi(c3) at=1k
+.meas ac gain param='sqrt((re4-re3)*(re4-re3)+(im4-im3)*(im4-im3))'
+* ngspice needs this to keep the vectors that .meas ac reads
+.save all
+.end

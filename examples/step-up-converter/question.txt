@@ -1,0 +1,6 @@
+time 2m from nothing              # plugged in: every capacitor and coil is empty
+watch V(out)
+watch I(L1)
+limit V(out) below 13             # does it shoot over?
+limit V(out) 11.4 to 12.6 after 1m
+limit W(D1) below 1 for 100u

@@ -1,0 +1,18 @@
+* SMBJ26CA, by Vishay: TVS diode. A bench of ours round the maker's model, which isn't ours: see ../models.tsv
+.include "smbj26ca.txt"
+I1 0 k1 DC 1m
+Xb 0 k1 smbj26ca
+Vr r 0 DC 26
+Xr 0 r smbj26ca
+I3 0 a3 DC 1
+Xf a3 0 smbj26ca
+* surge: 10 us rise, then a decay
+Is 0 k EXP(0 14 1u 3u 12u 50u)
+Xs 0 k smbj26ca
+.tran 50n 100u 0 50n
+.meas tran vbr find v(k1) at=0.5u
+.meas tran ileak find i(Vr) at=0.5u
+.meas tran vfw find v(a3) at=0.5u
+.meas tran vclamp max v(k) from=1u to=100u
+.meas tran vtail find v(k) at=60u
+.end

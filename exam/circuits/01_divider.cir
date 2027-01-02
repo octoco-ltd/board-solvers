@@ -1,0 +1,9 @@
+* divider 12 V with load
+V1 in 0 12
+R1 in out 10k
+R2 out 0 4.7k
+RL out 0 47k
+.op
+.meas op vout param='v(out)'
+.meas op iin param='-i(v1)'
+.end

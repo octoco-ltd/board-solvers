@@ -1,0 +1,29 @@
+* OPA2134, by Texas Instruments: op-amp. A bench of ours round the maker's model, which isn't ours: see ../models.tsv
+.include "OPAx134.LIB"
+Vp vp 0 DC 15
+Vn vn 0 DC -15
+Vcm cm 0 DC 0
+* gain of 10, sine
+Vs in1 cm SIN(0 0.2 20k)
+R1 n1 cm 1k
+R2 o1 n1 9k
+Rl1 o1 cm 10k
+X1 in1 n1 vp vn o1 OPAx134
+* follower, step up and down
+Vst in2 cm PULSE(-2 2 1e-05 10n 10n 4e-05 0.0002)
+Rl2 o2 cm 10k
+Cl2 o2 cm 100p
+X2 in2 o2 vp vn o2 OPAx134
+* comparator use: the output runs to both ends
+Vsw in3 cm SIN(0 1 20k)
+Rl3 o3 cm 2k
+X3 in3 cm vp vn o3 OPAx134
+.options cshunt=1e-14
+.tran 50n 100u 0 50n
+.meas tran vpp1 pp v(o1) from=4e-05 to=0.0001
+.meas tran vavg1 avg v(o1) from=4e-05 to=0.0001
+.meas tran trise trig v(o2) val=-1.6 rise=1 targ v(o2) val=1.6 rise=1
+.meas tran vset find v(o2) at=4.8e-05
+.meas tran vmax max v(o3) from=0 to=0.0001
+.meas tran vmin min v(o3) from=0 to=0.0001
+.end

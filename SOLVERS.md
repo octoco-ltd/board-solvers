@@ -71,18 +71,18 @@ This solver is for boards much smaller than the wavelength, which means up to ab
 
 Design notes, and what to try first: [docs/next-solvers.md](docs/next-solvers.md#circuits).
 
-| Use case | Reference |
-|---|---|
-| Steady state, filters, noise | ngspice, Xyce's own tests |
-| Start-up, inrush, ripple, a load step, a short | The same; IBM's grids over time |
-| Is a converter stable, and with what margin | Known loops; the manufacturer's example |
-| Diodes, transistors and amplifiers with the manufacturers' own models | ngspice with the same model |
-| Worst case over all tolerances, supplies and temperatures: thousands of variants. The yield (how many of a hundred boards will work) and how certain it is, which tolerance decides it, and the worst variant to look at again | Every corner of a small circuit; formula for a divider; parts that vary together |
-| The reverse: which resistor, capacitor, inductor or whole filter gives the result you want, from values you can buy, with their losses and tolerances | The result fed back in; the manufacturer's worked example; published filter tables |
-| Does any part exceed its ratings: voltage, current, power and for how long, also at start-up and in a short | Formula for charging a capacitor through a resistor; the safe operating area in a MOSFET's datasheet |
-| Does the crystal start, and with what margin | Formula for the amplifier's negative resistance; manufacturers' worked examples |
-| A part without a model, from the numbers in its datasheet: LED, optocoupler, MOSFET, regulator | The curves in that same datasheet |
-| The board as part of the circuit: R, L, C from solvers 1 and 2; S-parameters from a file, and from solver 4 once that is there | The parts one by one |
+| Use case | Reference | Now |
+|---|---|---|
+| Steady state, filters, noise | ngspice, Xyce's own tests | yes |
+| Start-up, inrush, ripple, a load step, a short | The same; IBM's grids over time | yes, including IBM's first grid |
+| Is a converter stable, and with what margin | Known loops; the manufacturer's example | yes, also while it switches. For the models of five op-amps, the unity-gain frequency is within 9% of the datasheet |
+| Diodes, transistors and amplifiers with the manufacturers' own models | ngspice with the same model | yes: 54 of 57 models that we tried, and 15 of 21 that a reviewer picked. BSIM3 MOSFETs are rejected |
+| Worst case over all tolerances, supplies and temperatures: thousands of variants. The yield (how many of a hundred boards will work) and how certain it is, which tolerance decides it, and the worst variant to look at again | Every corner of a small circuit; formula for a divider; parts that vary together | yes |
+| The reverse: which resistor, capacitor, inductor or whole filter gives the result you want, from values you can buy, with their losses and tolerances | The result fed back in; the manufacturer's worked example; published filter tables | yes |
+| Does any part exceed its ratings: voltage, current, power and for how long, also at start-up and in a short | Formula for charging a capacitor through a resistor; the safe operating area in a MOSFET's datasheet | yes: power over a given time, and junction temperature from the thermal resistances in the datasheet |
+| Does the crystal start, and with what margin | Formula for the amplifier's negative resistance; manufacturers' worked examples | yes |
+| A part without a model, from the numbers in its datasheet: LED, optocoupler, MOSFET, regulator | The curves in that same datasheet | yes, `--make`: diode, LED, Zener, MOSFET, optocoupler, regulator |
+| The board as part of the circuit: R, L, C from solvers 1 and 2; S-parameters from a file, and from solver 4 once that is there | The parts one by one | yes: `ac --network` writes the board as a subcircuit, and S-parameter files are supported |
 
 ## 4. Fields
 

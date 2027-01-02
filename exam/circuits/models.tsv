@@ -1,0 +1,56 @@
+# The makers' models of the exam. Their files aren't ours, so they aren't here: only where each is, and the SHA-256 of what that address gave.
+# Out: m_csd18534 and m_csd25402 (a kind of MOSFET model that isn't read yet), sw_tps54331 (no answer yet), sw_lm2596 (40 s for one case).
+bench	address	in the zip	sha256	included as
+cmp_lm311	https://www.ti.com/lit/zip/SLCM011	lm311.lib	ebcedff925d15dde13fa8b2f8ff37964605ed1fde26fa2d0a08a041aadf7242b	lm311.lib
+cmp_lm339	https://www.ti.com/lit/zip/SLCJ010	lm2901.lib	ec028444e0ce80957f31c6b1146caf77a71efaf903e1684fa070667ddc94b03b	lm2901.lib
+cmp_lm393	https://www.ti.com/lit/zip/SLCJ016	lm393.lib	2b32be0bebb6a3c9bcc93e2a6d9ba1e359c2dcfc34dc43e396798e22bda980d8	lm393.lib
+d_1n4148	https://www.onsemi.com/download/models/lib/1n4148.lib	-	f96cb71a2bb9de8848f4069cd9f14754b5182ffb39a5c4f05a25d5113784e68c	1n4148.lib
+d_1n5819	https://www.onsemi.com/download/models/lib/1n5819.lib	-	493ee34f39d98e370f3177c030f11da55e9b86da644d53a79cc1bd2a49735f13	1n5819.lib
+d_bas40	https://www.vishay.com/docs/86438/bas40.txt	-	c25f9e2b7d92df672edfc596e7344ab7892c6d04edd09aaeb46a8a9a0b00a077	bas40.txt
+d_bav	https://www.vishay.com/docs/86421/spice_vishay_bav19w_bav20w_bav21w.txt	-	d1ebc26b90aa2f1f468959f350e741918840c42c1cb27b1337a0bdefd460d6cd	spice_vishay_bav19w_bav20w_bav21w.txt
+d_sd103a	https://www.vishay.com/docs/85835/sd103a.txt	-	23e6f578b292455392d466858614353cb0cdfa25f93d095a931399b774771599	sd103a.txt
+d_ss14	https://www.vishay.com/docs/89656/ss14.txt	-	3288afb62761edfc9e9095127e92e5f9d0e52cd79c1ec948db82bec9ed1f8ae2	ss14.txt
+drv_ucc27517	https://www.ti.com/lit/zip/SLUM491	UCC27517_TRANS.LIB	00d5d7ea01f1247126eaa0040824085ad6da76fdd05900621b43e64ac9881003	UCC27517_TRANS.LIB
+drvopto_vo3120	https://www.vishay.com/docs/84947/pspicevo3120.zip	VO3120.lib	affedae1f635b05f883d7c3f7121225c620c7183821231fa2d6b01407fb06823	VO3120.lib
+igbt_fgh60n60	https://www.onsemi.com/download/models/lib/fgh60n60smd.lib	-	0a9cd5d0ecdd072026653c970fc15203a7072570ef145fd135db052335165391	fgh60n60smd.lib
+j_2n5486	https://central.aeminc.com/docs/ENGINEERING/CSM/CSM1454.LIB	-	a7d481c0e527e5a2c7c1f548c3204991e9d62a89441c79f1acd961ea18d5217a	CSM1454.LIB
+j_mmbf5457	https://www.onsemi.com/download/models/lib/mmbf5457lt1.lib	-	36afd440006f9faa63b25b9d3604711cd37b15287d2debdd3b60a40e49cc1e32	mmbf5457lt1.lib
+led_xpebam	https://downloads.cree-led.com/files/da/x/XPE/XLamp-SPICE-XPEBAM.txt	-	00b646f8a95ba6c660d0de9fb649888f8cb9e979d1474ef45ff5c0c560608700	XLamp-SPICE-XPEBAM.txt
+led_xpgdwt	https://downloads.cree-led.com/files/da/x/XPG/XLamp-SPICE-XPGDWTS.txt	-	ee8f70da2f69ca5ae946f31af197adef2042e1358d86507e2b4055b1a836cd36	XLamp-SPICE-XPGDWTS.txt
+m_2n7002	https://www.onsemi.com/download/models/lib/2n7002.lib	-	5f13b258ad003db135287fcc477a996b736237aff8e690bda443c950ad3a1820	2n7002.lib
+m_bss138	https://www.onsemi.com/download/models/lib/bss138.lib	-	3430c14c9103823af088aeb7682aa4d618816213bab7dbfcf5f2680fa8eb23c7	bss138.lib
+m_cmpdm303nh	https://central.aeminc.com/docs/ENGINEERING/CSM/CMPDM303NH.LIB	-	de1c6c5717b054d87d0248bdc339d53044b9959904fd9cdcd65ec7a3470cec69	CMPDM303NH.LIB
+m_cmpdm7002a	https://central.aeminc.com/docs/ENGINEERING/CSM/CMPDM7002A.LIB	-	f22a0446a3638a81f21798540e5fa945f08fe9fca5a20ce257314046830bf8d1	CMPDM7002A.LIB
+m_fdn337n	https://www.onsemi.com/download/models/lib/fdn337n.lib	-	5a08b0d4c14a8a32d598850e9a2d90ed4dab5e3950406835dfbf9bb34d4f9889	fdn337n.lib
+m_ntr4101p	https://www.onsemi.com/download/models/lib/ntr4101pt1.lib	-	5bc61825fb190004205cbfb96852cae822d1eda4fb985bad9ee247e5e174f57e	ntr4101pt1.lib
+m_si2301bds	https://www.vishay.com/docs/76385/Si2301BD.txt	-	cf021198ae4ff32c4e7409068b3565e6cb4516503361e9c402276a178a485592	Si2301BD.txt
+m_si2302ads	https://www.vishay.com/docs/76814/si2302ad.txt	-	4a7406bf86ee6b55814d1befb27ab67dd9641d0781999fc0fd4b41e2562c8037	si2302ad.txt
+m_sud23n06	https://www.vishay.com/docs/76652/sud23n06.txt	-	0155d6962c188d8292c175ac821fc513976a494faa8a8dd886cb14cd2a5deb57	sud23n06.txt
+m_sud50p04	https://www.vishay.com/docs/76658/sud50p04.txt	-	5ae08bafb3a7fc47f5925743afe762ef714a702fb1ae1b649e73ef081ae4d4b0	sud50p04.txt
+op_lm324	https://www.ti.com/lit/zip/SGLM009	lmx24_lm2902.lib	dfdae2b8f22ad13d2ca34bd4647e9c83a8f7b4da825a9c47d9053ae4a986f901	lmx24_lm2902.lib
+op_lm358	https://www.ti.com/lit/zip/SNOM268	lmx58_lm2904.lib	d3b7b2089c35518ab9f0f05290cf7856297e2680a40b0a731640923203a6dcc2	lmx58_lm2904.lib
+op_lm741	https://www.ti.com/lit/zip/SNOM211	lm741.lib	cdf5544ccf12a2957750a4c57c15b684528315e61488a85e99b96f1771f6d136	lm741.lib
+op_opa2134	https://www.ti.com/lit/zip/SBOM042	OPAx134.LIB	6450af76726187836718fccab539a8016e7ee67a58274c293ac915b777e668c2	OPAx134.LIB
+op_opa340	https://www.ti.com/lit/zip/SBOM067	OPAx340.LIB	a17b1959bbed4662ffb00a807481929464b000a6fb1ef32369dcad85ca8c9f48	OPAx340.LIB
+op_tl072	https://www.ti.com/lit/zip/SLOJ067	TL072.301	db3af55a18021e1a8d30ef4ca324c388e734fa3d9c3cf20a631fead224440d8e	TL072.301
+op_tl081	https://www.ti.com/lit/zip/SLOJ069	TL081.301	9b56892f3ebb8f78fd936a4fd08860c8a78a44b7e2033583e1f8988622db3d75	TL081.301
+op_tlv9002	https://www.ti.com/lit/zip/SBOMAL2	tlv9002.lib	516e3f6405b699003d94840520966d7599c6c3af37f37c69541f9ed7ae211fe6	tlv9002.lib
+opto_cny	https://www.vishay.com/docs/84982/spicebjt1ma.zip	Spice Model_BJT_1mA/BJT_1mA.lib	fbf8bf398bf02534101334b3c97f074732a5429992b05fb15ea7018d5f5853b8	BJT_1mA.lib
+q_2n2222a	https://central.aeminc.com/docs/ENGINEERING/CSM/2N2222A.LIB	-	54206dbbdefc6490a7a61aa73df4db5e03f657fbc6a85bd7136009351571f675	2N2222A.LIB
+q_2n2907a	https://central.aeminc.com/docs/ENGINEERING/CSM/CP591X.LIB	-	cccdf8221c0c8eacf8da37746a2a26e8b1c924938a23f444978a67aa200e69a1	CP591X.LIB
+q_2n3904	https://www.onsemi.com/download/models/lib/2n3904.lib	-	5608c109b8d68d57798557991cee506661d031916f589325fad5ed10d82ccbf7	2n3904.lib
+q_2n3906	https://www.onsemi.com/download/models/lib/2n3906.lib	-	8d53e9c478e2f6c8c19fadcea97a01d0ed3e3ea7af3299160d1f550ba3080b5b	2n3906.lib
+q_bc337	https://central.aeminc.com/docs/ENGINEERING/CSM/CP305.LIB	-	6094881f697894d68e5b5ba19af590dba38fba9588780b8551f2f1f9fb6f2d88	CP305.LIB
+q_bc847b	https://central.aeminc.com/docs/ENGINEERING/CSM/BC847B.LIB	-	321b729a1df304d7331182c07ca8ebb573cc881c7ce9f0759bb09b6eba9005bd	BC847B.LIB
+q_d44h11	https://www.onsemi.com/download/models/lib/d44h11.lib	-	2b81959f6e18be2ed4c9ba2b0150a5ecdac6a85e06b98cb9cd859a382eae9ede	d44h11.lib
+q_mmbt2222a	https://www.onsemi.com/download/models/lib/mmbt2222alt1.lib	-	c871fadcc42fedc0e7a811745ad96f36cafd5e425c83442f24bb87d2f41716e3	mmbt2222alt1.lib
+ref_ref5040	https://www.ti.com/lit/zip/SLIM169	REF5040_PSPICE_AIO/REF5040.LIB	dffd04e05152c520ed9482bf5186479a5d46b9cdd5b32c28e88637cb1bbe0fa7	REF5040.LIB
+ref_tl431	https://www.ti.com/lit/zip/SLOJ174	tl431.mod	7723fca410c50e1b893e1a02ce1f61288e26cf7f87b511e5b08c768f57bf67c2	tl431.mod
+ref_tlv431	https://www.ti.com/lit/zip/SLIM005	TLV431_PSPICE/tlv431.lib	e71f754b5c473849cc0aabb5096536b10acb5a9b968e9e4234795ff460bbccb3	tlv431.lib
+reg_lm1117	https://www.ti.com/lit/zip/SNOM479	LM1117_N_2P85_TRANS.LIB	6196870cf4a5708b83fe0a23905fd3b814afd2a91c93246bb10cfede21dd6301	LM1117_N_2P85_TRANS.LIB
+reg_lm317	https://www.ti.com/lit/zip/SLVMC40	LM317_TRANS.LIB	3691eac9792c92d8c49722441f3a783db987a28acff788220bc71358f8d8f299	LM317_TRANS.LIB
+reg_ua78l05	https://www.ti.com/lit/zip/SLVME11	ua78l_trans.lib	a2dbcfe26b97b1c31e53388c7c0ba5685423caeef83d9bb129d99c2dad62b754	ua78l_trans.lib
+tvs_smaj5a	https://www.vishay.com/docs/88148/smaj5a.txt	-	4b0b7c0ca4282048c1065ced57f42a9988b2f1a943cac1be1c7203eeaa3dc673	smaj5a.txt
+tvs_smbj26ca	https://www.vishay.com/docs/89600/smbj26ca.txt	-	52091fbf5cd82ff6c36255a041475277fce0bd4dde43a9b3f549a4deeb16b8fb	smbj26ca.txt
+z_bzx55c5v1	https://www.vishay.com/docs/85285/bzx55c5v1.txt	-	6ec1126a4644cb8024f34cd0b51e57bef2228dfbb4896dd4512e1c723ec878b2	bzx55c5v1.txt
+z_mmsz4689	https://www.onsemi.com/download/models/lib/mmsz4689t1.lib	-	1cd7058efa0874c08f165ff024b069b04a1f55b8a7a047e7076c33c3eede0c4d	mmsz4689t1.lib

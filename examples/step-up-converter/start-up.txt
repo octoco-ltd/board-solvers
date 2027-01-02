@@ -1,0 +1,2 @@
+time 3m from nothing     # plugged in: every capacitor and inductor starts empty
+watch V(out)

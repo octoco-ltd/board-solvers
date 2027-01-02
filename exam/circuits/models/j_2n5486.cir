@@ -1,0 +1,32 @@
+* 2N5486, by Central Semiconductor: JFET N. A bench of ours round the maker's model, which isn't ours: see ../models.tsv
+.include "CSM1454.LIB"
+Vdd vdd 0 DC 15
+* saturation current at zero gate volts
+Vd1 d1 0 DC 10
+J1 d1 0 0 2N5486
+* nearly pinched off
+Vd2 d2 0 DC 10
+Vg2 g2 0 DC -2
+J2 d2 g2 0 2N5486
+* common source amplifier with self bias
+Vin in 0 SIN(0 20m 100k)
+Cin in g 100n
+Rg g 0 1meg
+Rd vdd d 1k
+Rs s 0 220
+Cs s 0 10u
+J3 d g s 2N5486
+* chopper: the gate pulls the switch open
+Vp p 0 PULSE(0 -8 20u 10n 10n 10u 100u)
+R4 p g4 100
+R5 vdd d4 10k
+J4 d4 g4 0 2N5486
+.tran 10n 50u 0 20n
+.meas tran idss find i(Vd1) at=1u
+.meas tran idpo find i(Vd2) at=1u
+.meas tran vd find v(d) at=0.1u
+.meas tran vpp pp v(d) from=10u to=50u
+.meas tran von find v(d4) at=15u
+.meas tran tr trig v(p) val=-4 fall=1 targ v(d4) val=13 rise=1
+.meas tran tf trig v(p) val=-4 rise=1 targ v(d4) val=2 fall=1
+.end

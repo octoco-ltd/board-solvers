@@ -1,0 +1,21 @@
+* TLV431, by Texas Instruments: voltage reference. A bench of ours round the maker's model, which isn't ours: see ../models.tsv
+.include "tlv431.lib"
+* supply comes up, then the load current jumps and goes back
+Vin in 0 PWL(0 0 20u 12)
+Rs in k 470
+R1 k r 10k
+R2 r 0 10k
+X1 0 k r TLV431
+Cl k 0 100n
+Il k 0 PULSE(0 8m 200u 1u 1u 100u 1m)
+* the bare reference: cathode tied to ref
+Iref 0 k2 DC 5m
+X2 0 k2 k2 TLV431
+.tran 200n 400u 0 500n
+.meas tran vlight find v(k) at=190u
+.meas tran vheavy find v(k) at=295u
+.meas tran vmin min v(k) from=199u to=300u
+.meas tran vmax max v(k) from=300u to=400u
+.meas tran tup trig v(in) val=6 rise=1 targ v(k) val=2 rise=1
+.meas tran vref find v(k2) at=190u
+.end

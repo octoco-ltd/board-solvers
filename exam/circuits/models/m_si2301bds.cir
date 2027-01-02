@@ -1,0 +1,31 @@
+* Si2301BDS, by Vishay: MOSFET P small signal. A bench of ours round the maker's model, which isn't ours: see ../models.tsv
+.include "Si2301BD.txt"
+* on-state drop at a load current
+Vgon gon 0 DC -4.5
+Ion d1 0 DC 2
+X1 d1 gon 0 Si2301BDS
+* working point in the linear region of the transfer curve, small signal on the gate
+Vdd vdd 0 DC -10
+Vb g2 0 SIN(-1.1 0.02 200k)
+Rd vdd d2 47
+X2 d2 g2 0 Si2301BDS
+* switching a resistive load
+Vp p 0 PULSE(0 -4.5 1u 10n 10n 4u 20u)
+Rg p g3 10
+Vs g3 g DC 0
+Rl vdd d3 5
+X3 d3 g 0 Si2301BDS
+* body diode
+Ibd 0 d4 DC 1
+X4 d4 0 0 Si2301BDS
+.tran 1n 12u 0 2n
+.meas tran vdson find v(d1) at=0.5u
+.meas tran vdq find v(d2) at=0.5u
+.meas tran vpp pp v(d2) from=2u to=12u
+.meas tran tdon trig v(p) val=-2.25 fall=1 targ v(d3) val=-9.0 rise=1
+.meas tran tr trig v(d3) val=-9.0 rise=1 targ v(d3) val=-1.0 rise=1
+.meas tran tdoff trig v(p) val=-2.25 rise=1 targ v(d3) val=-1.0 fall=1
+.meas tran tf trig v(d3) val=-1.0 fall=1 targ v(d3) val=-9.0 fall=1
+.meas tran qg integ i(Vs) from=1u to=4.9u
+.meas tran vsd find v(d4) at=0.5u
+.end

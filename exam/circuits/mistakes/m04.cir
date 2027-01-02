@@ -1,0 +1,26 @@
+* flyback 24 V, 100 kHz, duty 0.35, 2:1 transformer with leakage, RCD clamp
+Vin in 0 24
+Vsp in p 0
+L1 p sw 100u
+L2 sret sec 25u
+K1 L1 L2 0.98
+Vg g 0 PULSE(0 5 0 20n 20n 3.48u 10u)
+S1 sw 0 g 0 swm
+Csw sw 0 200p
+Dc sw cl dc
+Rc cl in 2.2k
+Cc cl in 10n
+D1 sec out ss
+C1 out c 47u
+Resr c sret 20m
+RL out sret 5
+.model swm SW(RON=50m ROFF=10meg VT=2.5 VH=0)
+.model dc D(IS=1n N=1.5 RS=0.5)
+.model ss D(IS=1u N=1.05 RS=20m)
+.tran 10n 3m 0 10n
+.meas tran vavg avg v(out) from=2.9m to=3m
+.meas tran ip_pk max i(vsp) from=2.9m to=3m
+.meas tran vsw_pk max v(sw) from=2.9m to=3m
+.meas tran vclamp avg par('v(cl)-v(in)') from=2.9m to=3m
+.meas tran v_200us find v(out) at=200u
+.end

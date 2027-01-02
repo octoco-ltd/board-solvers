@@ -1,0 +1,19 @@
+* 12 Vac 50 Hz, diode bridge, 2200 uF, 47 ohm
+Vac ac1 x SIN(0 16.97 50)
+Rs x ac2 0.5
+D1 ac1 p d4007
+D2 ac2 p d4007
+D3 0 ac1 d4007
+D4 0 ac2 d4007
+C1 p c 2200u
+Resr c m 50m
+RL p m 47
+Rm m 0 1u
+.model d4007 D(IS=7n N=1.8 RS=40m CJO=15p)
+.tran 100u 200m
+.meas tran vavg avg par('v(p)-v(m)') from=0.16 to=0.2
+.meas tran ripple pp par('v(p)-v(m)') from=0.16 to=0.2
+.meas tran inrush max par('-i(vac)')
+.meas tran ipk max par('abs(i(vac))') from=0.16 to=0.2
+.meas tran v_7ms find par('v(p)-v(m)') at=7m
+.end

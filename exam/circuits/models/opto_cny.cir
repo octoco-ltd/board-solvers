@@ -1,0 +1,21 @@
+* phototransistor output, CTR group at 1 mA, by Vishay: optocoupler. A bench of ours round the maker's model, which isn't ours: see ../models.tsv
+.include "BJT_1mA.lib"
+Vcc vcc 0 DC 5
+* LED driven at about 1 mA, switched
+Vp p 0 PULSE(0 5 20u 100n 100n 100u 400u)
+Rled p a 3.6k
+Vs a a1 DC 0
+X1 a1 0 c 0 BJT_1mA PARAMS: REL_CTR=1
+Rc vcc c 4.7k
+* collector current at 5 mA LED current and 5 V
+I2 0 a2 DC 5m
+Vc2 c2 0 DC 5
+X2 a2 0 c2 0 BJT_1mA PARAMS: REL_CTR=1
+.tran 200n 300u 0 500n
+.meas tran iled find i(Vs) at=100u
+.meas tran vf find v(a2) at=10u
+.meas tran ic5 find i(Vc2) at=100u
+.meas tran vlow find v(c) at=110u
+.meas tran ton trig v(p) val=2.5 rise=1 targ v(c) val=2.5 fall=1
+.meas tran toff trig v(p) val=2.5 fall=1 targ v(c) val=2.5 rise=1
+.end
