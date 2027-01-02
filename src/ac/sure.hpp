@@ -2,6 +2,7 @@
 #pragma once
 #include "alternating.hpp"
 #include <array>
+#include <map>
 #include <memory>
 #include <set>
 
@@ -129,6 +130,7 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
     std::vector<std::vector<Sure::Off>> unsure(probes.size(), std::vector<Sure::Off>(states, {0, 0}));
     // Of what one state sees of another: as a part of its size, or of a thousandth of what the copper takes in both, where it is less than that
     const auto size_of = [&](const Alternating::Answer& a, const std::array<size_t, 2>& x) { return std::max(std::abs(a.ohm[x[0] * states + x[1]]), 1e-3 * std::sqrt(std::abs(a.copper[x[0]]) * std::abs(a.copper[x[1]]))); };
+    constexpr double kWorth = 1e-3;
     constexpr double kAcross = 3;  // it may be off by so many times `certain`: little comes across, and that is dear
     std::vector<std::vector<double>> unsure_across(probes.size(), std::vector<double>(q.across.size(), 0)), change_across(probes.size(), std::vector<double>(q.across.size(), 1));
     std::vector<Alternating::Answer> before, last_ones;  // of the round before this one, and of this one
@@ -223,6 +225,16 @@ inline Sure alternating(const Board& b, const Asked& q, Team& team, double certa
         const double last = doubt[size_t(smaller.back())];
         const auto halvings = [&](int i) { return 1 + std::clamp(std::floor(std::log2(doubt[size_t(i)] / last) / 5), 0., 2.); };
         const auto more = [&](int i) { return std::exp2(2 * halvings(i)) - 1; };
+        // All edges of the copper in one tile have cells of the same size (cells.hpp). So a size that is new there splits every edge in it: that isn't worth it for a thousandth of the doubt. (Seven more cells to split made 44,000 on a straight track)
+        struct Tile { double side = 1e9, doubt = 0; };  // its smallest cells, and what asks for smaller ones still
+        const auto tile = [&](const Alternating::Cell& c) { const double wide = Cells::kTile * s.base; return std::array{c.net, c.layer, int(std::floor((c.x - s.solver->cells[0].x) / wide)), int(std::floor((c.y - s.solver->cells[0].y) / wide))}; };
+        std::map<std::array<int, 4>, Tile> tiles;
+        for (const Alternating::Cell& c : s.solver->cells) { Tile& t = tiles[tile(c)]; t.side = std::min(t.side, c.side); }
+        const auto opens = [&](int i) -> Tile* { const Alternating::Cell& c = s.solver->cells[size_t(i)]; Tile& t = tiles.at(tile(c)); return c.side / std::exp2(halvings(i)) < 0.99 * t.side ? &t : nullptr; };
+        for (int i : smaller) if (Tile* t = opens(i)) t->doubt += doubt[size_t(i)];
+        std::vector<int> worth;
+        for (int i : smaller) if (const Tile* t = opens(i); !t || t->doubt > kWorth * all) worth.push_back(i);
+        if (!worth.empty()) smaller = std::move(worth);
         double next = double(s.solver->cells.size());
         for (int i : smaller) next += more(i);
         if (next > budget) {

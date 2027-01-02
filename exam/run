@@ -66,7 +66,7 @@ EDGE = ["what happens at an edge", "what happens at an edge in a cell", "what an
 SLANTED = ["what happens at a slanted edge"]
 ALTERNATING = ["a track over a plane", "a wire over a large sheet", "parts between nets", "what one ring induces in another", "a ring over a copper sheet", "a rectangle of track", "two vias between planes", "made-up loops", "a leg and a via as the frequency rises", "two tracks side by side", "what it says between two edges", "what a track picks up from another", "a track over the rim of its plane", "current that spreads between planes", "volts between two places of one track", "coils from their measures", "coils that somebody measured", "frequencies between two that were solved", "what it says of current that spreads", "what it says of a track over a large plane", "what it says where it begins with large cells", "a ring with ferrite behind it", "two vias between planes, their ohms", "the wall of a via is round", "thick tracks wherever they lie on the grid", "narrow thick tracks, their henries", "a plane that two vias go through"]
 GANDER = ["the return current on gander"]
-ASKED = ["a loop of track with a capacitor in it", "alternating current, states and supplies", "alternating current, what makes no sense", "two coils that charge without a wire", "shapes that make no sense", "which capacitor or via helps most", "the copper as a network", "a coil for so many henries", "capacitance between nets", "a supply when its load jumps", "copper of a net that nobody drives", "how far off the current of a part can be", "thin tracks at any angle", "a large part hides nothing of the copper", "plated holes in the plane under a track", "a via through four planes", "a net that begins on a sliver of copper", "a via in a cell much larger than itself", "how sure it is beside a resonance"]  # src/ac.cpp, as people use it
+ASKED = ["a loop of track with a capacitor in it", "alternating current, states and supplies", "alternating current, what makes no sense", "two coils that charge without a wire", "shapes that make no sense", "which capacitor or via helps most", "the copper as a network", "a coil for so many henries", "capacitance between nets", "a supply when its load jumps", "copper of a net that nobody drives", "how far off the current of a part can be", "thin tracks at any angle", "a large part hides nothing of the copper", "plated holes in the plane under a track", "a via through four planes", "a net that begins on a sliver of copper", "a via in a cell much larger than itself", "how sure it is beside a resonance", "the ends of two slots under a track", "a track as thick as it is wide"]  # src/ac.cpp, as people use it
 WHY = {"what a row of tracks takes": 5e-3, "a second via": 5e-3, "nothing helps more": 5e-3, "volts that pass zero": 0.05, "twice the copper": 5e-3, "room for a second via": 0.5}  # what takes the voltage by formula; the best change against every change there is
 CIRCUITS = {"pins that share a current": (5e-3, 5e-3), "every law of the circuit": (5e-3, 1e-2), "diodes on one pin": (5e-3, 1e-2), "meters beside a large current": (5e-3, 1e-2), "what a sense pin sees": (5e-3, 1e-2)}  # as CURRENTS, against all current or the largest voltage in the copper
 FOLLOWED = {f"from source to load on {name}": name for name in ("fan-controller", "bitaxe", "jetson-nano", "openesc")}
@@ -1476,10 +1476,10 @@ def asked(program, name):
     if name == ASKED[16]:
         # A public board whose first corner of copper belongs to a sliver, 1% of a square. All volts of the net were counted from there, so that corner held all the rest: "no certain answer" at 100 MHz. Against the same within 1% (114 s)
         board.write_bytes(known_board("vme-wren").read_bytes())
-        f = facts("pin on\nhertz 1e8\nC54.2 C54.1 amps 1\nC124.2 C124.1 farads 1e-6 ohms 0.01 henries 5e-10\n", "seen", "--certain", 20)[0]
+        f = facts("pin on\nhertz 1e8\nC54.2 C54.1 amps 1\nC124.2 C124.1 farads 1e-6 ohms 0.01 henries 5e-10\n", "seen", "--certain", 4)[0]
         off = max(abs(f["ohms"] / 0.056703 - 1), abs(f["henries"] / 2.3455e-9 - 1))
         inside = abs(f["ohms"] - 0.056703) < f["off ohms"] + 0.0021 and abs(f["henries"] - 2.3455e-9) < f["off henries"] + 7.1e-11
-        return within(off, 0.05) and inside, off, 0.05, 1e3 * (time.monotonic() - start), f"{f['ohms']:.4f} ohms and {1e9 * f['henries']:.3f} nH, solved roughly; within 1% they are 0.0567 and 2.346"
+        return within(off, 0.03) and inside, off, 0.03, 1e3 * (time.monotonic() - start), f"{f['ohms']:.4f} ohms and {1e9 * f['henries']:.3f} nH, solved to 4%; within 1% they are 0.0567 and 2.346"
     if name in (ASKED[17], ASKED[18]):
         def drop(part, x, y, deep):  # two pads on top, each with a via down to its plane
             return "".join(f"pad {part}.{pin} {net} layer 1 {x} {y + d:.4f} size 0.45 0.45\ntrack {net} layer 1 wide 0.3 {x} {y + d:.4f} {x} {y + 2 * d:.4f}\nvia {net} {x} {y + 2 * d:.4f} drill 0.2 layers 1 {to}\ntrack {net} layer 1 wide 0.5 {x} {y + 2 * d:.4f} {x} {y + 2 * d:.4f}\n"
@@ -1508,6 +1508,37 @@ def asked(program, name):
             worst, outside = max(worst, abs(f["ohms"] / want - 1)), outside + (abs(f["ohms"] - want) > f["off ohms"])
             says.append(f"{f['ohms']:.2f} +- {f['off ohms']:.1f} ohms, on small cells {want}")
         return within(worst, 0.1) and not outside, worst, 0.1, 1e3 * (time.monotonic() - start), f"{outside} of 2 outside what it says: " + "; ".join(says)
+    if name == ASKED[19]:
+        # A plane with two slots of 0.1 mm that leave a bridge of 1 mm under a track. The current of the plane turns round their ends, and crowds there far more than along an edge. That was 6% too few ohms at 45 degrees, and nothing asked for small cells there. Against cells of 0.05 mm
+        worst, where, outside = 0, "", 0
+        for degrees, want in ((45, 0.0314), (20, 0.0308)):
+            c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+            at = lambda x, y: f"{x * c - y * s:.5f} {x * s + y * c:.5f}"
+            plane = ((-8, -7), (-0.05, -7), (-0.05, -0.5), (0.05, -0.5), (0.05, -7), (8, -7), (8, 7), (0.05, 7), (0.05, 0.5), (-0.05, 0.5), (-0.05, 7), (-8, 7))
+            board.write_text("stack 0.07 1.5 0.0175\narea GND layer 2 " + "  ".join(at(*p) for p in plane) + f"\ntrack S layer 1 wide 0.8 {at(-4.5, 0)} {at(4.5, 0)}\n" + "".join(
+                f"pad {n}.1 S layer 1 {at(x, 0)} size 0.6 0.6\npad {n}.2 GND layer 1 {at(x, 1.1)} size 0.5 0.5\ntrack GND layer 1 wide 0.5 {at(x, 1.1)} {at(x, 2)}\nvia GND {at(x, 2)} drill 0.3 layers 1 2\ntrack GND layer 1 wide 0.6 {at(x, 2)} {at(x, 2)}\n"
+                for n, x in (("U1", -4.5), ("R1", 4.5))))
+            f = facts("pin on\nhertz 5e7\nU1.1 U1.2 amps 1\nR1.1 R1.2 ohms 0\n", "seen")[0]
+            off = abs(f["ohms"] / want - 1)
+            outside += off * want > f["off ohms"]
+            if off >= worst: worst, where = off, f"at {degrees} degrees, {f['ohms']:.4f} +- {f['off ohms']:.4f} ohms, on small cells {want}"
+        return within(worst, 0.04) and not outside, worst, 0.04, 1e3 * (time.monotonic() - start), f"2 of them, {outside} outside what it says; worst {where}"
+    if name == ASKED[20]:
+        # No cell is small enough for what one edge of such a track does to the other: 10 to 20% of the henries are missing, and that it has to say. By the bar over its image (Grover): what 10 mm more of it have at 20 kHz, where the current is even through the copper, over a plane that is far wider than it is high
+        worst, outside, says = 0, 0, []
+        for wide, cell in ((0.1, 0.5), (0.1, 0.2), (0.12, 0.5), (0.12, 0.2)):
+            got = []
+            for long in (10, 20):
+                board.write_text(f"stack 0.105 1 0.105\ntrack S layer 1 wide {wide} 0 0 {long} 0\ntrack G layer 1 wide {wide} 0 3 {long} 3\n" + "".join(
+                    f"pad {n}.1 S layer 1 {x} 0 size {wide} {wide}\npad {n}.2 G layer 1 {x} 3 size {wide} {wide}\n" for n, x in (("U1", wide / 2), ("R1", long - wide / 2))))
+                got.append(facts("pin on\nhertz 2e4\nU1.1 U1.2 amps 1\nR1.1 R1.2 ohms 0\n", "seen", "--cell", cell)[0])
+            want = [2e-10 * 2 * long * (math.log(2 * long / (wide + 0.105)) + 0.5 + 0.2235 * (wide + 0.105) / long - math.asinh(long / 3) + math.sqrt(1 + 9 / long ** 2) - 3 / long) for long in (10, 20)]
+            is_, right = got[1]["henries"] - got[0]["henries"], want[1] - want[0]
+            off = abs(is_ / right - 1)
+            outside += abs(is_ - right) > got[1]["off henries"] - got[0]["off henries"]
+            says.append(f"{wide} wide {1e9 * is_:.2f} nH more, by formula {1e9 * right:.2f}, +- {1e9 * (got[1]['off henries'] - got[0]['off henries']):.2f}")
+            worst = max(worst, off)
+        return within(worst, 0.2) and not outside, worst, 0.2, 1e3 * (time.monotonic() - start), f"{outside} of 4 outside what it says: " + "; ".join(says)
     if name == ASKED[14]:
         # Three rows of twelve plated holes from one plane to the next. At worst they are holes that no current crosses: a sheet with a part p of it gone has (1 + p) / (1 - p) times its ohms (Maxwell 1873), and the plane takes half of all. The copper in
         # them makes it less. (Once the way through the wall of a hole had ohms but no coil: more than that went through it at 70 MHz)
@@ -2051,7 +2082,7 @@ def broken(only, part, parts):
             ("winds the second layer of a coil back",  (("                        else if (size[0] == size.back()) v = {v.y, v.x};\n", ""), ("if (round) { const double t = 2 * (v.x * e.x + v.y * e.y) / l2; v = e * t - v; }\n                        else v = {-v.x, v.y};", "(void)l2;")), "exam/alternating.cpp", ["coils from their measures"]),
             ("forgets what the current in a via does to the planes beside it", (("                faces->add(rise, more_up, push, pushed);\n", ""),), "exam/alternating.cpp", ["two vias between planes, their ohms"]),
             ("lets no edge feel the other one of a narrow track", (("    if (v >= edge::kNarrowDepths - 1) return 0;", "    return 0;"),), "exam/edge.cpp", ["what an edge feels of the other one"]),
-            ("forgets that an edge feels the other one of a narrow track", (("if (!wide_ || !((*wide_)[i] > 0)) return 0;", "return 0;"),), "exam/alternating.cpp", ["narrow thick tracks, their henries"]),
+            ("forgets that an edge feels the other one of a narrow track", (("return wide_ && (*wide_)[i] > 0 ? seen_across(i) * from_across(i, w) : 0;", "return 0;"),), "exam/alternating.cpp", ["narrow thick tracks, their henries"]),
             ("sees no harm in two halves of a track with the same current", (("-0.3 * one * one) few = two = 0.2;", "-0.3 * one * one) few = 0.2;"), ("for (int i : g.member) edge_of[size_t(i)] = all; }", "}")), "exam/alternating.cpp", ["thick tracks wherever they lie on the grid"]),
             ("takes the round wall of a via for flat copper", (("const double at = round ? r + in : b;", "const double at = b;"),), "exam/alternating.cpp", ["the wall of a via is round"]),
             ("lets current fill a leg at any frequency", (("return z / 2. / tail;", "return 1;"),), "exam/alternating.cpp", ALTERNATING[8:9]),
@@ -2073,15 +2104,17 @@ def broken(only, part, parts):
             ("doesn't say that a + joins two nets", (("if (on(pin).size() > 1) m.odd", "if (on(pin).size() > 99) m.odd"),), "src/ac.cpp", ["its own words, alternating current"]),
             ("says of a wrong option only that it is wrong", (('". Nearest to that: " + some_of(like(word[i], known, 4))', '""'),), "src/ac.cpp", ["what there is, alternating current"]),
             ("forgets that parts that swing with each other carry more than what is driven", (("unsure * (driven + std::abs(i))", "unsure * 0.02 * driven"),), "src/ac.cpp", ["how far off the current of a part can be"]),
-            ("sees what changes from cell to cell only among all the volts of the loop, and nothing of a via in a large cell", (("const double spread = (edge ? std::max(0., 1 - skins) : 1) *", "const double spread = 0 *"), ("branches[size_t(in.branch)].crowd * plate[size_t(in.layer)].first;", "0.;"), ("const double heat = kEntry * in.ohms", "const double heat = 0 * in.ohms")), "src/ac.cpp", ["a large part hides nothing of the copper"]),
+            ("sees what changes from cell to cell only among all the volts of the loop, and nothing of a via in a large cell", (("const double spread = (edge ? std::max(0., 1 - skins) : 1) *", "const double spread = 0 *"), ("branches[size_t(in.branch)].crowd * plate[size_t(in.layer)].first;", "0.;"), ("const double heat = kEntry * in.ohms", "const double heat = 0 * in.ohms"), ("kTurn = 1;", "kTurn = 0;")), "src/ac.cpp", ["a large part hides nothing of the copper"]),
             ("doesn't see what its first cells do to the two faces of a plane", (("of_heat[i] += kSpread * other *", "of_heat[i] += 0 * other *"),), "src/ac.cpp", ["a via through four planes"]),
             ("lets current turn from one face to the other for nothing", (("        if (values == 5) turn_through();\n", "        if (values == 5) turns.assign(made.size(), {});\n"),), "exam/alternating.cpp", ["a plane that two vias go through"]),
             ("gives a small piece of a rim no more of a coil than a large one", (("/ (2 * pi) * r.around.all / all;", "/ (2 * pi);"),), "exam/alternating.cpp", ["two vias between planes, their ohms"]),
             ("lets a part of many ohms make volts of what is open in the currents", (("kTidy = 0.1;", "kTidy = 1e9;"), ("if (std::abs(change) > 10 * moved + still * std::abs(own)) {", "if (false) {"), ("if (z < 0 || copper[i] > copper[size_t(z)] + 1e-9) z = int(i);", "if (z < 0) z = int(i);")), "src/ac.cpp", ["a large part hides nothing of the copper"]),
+            ("doesn't say what the other edge of a track as thick as it is wide would add", (("all[i] += (1 - seen_across(i)) * std::abs(", "all[i] += 0 * std::abs("),), "src/ac.cpp", ["a track as thick as it is wide"]),
+            ("sees nothing in current that turns at an edge", (("kTurn = 1;", "kTurn = 0;"),), "src/ac.cpp", ["the ends of two slots under a track"]),
             ("takes a via in a large cell for one as large as that cell", (("branches[size_t(in.branch)].crowd * plate[size_t(in.layer)].first;", "0.;"),), "src/ac.cpp", ["a via in a cell much larger than itself"]),
             ("forgets that beside a resonance what is unsure in a coil comes out as ohms", (("ohms * copper.real() + coil * leak.coil + open.real()", "ohms * copper.real() + open.real()"),), "src/ac.cpp", ["how sure it is beside a resonance"]),
             ("counts the volts of a net from its first corner", (("if (z < 0 || copper[i] > copper[size_t(z)] + 1e-9) z = int(i);", "if (z < 0) z = int(i);"),), "src/ac.cpp", ["a net that begins on a sliver of copper"]),
-            ("forgets that what goes round a hole makes a field", ((" + jw * mu * branches[i].ring;", ";"), ("q.wall = at_wall(q);", "q.wall = false;")), "src/ac.cpp", ["plated holes in the plane under a track", "a large part hides nothing of the copper"]),
+            ("forgets that what goes round a hole makes a field", ((" + jw * mu * branches[i].ring;", ";"), ("q.wall = at_wall(q);", "q.wall = false;")), "src/ac.cpp", ["plated holes in the plane under a track"]),
             ("is as unsure as can be of what it solved only once", (("{ change[p] = unsure[p]; change_across[p] = unsure_across[p]; }", "{}"),), "src/ac.cpp", ["alternating current, states and supplies"]),
             ("lets a quick look with large cells refuse a thin track", (("{ double size; std::shared_ptr<Sizes> sizes; first_cells(b, driven, team, 0, size, sizes); }", "{ throw; }"),), "src/ac.cpp", ["thin tracks at any angle"]),
             ("says too little of how far off a meter is", (("unsure_across[p][x] = (volts + watts) / size;", "unsure_across[p][x] = 0;"), ("+ 0.01) * size_of(s.at.back(), q.across[x]) + 0.025 * std::abs(z.real()) +", ") * size_of(s.at.back(), q.across[x]) + 0 *"), ("change_across[p][x] = by / size;", "change_across[p][x] = 0.1 * by / size;")), "exam/alternating.cpp", ["what a track picks up from another"]),
@@ -2254,7 +2287,7 @@ def broken(only, part, parts):
 
 
 # Seconds on a machine with 4 processors, to make the shares of --share equal. What isn't here counts as one second; a program that answers many cases in one go has all of its time at the first.
-SLOW = {"what it says between two edges": 120, "a net that begins on a sliver of copper": 23, "what a track picks up from another": 75, next(iter(COPPER)): 75, "a supply when its load jumps": 54, "made-up loops": 52, "the copper as a network": 51,
+SLOW = {"what it says between two edges": 120, "a net that begins on a sliver of copper": 67, "what a track picks up from another": 75, next(iter(COPPER)): 75, "a supply when its load jumps": 54, "made-up loops": 52, "the copper as a network": 51,
         "alternating current, what makes no sense": 44, "capacitance between nets": 37, "two tracks side by side": 22, EDGE[0]: 18, "coils that somebody measured": 18, "a track over a plane": 17,
         "a track over the rim of its plane": 16, next(iter(CURRENTS)): 15, "the same for alternating current": 15, "what it says where it begins with large cells": 14, "what to change on the co2-light": 14,
         next(iter(COUPLING)): 13, "two coils that charge without a wire": 13, "current that spreads between planes": 13, "which capacitor or via helps most": 11, "the return current on gander": 11,

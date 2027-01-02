@@ -26,7 +26,7 @@ can ask what their own board will do, and see it.
 - [x] A first review by somebody who tried to break it: 31 faults, each of them a case in the exam now. And one round on speed: the largest board within a minute
 - [x] The five later lines of "Made for agents first", in direct current too: no number that nobody can vouch for, the question in the program's own words, refusals that name what there is, which source answered, "can't tell" near a limit
 - [x] A second review, by somebody who counts: one in thirty of its made-up shapes had ohms further off than they said, nearly all above 5 MHz. The causes are repaired ([what we tried](docs/what-we-tried.md#alternating-current)), each with a case in the exam
-- [ ] The same count once more on the repaired version, with shapes that nobody has seen
+- [x] The same count once more on the repaired version, with shapes that nobody has seen: none of 99 loops on real boards was further off than it said, 2 of 1,448 made-up shapes were
 - [ ] A skill that uses it
 
 ## The idea

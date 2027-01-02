@@ -367,11 +367,20 @@ public:
             }
             if (narrow[i]) of_heat[i] += 0.2 * q.full * q.side * q.side * sheet[size_t(q.layer)] * square * std::min(1., skins);  // three cells across a track were 15% off
             all[i] = apart * q.full * q.side * q.side / (material.copper * board.thick[q.layer]) + std::abs(a.within[state][i]);
+            // (What the other edge of a narrow track adds and isn't in the answer. In copper as thick as the track is wide no cell is small enough for it: 10 to 20% of the henries were missing, without a word)
+            if (behind_edge[i] > 0 && !q.wall && skins < 2.83) all[i] += (1 - seen_across(i)) * std::abs(from_across(i, omega)) / std::max(q.full, 0.1) * (q.edge[0] + q.edge[2]) * square * q.full * q.side * q.side;
             // That it changes from cell to cell costs ohms as well, and a capacitor or a coil in the loop may have so many volts that nobody would see it among those
             // (At an edge and right beside it always does once the copper is a skin depth thick, and what that adds was learnt. The rim of a hole whose wall goes on is no edge: there it spreads out)
             const bool edge = !q.wall && std::any_of(std::begin(q.corner), std::end(q.corner), [&](int c) { return beside_edge[size_t(c)]; });
             const double spread = (edge ? std::max(0., 1 - skins) : 1) * kSpread * apart * q.full * q.side * q.side * sheet[size_t(q.layer)];
             of_heat[i] += spread * asks; left += spread * (1 - asks);
+            // What an edge adds was learnt with the current along it. Round the end of a slot, or a corner that points into the copper, it turns, and crowds far more than that: what goes straight at an edge or away from it tells
+            if (edge) {
+                Vec n = edge_of[i];
+                for (int c : q.corner) if (length(n) < 0.1) n = first[size_t(c)];
+                // (Along a track at an angle to the cells, a little of it does too: so its part in all of the current counts twice)
+                if (const double one = length(n); one > 0.1 && square > 0) { const double turns = std::norm((k[i * a.values] * n.x + k[i * a.values + 1] * n.y) / one); of_heat[i] += kTurn * turns * turns / square * q.full * q.side * q.side * sheet[size_t(q.layer)] * std::min(1., skins); }
+            }
             // Copper narrower than the cell, with an edge on both sides or in two cells that are both mostly empty: its current is taken as spread over the whole square. And copper of
             // two cells wide: what an edge adds was learnt with more of them between the two edges
             const double edges = q.edge[0] + q.edge[2], one = length(edge_of[i]);
@@ -471,6 +480,15 @@ public:
         }
         return wide;
     }
+
+    // What the other edge of a narrow track adds at this one, in volts for each A/mm
+    C from_across(size_t i, double omega) const {
+        const Cell& c = cells[i];
+        const double t = board.thick[c.layer], depths = t * std::sqrt(omega * mu * material.copper / 2);
+        return (narrow_edge(wide[i] / t, depths) - narrow_edge(std::clamp(12 * c.side / t, 8., 24.), depths)) * (omega * mu * t * t / c.side);
+    }
+    // And how much of that is used: with two or three cells across, what a cell that is only partly copper does to the other edge is as large, the other way round. What isn't used is in doubt
+    double seen_across(size_t i) const { return std::clamp((wide[i] / cells[i].side - 2) / 2, 0., 1.); }
 
     // Across the gap from this edge, within ten cells: the cell of copper there on the same layer, and how far away it is
     std::pair<int, double> across_gap(size_t i) const {
@@ -957,13 +975,7 @@ private:
         // What an edge adds in a track so narrow that it feels the other edge: for so much of it in the cell, in sides, and A/mm
         const bool even = std::any_of(board.thick.begin(), board.thick.end(), [&](double t) { return t * std::sqrt(w * mu * material.copper / 2) < 2.83; });
         const std::vector<float>* const wide_ = even ? &across_copper() : nullptr;
-        const auto narrow = [&](size_t i) -> C {
-            const Cell& c = cells[i];
-            const double t = board.thick[c.layer], depths = t * std::sqrt(w * mu * material.copper / 2);
-            if (!wide_ || !((*wide_)[i] > 0)) return 0;
-            const double cells_across = (*wide_)[i] / c.side;  // with two or three, what a cell that is only partly copper does to the other edge is as large, the other way round
-            return std::clamp((cells_across - 2) / 2, 0., 1.) * (narrow_edge((*wide_)[i] / t, depths) - narrow_edge(std::clamp(12 * c.side / t, 8., 24.), depths)) * (w * mu * t * t / c.side);
-        };
+        const auto narrow = [&](size_t i) -> C { return wide_ && (*wide_)[i] > 0 ? seen_across(i) * from_across(i, w) : 0; };
         team.split(int64_t(n), 4096, [&](int64_t from, int64_t to) {
             for (int64_t i = from; i < to; i++) {
                 const Cell& c = cells[i];
@@ -1404,6 +1416,7 @@ private:
         return all;
     }
 
+    static constexpr double kTurn = 1;     // of the heat of what turns at an edge: how much it is unsure
     static constexpr double kEntry = 0.3;  // so much of what a way in adds can be otherwise
     static constexpr double kWorth = 0.4;
     static constexpr double kSpread = 0.25;  // so much of it is left: as for the volts (sure.hpp)

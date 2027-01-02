@@ -29,7 +29,7 @@ further off than the answer said. What is left:
 - The ohms at high frequency are the least certain: they come from a layer of copper a few micrometres thin, and how the current crowds at an edge was learnt from straight strips. Allow 2 to 6% at 100 MHz. Rough copper adds 10 to 50% there, and
   that isn't in it.
 - A track less than one and a half times as wide as it is thick, such as 0.15 mm in copper of 0.14 mm, carries current down its sides, and two flat faces can't show that: above a few skin depths its ohms are 5 to 8% too low, at an angle up to 20%.
-  The answer says so, and smaller cells don't help.
+  The answer says so, and smaller cells don't help. Less than 1.3 times as wide, as 0.1 mm in copper of 0.1 mm, it also has 10 to 20% too few henries below a few skin depths, and the answer gives them that much room.
 - Between two edges with fewer than ten cells in the gap the ohms at high frequency are less sure. The answer says so, and asks for smaller cells where the current is large.
 - On a large board, such as a computer module with ten layers and 14,000 vias, it stops at about 100,000 cells and says what that leaves open: 3 to 6% in the ohms and 3 to 7% in the henries of the supply loops that we tried there. `--certain 0.5` allows more cells: half of that, in twice the time.
 - `--network` solves both ends of the range and puts the frequencies between together from those: within 0.5% of the volts, but the ohms alone can be 5% off there.
